@@ -12,11 +12,14 @@ import { createFishingGame } from './fishing.js';
 import { frameDelta, advanceFishing } from './timing.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
+import { clientToNdc } from './viewport.js';
 import './style.css';
+import './interface.css';
 
 const SETTINGS_KEY='stillwater.settings.v1';
 const SEASONS=['spring','summer','autumn','winter'];
 const presets={dawn:6.5,day:12,golden:17.5,dusk:17.5,night:23};
+const sceneViewport=document.getElementById('scene-viewport');
 const mobile=matchMedia('(max-width: 720px)').matches;
 const diagnostics=new URLSearchParams(location.search).has('diagnostics');
 let savedSettings={};
@@ -54,24 +57,36 @@ function applyQuality(){
   if(atmosphere){atmosphere.setQuality(quality);const size=quality==='high'?2048:1024;if(atmosphere.sun.shadow.mapSize.x!==size){atmosphere.sun.shadow.mapSize.setScalar(size);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;}atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
 function frameSpot(spot){
-  const view=framingForSpot(spot,innerWidth,innerHeight);
+  const view=framingForSpot(spot,Math.max(1,sceneViewport.clientWidth),Math.max(1,sceneViewport.clientHeight));
   cameraGoal.fromArray(view.position);lookGoal.fromArray(view.target);
   if(camera){camera.fov=view.fov;camera.updateProjectionMatrix();}
 }
-function resize(){if(!renderer)return;const w=innerWidth,h=innerHeight;const spot=world?.spots.find(s=>s.id===game.getState().spot);if(spot)frameSpot(spot);camera.aspect=w/h;camera.fov=w<h?60:58;camera.updateProjectionMatrix();renderer.setSize(w,h);composer?.setPixelRatio(renderer.getPixelRatio());composer?.setSize(w,h);}
+function resize(){
+  if(!renderer||!camera)return;
+  const w=sceneViewport.clientWidth,h=sceneViewport.clientHeight;
+  if(!w||!h)return;
+  const spot=world?.spots.find(s=>s.id===game.getState().spot);
+  if(spot)frameSpot(spot);
+  camera.aspect=w/h;
+  camera.updateProjectionMatrix();
+  // CSS owns the scene rectangle; Three.js owns only the drawing buffer.
+  renderer.setSize(w,h,false);
+  composer?.setPixelRatio(renderer.getPixelRatio());
+  composer?.setSize(w,h);
+}
 async function boot(){
   try{
     const canvas=document.getElementById('world');
     renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
     scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#66869c',.0019);
-    camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,1,1000);camera.position.copy(cameraBase);camera.lookAt(lookBase);atmosphere=createAtmosphere(scene);
+    camera=new THREE.PerspectiveCamera(45,Math.max(1,sceneViewport.clientWidth)/Math.max(1,sceneViewport.clientHeight),1,1000);camera.position.copy(cameraBase);camera.lookAt(lookBase);atmosphere=createAtmosphere(scene);
     ui.setLoading(32,'Letting the light in…');await new Promise(requestAnimationFrame);
     world=buildWorld(scene);world.setSeason(environment.season);
     ui.setLoading(64,'Waking the lake…');lake=createLake(scene,mobile);
     moveToSpot(game.getState().spot);cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
-    bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.2,.5,1.05);composer.addPass(bloom);
+    bloom=new UnrealBloomPass(new THREE.Vector2(sceneViewport.clientWidth,sceneViewport.clientHeight),.2,.5,1.05);composer.addPass(bloom);
     const grading=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float v=1.-dot(vUv-.5,vUv-.5)*.18;float l=dot(c.rgb,vec3(.2126,.7152,.0722));c.rgb=mix(vec3(l),c.rgb,1.06)*v;gl_FragColor=c;}'});
     composer.addPass(grading);composer.addPass(new OutputPass());applyQuality();game.setEnvironment({season:environment.season,period:'dusk'});
     const light=lightingAt(environment.hour,environment.season);atmosphere.update(0,0,light);world.update(0,0,light);lake.update(0,0,light,game.getState(),world.rodTip);
@@ -82,6 +97,7 @@ async function boot(){
       spot:game.getState().spot,phase:game.getState().phase,photoMode:environment.photoMode,
       contextLost:renderer.getContext().isContextLost(),
       camera:camera.position.toArray(),target:lookBase.toArray(),
+      viewport:[sceneViewport.clientWidth,sceneViewport.clientHeight],cameraAspect:camera.aspect,
       cameraRemaining:cameraBase.distanceTo(cameraGoal)+lookBase.distanceTo(lookGoal),
       reflectionInterval:lake.water.userData.reflectionInterval,
       shadowMap:renderer.shadowMap.enabled,
@@ -123,18 +139,20 @@ function tick(dt){
 }
 function setupInput(canvas){
   const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),intersection=new THREE.Vector3();
-  canvas.addEventListener('pointermove',event=>{pointer.set(event.clientX/innerWidth*2-1,1-event.clientY/innerHeight*2);});
+  const localPointer=event=>clientToNdc(event.clientX,event.clientY,canvas.getBoundingClientRect());
+  canvas.addEventListener('pointermove',event=>{const {x,y}=localPointer(event);pointer.set(x,y);});
   canvas.addEventListener('pointerleave',()=>pointer.set(0,0));
   canvas.addEventListener('pointerdown',event=>{
-    if(ui.isModalOpen()||environment.photoMode)return;canvas.setPointerCapture(event.pointerId);
+    if(ui.isModalOpen()||environment.photoMode||!event.isPrimary||event.button!==0)return;canvas.setPointerCapture(event.pointerId);
     const s=game.getState();
     if(s.phase==='idle'||s.phase==='escaped'){
-      ray.setFromCamera(new THREE.Vector2(event.clientX/innerWidth*2-1,1-event.clientY/innerHeight*2),camera);
+      const {x,y}=localPointer(event);
+      ray.setFromCamera(new THREE.Vector2(x,y),camera);
       if(ray.ray.intersectPlane(plane,intersection)&&intersection.distanceTo(world.player.position)<26&&intersection.distanceTo(world.player.position)>4&&world.groundHeight(intersection.x,intersection.z)<0)lake.setTarget(intersection.x,intersection.z);
       act();
     }else if(s.phase==='bite'||s.phase==='reeling')reelStart();
   });
-  canvas.addEventListener('pointerup',reelEnd);canvas.addEventListener('pointercancel',reelEnd);
+  canvas.addEventListener('pointerup',reelEnd);canvas.addEventListener('pointercancel',reelEnd);canvas.addEventListener('lostpointercapture',reelEnd);
   canvas.addEventListener('wheel',event=>{event.preventDefault();desiredZoom=THREE.MathUtils.clamp(desiredZoom+event.deltaY*.00035,.72,1.3);},{passive:false});
   window.addEventListener('keydown',event=>{
     if(event.target instanceof Element&&event.target.matches('input,select,textarea'))return;
@@ -153,6 +171,8 @@ function setupInput(canvas){
   document.addEventListener('visibilitychange',()=>{reelEnd();audio.setEnabled(environment.sound&&!document.hidden);});
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();running=false;ui.toast('The lake is taking a breath. Restoring the scene…');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
+  // A dock, panel or scenic-mode change can resize the canvas without resizing the window.
+  new ResizeObserver(resize).observe(sceneViewport);
   window.addEventListener('resize',resize);
 }
 boot();

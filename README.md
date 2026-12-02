@@ -2,7 +2,7 @@
 
 ### A little escape.
 
-A peaceful, full-screen voxel fishing game on an alpine lake. Cast a little. Stay a while.
+A peaceful voxel fishing game on an alpine lake. The fishing view stays clear of controls, with a separate field desk on desktop and compact bottom deck on phones. Scenic view expands the lake to full screen.
 
 **[Play Stillwater](https://dovvnloading.github.io/Voxel-Fishing/)**
 
@@ -23,8 +23,8 @@ A peaceful, full-screen voxel fishing game on an alpine lake. Cast a little. Sta
 
 ## How to play
 
-1. Click **Cast your line**, tap the lake, or press **Space**.
-2. Wait for the float to dip and the **A little nibble!** cue.
+1. Click **Cast line**, tap the lake, or press **Space**.
+2. Wait for the float to dip and the **Fish biting!** cue.
 3. Click or press **Space** to hook the fish.
 4. **Hold** to reel. **Release** when tension rises. Resting never loses progress.
 5. Keep your catch or let it swim. Both choices earn the same tokens and journal discovery.
@@ -63,8 +63,8 @@ Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, bu
 - `src/fishing.js` — fishing state, species rules, progression, and validated saves.
 - `src/timing.js` — frame-independent simulation and protection against long pauses.
 - `src/audio.js` — user-gesture-gated Web Audio synthesis.
-- `src/ui.js` / `src/style.css` — responsive interface and journal.
-- `src/main.js` — rendering, input, timing, settings, and integration.
+- `src/ui.js` / `src/interface.css` / `src/style.css` — responsive interface and journal.
+- `src/main.js` / `src/viewport.js` — rendering, viewport-relative input, timing, settings, and integration.
 
 Progress is saved only in the current browser. Clearing site data removes it; private browsing or blocked storage may limit persistence. Lower scenery detail is available for slower hardware.
 
