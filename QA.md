@@ -4,6 +4,8 @@
 
 The game was deployed to GitHub Pages before visual review. The actual public build was inspected in Chrome at its normal 1920 × 855 viewport and at a 390 × 844 portrait viewport. Changes were then published and inspected again.
 
+Final captures from the public build: [golden hour](docs/screenshots/stillwater-golden-hour.jpg), [night](docs/screenshots/stillwater-night.jpg), and [portrait](docs/screenshots/stillwater-portrait.jpg).
+
 ## Observed and corrected
 
 | Observation | Correction |
@@ -34,12 +36,15 @@ The game was deployed to GitHub Pages before visual review. The actual public bu
 - Winter changes trees, ground, roof, and particles.
 - Desktop and portrait layouts remain usable; portrait keeps the angler visible.
 - Quality options change rendering without resetting the fishing session.
-- No runtime JavaScript or shader errors were observed. A shadow-map deprecation warning from the first build was corrected.
+- No runtime JavaScript or shader errors were observed in the supported Chrome session. A shadow-map deprecation warning from the first build was corrected.
+- A separate browser with WebGL disabled displayed the graphics fallback correctly.
 
 ## Automated checks
 
-The Node suite covers the fishing cycle, hold/release controls, single reward settlement, saves, corrupt or blocked storage, first-catch difficulty, seasonal availability, travel unlocks, purchases, audio startup safety, palette continuity, midnight wrapping, consistent simulation at 10/60/240 fps, and resume protection. The production build and tests are deployment gates.
+All 18 Node tests pass. The suite covers the fishing cycle, hold/release controls, single reward settlement, saves, corrupt or blocked storage, first-catch difficulty, seasonal availability, travel unlocks, purchases, audio startup safety, palette continuity, midnight wrapping, consistent simulation at 10/60/240 fps, and resume protection. The production build and tests are deployment gates.
 
 ## Practical limits
 
 This is a complete static browser game. Rendering speed depends on the browser and GPU. The live test session covers the default fishing spot and core interaction loop; unlock rules are exercised by automated tests. Progress is local to each browser. There is no account, server save, multiplayer service, or downloaded asset dependency.
+
+An active-window frame-rate benchmark was not available in this environment: the connected test browser throttled animation callbacks to roughly one per second in the background across graphics settings, and the second browser had WebGL disabled. Those measurements do not establish foreground performance on a user's device. The simulation tests verify timing consistency at supplied frame intervals; they are not GPU benchmarks. No universal frame-rate guarantee is made. Quality controls are available in settings.

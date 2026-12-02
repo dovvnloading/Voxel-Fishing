@@ -6,6 +6,10 @@ A peaceful, full-screen voxel fishing game on an alpine lake. Cast a little. Sta
 
 **[Play Stillwater](https://dovvnloading.github.io/Voxel-Fishing/)**
 
+![Stillwater at golden hour, showing the reflective lake, voxel forest, cabin, and fishing pier.](docs/screenshots/stillwater-golden-hour.jpg)
+
+![Stillwater after dark, with northern lights, stars, moonlit water, and warm cabin windows.](docs/screenshots/stillwater-night.jpg)
+
 ## At the lake
 
 - Reflective, animated water, terraced shores, dense voxel forests, a cabin, mountain silhouettes, and warm dock lanterns.
