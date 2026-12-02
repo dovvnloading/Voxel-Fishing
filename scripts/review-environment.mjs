@@ -85,6 +85,23 @@ async function assertDeskControls(page,selectors,{fullyVisible=false}={}){
     if(fullyVisible)assert.ok(item.contained,'critical control is clipped: '+JSON.stringify(item));
   }
 }
+// Fail at the phase transition that went wrong, with the real game snapshot.
+async function waitForBite(page){
+  try{
+    const handle=await page.waitForFunction(()=>{
+      const f=window.stillwaterDiagnostics?.().fishing;
+      if(!f)return false;
+      if(f.phase==='bite'||['escaped','idle','caught','reeling'].includes(f.phase))return f;
+      return false;
+    },null,{timeout:90000});
+    const f=await handle.jsonValue();await handle.dispose();
+    assert.equal(f.phase,'bite','cast ended before a bite: '+JSON.stringify({phase:f.phase,escapeReason:f.escapeReason,rig:f.activeRig}));
+    await page.locator('#bite-window').waitFor({state:'visible',timeout:10000});
+  }catch(error){
+    const snapshot=await state(page).catch(()=>null);
+    throw new Error('Waiting for bite failed: '+JSON.stringify(snapshot?.fishing??null),{cause:error});
+  }
+}
 async function screenshot(page,name){
   const png=await page.screenshot({path:output+'/'+name+'.png',animations:'disabled',timeout:90000});
   const metrics=await page.evaluate(async base64=>{
@@ -114,8 +131,9 @@ try{
     const name=[spot,season,hour,quality,width+'x'+height].join('-');
     const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1});
     const page=await context.newPage();
-    const sceneErrors=[];
+    const sceneErrors=[],performanceSamples=[];
     page.on('pageerror',e=>sceneErrors.push(String(e)));
+    page.on('console',m=>{if(m.text().startsWith('Stillwater performance')){performanceSamples.push(m.text());if(performanceSamples.length>4)performanceSamples.shift();}});
     page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|stillwater could not initialize|GL_INVALID/i.test(m.text()))sceneErrors.push(m.text());});
     await context.addInitScript(({spot,season,hour,quality})=>{
       localStorage.setItem('stillwater.settings.v1',JSON.stringify({hour,autoTime:false,season,sound:false,quality,reducedMotion:true}));
@@ -153,6 +171,11 @@ try{
         await page.locator('[data-quality="low"]').click();
         await page.locator('[data-action="close"]').click();
         await nextFrame(page,s=>{assert.equal(s.quality,'low');assert.equal(s.shadowMap,false);assert.equal(s.reflectionInterval,4);});
+        // The full-resolution desktop scene and dock were already verified.
+        // Exercise timed controls in a real, smaller desktop viewport so the
+        // CPU-only WebGL renderer cannot starve the interaction clock.
+        await page.setViewportSize({width:1100,height:640});
+        await assertDock(page);
         await page.getByRole('button',{name:'Change the time and season'}).click();
         await page.locator('[data-season="winter"]').click();
         await page.locator('[data-time="night"]').click();
@@ -168,8 +191,7 @@ try{
         await page.keyboard.press('Space');
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.presentation?.used===true,null,{timeout:15000});
         // Exercise the real fishing HUD and physical input, not a debug mutation.
-        await page.waitForFunction(()=>window.stillwaterDiagnostics?.().phase==='bite',null,{timeout:120000});
-        await page.locator('#bite-window').waitFor({state:'visible',timeout:15000});
+        await waitForBite(page);
         await assertDeskControls(page,['#bite-window','#action-button']);
         await page.keyboard.down('Space');
         await page.waitForFunction(()=>{const f=window.stillwaterDiagnostics?.().fishing;return f?.phase==='reeling'&&f.holding&&f.progress>.1;},null,{timeout:30000});
@@ -177,7 +199,7 @@ try{
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
         assert.ok(await page.locator('#stamina-meter').isVisible());
         await assertDeskControls(page,['#reel-panel','#stamina-meter','#action-button','#cancel-cast']);
-        await page.screenshot({path:output+'/'+name+'-fight.png',animations:'disabled',timeout:90000});
+        await page.screenshot({path:output+'/'+name+'-1100x640-fight.png',animations:'disabled',timeout:90000});
         const before=(await state(page)).fishing.progress;
         await page.locator('#action-button').hover();
         await page.mouse.down();
@@ -188,8 +210,10 @@ try{
         await nextFrame(page,s=>{assert.equal(s.phase,'escaped');assert.equal(s.fishing.escapeReason,'cancelled');assert.equal(s.fishing.totalCatches,12);assert.equal(s.fishing.coins,0);});
         // Complete a second cast through the actual DOM and keyboard input.
         await page.locator('[data-rig="float"]').click();
+        assert.equal(await page.locator('[data-rig="float"]').getAttribute('aria-pressed'),'true');
         await page.locator('#action-button').click();
-        await page.locator('#bite-window').waitFor({state:'visible',timeout:120000});
+        await nextFrame(page,s=>{assert.ok(['casting','waiting','bite'].includes(s.phase),'second cast did not start: '+s.phase);assert.equal(s.fishing.activeRig,'float');});
+        await waitForBite(page);
         await page.keyboard.down('Space');
         let held=true;
         try{
@@ -217,7 +241,7 @@ try{
         assert.ok(landed.coins>0);assert.equal(landed.coins,landed.catchResult.reward);
         assert.equal(landed.collection[landed.catchResult.id].count,1);
         await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]']);
-        await page.screenshot({path:output+'/'+name+'-catch.png',animations:'disabled',timeout:90000});
+        await page.screenshot({path:output+'/'+name+'-1100x640-catch.png',animations:'disabled',timeout:90000});
         await page.locator('[data-action="keep"]').click();
         await nextFrame(page,s=>{assert.equal(s.phase,'idle');assert.equal(s.fishing.coins,landed.coins);});
         const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('stillwater.save.v1')));
@@ -232,7 +256,8 @@ try{
         await page.locator('[data-rig="bottom"]').click();
         await page.locator('[data-range="near"]').click();
         await page.locator('#action-button').click();
-        await page.locator('#bite-window').waitFor({state:'visible',timeout:120000});
+        await nextFrame(page,s=>{assert.ok(['casting','waiting','bite'].includes(s.phase));assert.equal(s.fishing.activeRig,'bottom');assert.equal(s.fishing.castZone,'near');});
+        await waitForBite(page);
         await assertDeskControls(page,['#bite-window','#action-button'],{fullyVisible:true});
         await page.locator('#action-button').hover();
         await page.mouse.down();
@@ -248,7 +273,8 @@ try{
       report.push({name,status:'pass',snapshot:snap,metrics});
       console.log(name,'PASS',JSON.stringify(metrics));
     }catch(e){
-      errors.push({name,error:String(e),sceneErrors});
+      const failureState=await state(page).catch(()=>null);
+      errors.push({name,error:String(e),cause:e.cause?String(e.cause):null,sceneErrors,fishing:failureState?.fishing??null,performanceSamples});
       await page.screenshot({path:output+'/'+name+'-failed.png',timeout:15000}).catch(()=>{});
       console.error(name,'FAIL',e);
     }finally{await context.close();}

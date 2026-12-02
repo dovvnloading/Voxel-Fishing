@@ -11,7 +11,7 @@ import { createLake } from './lake.js';
 import { createFishingGame } from './fishing.js';
 import { castZone } from './fight.js';
 import { planCastTargets, CAST_RANGES, RIGS } from './angling.js';
-import { frameDelta, advanceFishing } from './timing.js';
+import { createFrameClock, advanceFishing } from './timing.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { clientToNdc } from './viewport.js';
@@ -136,9 +136,13 @@ async function boot(){
     })});
     ui.setLoading(90,'Your spot is ready.');composer.render();renderedFrames++;await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);
     let previous=performance.now(),sampleStart=previous,frames=0,renderMilliseconds=0,maxFrame=0;
+    const frameClock=createFrameClock();
+    frameClock.sample(previous,!document.hidden);
+    document.addEventListener('visibilitychange',()=>frameClock.reset());
     renderer.setAnimationLoop(now=>{
-      const rawDelta=(now-previous)/1000,dt=frameDelta(rawDelta);previous=now;
-      if(!running||document.hidden)return;
+      const rawDelta=(now-previous)/1000,visible=running&&!document.hidden;
+      const dt=frameClock.sample(now,visible);previous=now;
+      if(!visible)return;
       const renderStart=performance.now();tick(dt);
       if(diagnostics){frames++;renderMilliseconds+=performance.now()-renderStart;maxFrame=Math.max(maxFrame,rawDelta);if(now-sampleStart>5000){console.info('Stillwater performance',JSON.stringify({fps:+(frames*1000/(now-sampleStart)).toFixed(1),cpuMs:+(renderMilliseconds/frames).toFixed(1),maxFrameMs:Math.round(maxFrame*1000),quality:environment.quality,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles}));sampleStart=now;frames=0;renderMilliseconds=0;maxFrame=0;}}
     });
