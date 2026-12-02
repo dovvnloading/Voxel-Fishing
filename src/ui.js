@@ -33,6 +33,8 @@ export function createUI(callbacks = {}) {
   let lastCatchId = null;
   let lastPanelSignature = '';
   let pressedReel = false;
+  let panelOpener = null;
+  let hintTimer = null;
   let pointerHooked = false;
 
   root.innerHTML = `
@@ -101,6 +103,7 @@ export function createUI(callbacks = {}) {
     return `<div class="shop-balance">${icon('coin')}<span>${state.coins || 0} lake tokens</span></div><div class="upgrade-list">${UPGRADES.map(upgrade => {
       const level = state.gear?.[upgrade.id] || 0;
       const max = level >= (upgrade.maxLevel || 3);
+      const busy = ['bite','reeling'].includes(state.phase);
       const cost = upgrade.costs[level];
       return `<div class="upgrade-card"><div class="upgrade-icon">${gearArt(upgrade.id,level)}</div><div class="upgrade-copy"><h3>${esc(upgrade.levels?.[level] || upgrade.name)}</h3><p>${esc(upgrade.description)}</p><div class="level-dots" aria-label="Level ${level} of ${upgrade.maxLevel || 3}">${Array.from({length:upgrade.maxLevel || 3},(_,i)=>`<span class="${i<level?'filled':''}"></span>`).join('')}</div></div><button class="primary-button" data-upgrade="${esc(upgrade.id)}" ${max || state.coins < cost || !['idle','escaped','caught'].includes(state.phase) ? 'disabled' : ''} aria-label="${max ? 'Fully upgraded' : `Upgrade ${esc(upgrade.name)} for ${cost} lake tokens`}">${max ? `${icon('check')}Complete` : `${icon('coin')}${cost}`}</button></div>`;
     }).join('')}</div><p class="modal-footer-note">Each catch earns lake tokens. New discoveries earn a little extra.<br>Keep a fish or release it; your rewards and journal entry stay with you. Finish your cast before changing tackle.</p>`;
@@ -110,8 +113,9 @@ export function createUI(callbacks = {}) {
     return `<div class="places-list">${SPOTS.map(spot => {
       const unlocked = (state.totalCatches || 0) >= spot.unlock;
       const active = state.spot === spot.id;
-      return `<button class="place-card ${active?'active':''}" data-spot="${esc(spot.id)}" ${!unlocked?'disabled':''} aria-label="${esc(spot.name)}${unlocked ? active ? ', current spot' : '' : `, unlocks after ${spot.unlock} catches`}"><span class="place-art ${esc(spot.id)}"><img src="${artUrl('places',spot.id)}" alt=""></span><span class="place-copy"><h3>${esc(spot.name)}</h3><p>${esc(spot.description || spot.subtitle)}</p></span><span class="place-status">${active?`${icon('check')}You're here`:unlocked?'Settle here':`${icon('lock')}${Math.min(state.totalCatches||0,spot.unlock)} / ${spot.unlock} catches`}</span></button>`;
-    }).join('')}</div><p class="modal-footer-note">Some fish prefer the shallows. Others wait where the water runs deep.</p>`;
+      const canTravel = ['idle','escaped'].includes(state.phase);
+      return `<button class="place-card ${active?'active':''}" data-spot="${esc(spot.id)}" ${!unlocked||!canTravel?'disabled':''} aria-label="${esc(spot.name)}${unlocked ? active ? ', current spot' : '' : `, unlocks after ${spot.unlock} catches`}"><span class="place-art ${esc(spot.id)}"><img src="${artUrl('places',spot.id)}" alt=""></span><span class="place-copy"><h3>${esc(spot.name)}</h3><p>${esc(spot.description || spot.subtitle)}</p></span><span class="place-status">${active?`${icon('check')}You're here`:unlocked?'Settle here':`${icon('lock')}${Math.min(state.totalCatches||0,spot.unlock)} / ${spot.unlock} catches`}</span></button>`;
+    }).join('')}</div><p class="modal-footer-note">${['idle','escaped'].includes(state.phase)?'Some fish prefer the shallows. Others wait in deeper water.':'Finish this cast before changing fishing spots.'}</p>`;
   }
 
   function switchButton(action, checked, label) {
@@ -174,16 +178,30 @@ export function createUI(callbacks = {}) {
     if (name !== panel) invoke('onPanelOpen',name);
     invoke('onReelEnd');
     pressedReel = false;
+    if(!dialog.open)panelOpener=document.activeElement;
     panel = name;
     renderPanel();
     lastPanelSignature = panelSignature();
     if (!dialog.open) dialog.showModal();
   }
 
+  function restorePanelFocus(){
+    const opener=panelOpener;
+    panelOpener=null;
+    if(!opener||environment.photoMode)return;
+    if(opener instanceof HTMLElement&&opener.isConnected&&opener.getClientRects().length&&!opener.disabled){
+      opener.focus({preventScroll:true});
+    }else{
+      const target=state.phase==='caught'?dom['catch-card'].querySelector('[data-action="keep"]'):dom['action-button'];
+      if(target&&!target.disabled)target.focus({preventScroll:true});
+      else document.getElementById('world')?.focus({preventScroll:true});
+    }
+  }
   function closePanel() {
     if (dialog.open) dialog.close();
     panel = null;
     lastPanelSignature = '';
+    restorePanelFocus();
   }
 
   function showCatch(result) {
@@ -203,11 +221,13 @@ export function createUI(callbacks = {}) {
       ${result.skillBonus ? `<p class="catch-skill">${result.hookRating==='clean'?'Clean hook':''}${result.hookRating==='clean'&&result.skillBonus===4?' · ':''}${result.skillBonus===4||result.hookRating!=='clean'?'Controlled fight':''} · +${result.skillBonus} skill tokens (included)</p>` : ''}<p class="catch-tackle">${esc(getRig(result.rig).name)} rig${result.castZone?' · '+esc(CAST_LABELS[result.castZone])+' cast':''}${result.lureWorked?' · timed twitch':''}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('release')}Release</button><button class="primary-button" data-action="keep">${icon('check')}Keep</button></div>`;
     dom['catch-card'].classList.add('visible');
     dom['action-zone'].style.display = 'none';
-    dom['catch-card'].querySelector('[data-action="keep"]')?.focus({preventScroll:true});
+    pressedReel=false;
+    if(!dialog.open&&!environment.photoMode)dom['catch-card'].querySelector('[data-action="keep"]')?.focus({preventScroll:true});
   }
 
   function updateAction() {
     const phase = state.phase;
+    if(hintTimer!==null){clearTimeout(hintTimer);timers.delete(hintTimer);hintTimer=null;}
     const config = {
       idle: {heading:'Ready to cast',sub:'Choose a range or tap the lake to aim.',button:'Cast line',icon:'cast'},
       casting: {heading:'Casting',sub:'Let the float settle.',button:'Casting…',icon:'cast',disabled:true},
@@ -488,13 +508,13 @@ export function createUI(callbacks = {}) {
       pointerHooked = false;
       return;
     }
-    if (state.phase === 'reeling') return;
+    if (!['idle','escaped','bite'].includes(state.phase)) return;
     invoke('onAction');
     event.preventDefault();
   },options);
   // Enter users can hold the focused button as they would a pointer; Space is handled by the game.
   dom['action-button'].addEventListener('keydown',event=>{
-    if (event.code==='Enter' && (state.phase==='bite' || state.phase==='reeling') && !event.repeat) {
+    if (event.code==='Enter' && ['bite','reeling'].includes(state.phase) && !event.repeat) {
       event.preventDefault();
       pressedReel = true;
       invoke('onReelStart');
@@ -506,7 +526,11 @@ export function createUI(callbacks = {}) {
       endReel();
     }
   },options);
-  dialog.addEventListener('close',()=>{if(!dialog.open){panel=null;lastPanelSignature='';}},options);
+  dialog.addEventListener('close',()=>{
+    if(dialog.open)return;
+    panel=null;lastPanelSignature='';
+    if(panelOpener)restorePanelFocus();
+  },options);
   dialog.addEventListener('click',event=>{
     if (event.target !== dialog) return;
     const bounds = dialog.getBoundingClientRect();
@@ -521,6 +545,15 @@ export function createUI(callbacks = {}) {
     return timer;
   }
 
+  function hint(message){
+    if(!['idle','escaped'].includes(state.phase))return;
+    if(hintTimer!==null){clearTimeout(hintTimer);timers.delete(hintTimer);}
+    dom['action-subtitle'].textContent=message;
+    hintTimer=delay(()=>{
+      hintTimer=null;
+      dom['action-subtitle'].textContent=state.phase==='escaped'?'Try another cast.':'Tap the lake to aim.';
+    },2600);
+  }
   function toast(message) {
     const item = document.createElement('div');
     item.className = 'toast';
@@ -545,7 +578,7 @@ export function createUI(callbacks = {}) {
 
   update(state,environment);
   return {
-    update, toast, openPanel, closePanel,
+    update, toast, hint, openPanel, closePanel,
     isModalOpen: () => dialog.open,
     setPhotoMode,
     setLoading(progress,message) {

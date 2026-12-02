@@ -46,14 +46,19 @@ async function nextFrame(page,check){
 async function assertDock(page,{photo=false,panel=false}={}){
   await page.waitForFunction(()=>{
     const d=window.stillwaterDiagnostics?.();
-    return d&&d.viewport[0]>0&&d.viewport[1]>0&&Math.abs(d.cameraAspect-d.viewport[0]/d.viewport[1])<.001;
+    const rect=document.querySelector('#world').getBoundingClientRect();
+    return d&&d.viewport[0]>0&&d.viewport[1]>0&&Math.abs(d.cameraAspect-d.viewport[0]/d.viewport[1])<.001
+      &&Math.abs(rect.width-d.viewport[0])<=1&&Math.abs(rect.height-d.viewport[1])<=1;
   });
   const b=await page.evaluate(()=>{
     const box=selector=>{
       const el=document.querySelector(selector),r=el.getBoundingClientRect();
       return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,visible:getComputedStyle(el).display!=='none'&&r.width>0&&r.height>0};
     };
-    return {scene:box('#scene-viewport'),canvas:box('#world'),desk:box('#ui'),hud:box('.hud'),action:box('#action-zone'),dialog:box('#game-dialog'),width:innerWidth,height:innerHeight,diagnostics:window.stillwaterDiagnostics()};
+    return {scene:box('#scene-viewport'),canvas:box('#world'),desk:box('#ui'),hud:box('.hud'),action:box('#action-zone'),catchCard:box('#catch-card'),dialog:box('#game-dialog'),width:innerWidth,height:innerHeight,diagnostics:window.stillwaterDiagnostics(),
+      controls:[...document.querySelectorAll('.hud button')].filter(e=>e.getClientRects().length).map(e=>{
+        const r=e.getBoundingClientRect();return {label:e.getAttribute('aria-label')||e.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom};
+      })};
   });
   const overlap=(a,c)=>Math.max(0,Math.min(a.right,c.right)-Math.max(a.left,c.left))*Math.max(0,Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top));
   assert.ok(b.scene.width>0&&b.scene.height>0,'scene collapsed');
@@ -66,8 +71,12 @@ async function assertDock(page,{photo=false,panel=false}={}){
   }else if(panel){
     assert.ok(b.dialog.visible&&overlap(b.scene,b.dialog)<1,'open panel covers the scene');
   }else{
-    assert.ok(b.action.visible&&overlap(b.scene,b.action)<1,'fishing controls cover the scene');
+    const active=b.catchCard.visible?b.catchCard:b.action;
+    assert.ok(active.visible&&overlap(b.scene,active)<1,'fishing controls cover the scene');
     assert.ok(b.desk.width>0&&b.desk.height>0,'control desk collapsed');
+    for(const c of b.controls)assert.ok(c.left>=b.desk.left-1&&c.right<=b.desk.right+1&&c.top>=b.hud.top-1&&c.bottom<=b.hud.bottom+1,'control clipped: '+c.label+' '+JSON.stringify(c));
+    for(let i=0;i<b.controls.length;i++)for(let j=i+1;j<b.controls.length;j++)assert.ok(overlap(b.controls[i],b.controls[j])<1,'overlapping controls: '+b.controls[i].label+' / '+b.controls[j].label);
+    for(const p of [b.diagnostics.anglerFeet,b.diagnostics.anglerHead,b.diagnostics.floatScreen])assert.ok(Math.abs(p[0])<.95&&Math.abs(p[1])<.95,'play framing clips a fishing landmark '+p);
   }
 }
 async function assertDeskControls(page,selectors,{fullyVisible=false}={}){
@@ -135,10 +144,11 @@ try{
     page.on('pageerror',e=>sceneErrors.push(String(e)));
     page.on('console',m=>{if(m.text().startsWith('Stillwater performance')){performanceSamples.push(m.text());if(performanceSamples.length>4)performanceSamples.shift();}});
     page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|stillwater could not initialize|GL_INVALID/i.test(m.text()))sceneErrors.push(m.text());});
-    await context.addInitScript(({spot,season,hour,quality})=>{
+    const fishingReview=spot==='willow'&&season==='summer'&&hour===17.5&&width===1920&&height===855;
+    await context.addInitScript(({spot,season,hour,quality,fishingReview})=>{
       localStorage.setItem('stillwater.settings.v1',JSON.stringify({hour,autoTime:false,season,sound:false,quality,reducedMotion:true}));
       localStorage.setItem('stillwater.save.v1',JSON.stringify({version:1,totalCatches:12,spot,coins:0,collection:{},gear:{rod:0,line:0,lure:0}}));
-    },{spot,season,hour,quality});
+    },{spot,season,hour,quality,fishingReview});
     try{
       await page.goto(url+'?diagnostics',{waitUntil:'domcontentloaded',timeout:60000});
       await ready(page);
@@ -150,8 +160,8 @@ try{
       assert.ok(snap.camera.every(Number.isFinite)&&snap.cameraRemaining<.1);
       assert.equal(await page.locator('.render-error').count(),0);
       await assertDock(page);
+      await page.screenshot({path:output+'/'+name+'-interface.png',animations:'disabled',timeout:90000});
       if(spot==='willow'&&season==='summer'&&hour===17.5){
-        await page.screenshot({path:output+'/'+name+'-interface.png',animations:'disabled',timeout:90000});
         await page.getByRole('button',{name:'Open settings'}).click();
         await assertDock(page,{panel:true});
         await page.screenshot({path:output+'/'+name+'-settings.png',animations:'disabled',timeout:90000});
@@ -163,7 +173,7 @@ try{
       await assertDock(page,{photo:true});
       const metrics=await screenshot(page,name);
       // Exercise public controls on one full-quality desktop scene.
-      if(spot==='willow'&&season==='summer'&&hour===17.5&&width===1920&&height===855){
+      if(fishingReview){
         await page.keyboard.press('Escape');
         await nextFrame(page,s=>assert.equal(s.photoMode,false));
         await assertDock(page);
