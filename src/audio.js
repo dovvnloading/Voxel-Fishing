@@ -147,6 +147,8 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       if (!context || !enabled || context.state !== 'running') return;
       if (name === 'cast') { splash(.34, .1, 1300); tone(410, .22, .016, 0, 200); }
       else if (name === 'splash' || name === 'release') { splash(.48, .24, 680); tone(220, .23, .05, 0, 65); tone(360, .16, .025, .11, 115); }
+      else if (name === 'rig') tone(494,.15,.018,0,390);
+      else if (name === 'lure') { splash(.14,.08,950); if(data.result==='clean')tone(740,.15,.022,.05,880); }
       else if (name === 'nibble') { tone(300, .12, .035, 0, 120); splash(.1, .065, 800); }
       else if (name === 'bite') { tone(659.25, .42, .07); tone(880, .55, .055, .16); splash(.2, .13, 900); }
       else if (name === 'hook') { tone(440, .18, .045, 0, 660); if(data.rating==='clean')tone(880,.24,.028,.10); splash(.26, .1, 700); }

@@ -105,8 +105,15 @@ try{
         await page.locator('[data-time="night"]').click();
         await page.locator('[data-action="close"]').click();
         await nextFrame(page,s=>{assert.equal(s.season,'winter');assert.equal(s.hour,23);});
+        await page.locator('[data-rig="spinner"]').click();
+        await page.keyboard.press('Digit3');
+        assert.equal(await page.locator('[data-range="far"]').getAttribute('aria-pressed'),'true');
+        assert.equal(await page.locator('[data-rig="spinner"]').getAttribute('aria-pressed'),'true');
         await page.locator('#action-button').click();
-        await nextFrame(page,s=>assert.ok(['casting','waiting','bite'].includes(s.phase)));
+        await nextFrame(page,s=>{assert.ok(['casting','waiting','bite'].includes(s.phase));assert.equal(s.fishing.castZone,'far');assert.equal(s.fishing.activeRig,'spinner');});
+        await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.presentation?.cue==='ready',null,{timeout:90000});
+        await page.keyboard.press('Space');
+        await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.presentation?.used===true,null,{timeout:15000});
         // Exercise the real fishing HUD and physical input, not a debug mutation.
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().phase==='bite',null,{timeout:120000});
         await page.locator('#bite-window').waitFor({state:'visible',timeout:15000});

@@ -52,7 +52,7 @@ export function createLake(scene, mobile = false) {
   const glintCount=85;
   const glints=new THREE.InstancedMesh(glintGeo,new THREE.MeshBasicMaterial({color:'#f8e9b2',transparent:true,opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}),glintCount);glints.frustumCulled=false;glints.renderOrder=4;scene.add(glints);
   const glintSeeds=Array.from({length:glintCount},(_,i)=>({x:Math.sin(i*9.72)*55,z:-15+Math.cos(i*5.18)*60,p:i*3.79}));
-  let lastAmbient=0,lastBobber=0,phase='idle',lastNibble=0,lastMove='';
+  let lastAmbient=0,lastBobber=0,phase='idle',lastNibble=0,lastMove='',lastTwitchAge=null;
   const target=new THREE.Vector3(-4,0,-5),castOrigin=new THREE.Vector3();
   return {
     water,bobber,target,splash,ripple,
@@ -60,7 +60,7 @@ export function createLake(scene, mobile = false) {
     update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false){
       water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;
       if(state.phase!==phase){
-        if(state.phase==='casting'){castOrigin.copy(rodTip);lastNibble=0;lastMove='';}
+        if(state.phase==='casting'){castOrigin.copy(rodTip);lastNibble=0;lastMove='';lastTwitchAge=null;}
         if(state.phase==='waiting')splash(target.x,target.z,.65);
         if(state.phase==='bite')splash(target.x,target.z,.55);
         if(state.phase==='caught')splash(bobber.position.x,bobber.position.z,1.35);
@@ -82,9 +82,15 @@ export function createLake(scene, mobile = false) {
           bobber.position.copy(target);
           bobber.position.y=.03+Math.sin(t*3.1)*.035;
           if(state.phase==='waiting'&&state.nibbleCount){
-            const since=state.phaseTime-state.waitDuration*(state.nibbleCount===1?.52:.82);
+            const since=state.nibbleAge??0;
             if(since<.6)bobber.position.y-=Math.sin(Math.max(0,since)/.6*Math.PI)*.12*motion;
             if(state.nibbleCount!==lastNibble){ripple(target.x,target.z,.45+state.nibbleCount*.15,1.2);lastNibble=state.nibbleCount;}
+          }
+          if(state.phase==='waiting'&&state.presentation?.age!=null){
+            const age=state.presentation.age;
+            if(lastTwitchAge==null||age<lastTwitchAge)ripple(target.x,target.z,state.presentation.result==='clean'?.85:.5,1.2);
+            lastTwitchAge=age;
+            if(age<.55){const flick=Math.sin(age/.55*Math.PI)*motion;bobber.position.x-=dx/distance*.5*flick;bobber.position.z-=dz/distance*.5*flick;bobber.position.y+=.18*flick;}
           }
           if(state.phase==='bite')bobber.position.y+=Math.sin(state.phaseTime*15)*.085*motion-.12;
           if(reeling){

@@ -171,3 +171,25 @@
 .catch-skill{color:var(--gold);font-size:10px;line-height:1.4;margin:0 0 8px}
 @media(max-height:650px){.reel-panel .fight-header{margin-bottom:7px;padding-bottom:5px}.reel-panel .tension-labels{margin-top:7px;margin-bottom:5px}.fight-footer{margin-top:6px}.reel-panel .reel-labels{margin-bottom:5px}.cancel-cast{margin-top:5px;min-height:27px;padding:4px 10px}.reeling .action-subtitle{margin:4px 0 7px}.catch-skill{margin:4px 0}}
 @media(max-height:500px){.reel-panel{padding:8px 13px;margin-bottom:7px}.reel-panel .fight-header{margin-bottom:5px}.reel-panel .fight-footer{font-size:9px}.reel-panel .tension-labels,.reel-panel .reel-labels,.reel-panel .reel-labels span:last-child{font-size:10px}.reeling.action-zone{bottom:62px}}
+
+
+/* Fishing tactics: controls stay compact at the bottom of the lake view. */
+.cast-planner,.presentation-panel{max-width:350px;width:100%;margin:0 auto 12px;padding:10px 13px;background:rgba(12,39,41,.80);border:1px solid rgba(246,243,223,.2);border-radius:10px;text-align:left}
+.cast-planner[hidden],.rig-choice[hidden],.rig-hint[hidden],.presentation-panel[hidden]{display:none!important}
+.cast-choice{display:flex;align-items:center;gap:10px;min-height:32px}
+.cast-choice+.cast-choice{margin-top:6px}
+.cast-choice-label{color:var(--ivory);font-size:11px;min-width:64px}
+.cast-options{display:flex;gap:4px;flex:1}
+.cast-options button{flex:1;background:rgba(246,243,223,.07);border:1px solid transparent;border-radius:6px;color:var(--ivory);min-height:32px;font-size:11px;padding:4px 5px}
+.cast-options button:hover:not(:disabled){background:rgba(246,243,223,.14)}
+.cast-options button[aria-pressed=true]{border-color:rgba(224,197,129,.65);background:rgba(224,197,129,.16);color:var(--gold);font-weight:600}
+.cast-options button:disabled{opacity:.32}
+.rig-hint,.presentation-panel p{color:rgba(246,243,223,.83);font-size:10px;margin:7px 0 0;line-height:1.35}
+.presentation-track{height:8px;border-radius:5px;background:rgba(246,243,223,.15);position:relative}
+.presentation-window{position:absolute;left:34%;width:36%;height:100%;background:rgba(136,193,174,.64)}
+.presentation-needle{position:absolute;top:-3px;left:0;width:3px;height:14px;border-radius:3px;background:var(--ivory)}
+.presentation-panel[data-cue=ready]{border-color:rgba(136,193,174,.85)}
+.presentation-panel[data-cue=ready] #presentation-cue{color:#b7e2cb;font-weight:600}
+.catch-tackle{font-size:10px;color:rgba(246,243,223,.84);margin:0 0 7px}
+@media(max-height:650px){.cast-planner,.presentation-panel{padding:7px 10px;margin-bottom:7px}.cast-choice{min-height:27px}.cast-options button{min-height:28px}.cast-choice+.cast-choice{margin-top:3px}.rig-hint,.presentation-panel p{font-size:10px;margin-top:5px}.catch-tackle{margin-bottom:4px}}
+@media(max-width:420px){.cast-planner,.presentation-panel{max-width:300px}.cast-choice{gap:5px}.cast-choice-label{min-width:59px}.cast-options button{font-size:10px}}

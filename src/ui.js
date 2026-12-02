@@ -1,5 +1,6 @@
 import { FISH, UPGRADES, SPOTS } from './fishing.js';
 import { getFightProfile } from './fight.js';
+import { CAST_RANGES, CAST_LABELS, RIGS, getRig, preferredRig } from './angling.js';
 import './style.css';
 
 const icons = {
@@ -72,6 +73,12 @@ export function createUI(callbacks = {}) {
       </header>
       <section class="action-zone" id="action-zone" aria-label="Fishing controls">
         <p class="phase-tag hidden" id="phase-tag"></p><h1 class="action-heading" id="action-heading">The lake is yours.</h1><p class="action-subtitle" id="action-subtitle">Cast a little. Stay a while.</p>
+        <div class="cast-planner" id="cast-planner" hidden>
+          <div class="cast-choice"><span class="cast-choice-label">Cast range</span><div class="cast-options" role="group" aria-label="Cast range">${CAST_RANGES.map((id,i)=>`<button type="button" data-range="${id}" aria-pressed="false" aria-label="${CAST_LABELS[id]} cast" title="${CAST_LABELS[id]} cast · ${i+1}">${CAST_LABELS[id]}</button>`).join('')}</div></div>
+          <div class="cast-choice rig-choice" id="rig-choice" hidden><span class="cast-choice-label">Rig</span><div class="cast-options" role="group" aria-label="Fishing rig">${RIGS.map(rig=>`<button type="button" data-rig="${rig.id}" aria-pressed="false" title="${esc(rig.description)}">${esc(rig.name)}</button>`).join('')}</div></div>
+          <p class="rig-hint" id="rig-hint" hidden></p>
+        </div>
+        <div class="presentation-panel" id="presentation-panel" hidden><div class="reel-labels"><span>Spinner presentation</span><span id="presentation-cue" role="status"></span></div><div class="presentation-track" role="progressbar" aria-label="Lure presentation" aria-valuemin="0" aria-valuemax="100" id="presentation-meter"><div class="presentation-window"></div><div class="presentation-needle" id="presentation-needle"></div></div><p id="presentation-note"></p></div>
         <div class="bite-window" id="bite-window" hidden><div class="reel-labels"><span id="bite-tip">Clean hook window</span><span id="bite-seconds"></span></div><div class="progress-track" role="progressbar" aria-label="Bite time remaining" aria-valuemin="0" aria-valuemax="100" id="bite-meter"><div class="progress-fill" id="bite-fill"></div></div></div>
         <div class="reel-panel" id="reel-panel">
           <div class="fight-header"><span id="fight-style">Learning the rhythm</span><span id="fight-move">STEADY</span></div>
@@ -95,7 +102,7 @@ export function createUI(callbacks = {}) {
     <dialog class="game-dialog" id="game-dialog" aria-labelledby="dialog-title"></dialog>`;
 
   const $ = (id) => document.getElementById(id);
-  const dom = Object.fromEntries(['location-name','location-subtitle','clock','day-period','day-label','period-label','season-label','weather-icon','action-zone','phase-tag','action-heading','action-subtitle','action-button','action-label','reel-panel','bite-window','bite-tip','bite-seconds','bite-meter','bite-fill','fight-style','fight-move','stamina-label','stamina-meter','stamina-fill','hook-status','strain-status','cancel-cast','progress-label','progress-fill','catch-progress','tension-tip','tension-needle','tension-meter','catch-card','journal-count','coin-amount','sound-button','quiet-note','toast-stack','game-dialog'].map(id=>[id,$(id)]));
+  const dom = Object.fromEntries(['location-name','location-subtitle','clock','day-period','day-label','period-label','season-label','weather-icon','action-zone','phase-tag','action-heading','action-subtitle','action-button','action-label','reel-panel','cast-planner','rig-choice','rig-hint','presentation-panel','presentation-cue','presentation-meter','presentation-needle','presentation-note','bite-window','bite-tip','bite-seconds','bite-meter','bite-fill','fight-style','fight-move','stamina-label','stamina-meter','stamina-fill','hook-status','strain-status','cancel-cast','progress-label','progress-fill','catch-progress','tension-tip','tension-needle','tension-meter','catch-card','journal-count','coin-amount','sound-button','quiet-note','toast-stack','game-dialog'].map(id=>[id,$(id)]));
   const dialog = dom['game-dialog'];
   const invoke = (name, ...args) => callbacks[name]?.(...args);
   const speciesCount = () => Object.keys(state.collection || {}).filter(id => (state.collection[id]?.count || 0) > 0).length;
@@ -111,7 +118,7 @@ export function createUI(callbacks = {}) {
   function journalContent() {
     const selected = FISH.find(fish => fish.id === selectedFish);
     const record = selected && state.collection?.[selected.id];
-    const detail = selected && record ? `<div class="journal-detail"><h3>${esc(selected.name)}</h3><p>${esc(selected.lore)}</p><div class="journal-detail-stats"><span>Largest · ${Number(record.bestWeight || 0).toFixed(2)} kg</span><span>Longest · ${Number(record.bestLength || 0).toFixed(1)} cm</span><span>${record.count} ${record.count === 1 ? 'encounter' : 'encounters'}</span><span>${esc(getFightProfile(selected.id).label)} · ${esc({near:'near casts',mid:'mid-range casts',far:'far casts'}[getFightProfile(selected.id).preferredZone])}</span></div></div>` : '';
+    const detail = selected && record ? `<div class="journal-detail"><h3>${esc(selected.name)}</h3><p>${esc(selected.lore)}</p><div class="journal-detail-stats"><span>Largest · ${Number(record.bestWeight || 0).toFixed(2)} kg</span><span>Longest · ${Number(record.bestLength || 0).toFixed(1)} cm</span><span>${record.count} ${record.count === 1 ? 'encounter' : 'encounters'}</span><span>${esc(getFightProfile(selected.id).label)} · ${esc({near:'near casts',mid:'mid-range casts',far:'far casts'}[getFightProfile(selected.id).preferredZone])}</span><span>Preferred rig · ${esc(preferredRig(selected.id).name)}</span></div></div>` : '';
     return `<div class="journal-progress-row"><span class="journal-progress-title">${speciesCount()} of ${FISH.length} little discoveries</span><div class="progress-track"><div class="progress-fill" style="width:${speciesCount()/FISH.length*100}%"></div></div></div>${detail}<div class="journal-grid">${FISH.map(fish => {
       const entry = state.collection?.[fish.id];
       const found = !!entry?.count;
@@ -150,7 +157,7 @@ export function createUI(callbacks = {}) {
   }
 
   function helpContent() {
-    return `<div class="help-steps"><div class="help-step">${icon('cast')}<h3>Cast a little.</h3><p>Tap <strong>Cast your line</strong> or press <strong>Space</strong>. Tap water within reach to aim: near, middle, and far casts attract different fish.</p></div><div class="help-step">${icon('float')}<h3>Feel the bite.</h3><p>Watch for a splash and the <strong>A little nibble!</strong> prompt. Tap or press Space again to hook your fish. A clean, early hook earns extra tokens, but late hooks still work.</p></div><div class="help-step">${icon('reel')}<h3>Find a rhythm.</h3><p>Hold to reel in the safe tension band. Release during a run and reel during recovery. Avoid sustained red-line tension or leaving the hook slack too long.</p></div></div><div class="help-controls"><div class="control-row"><kbd>SPACE</kbd><span>Cast · hook · hold to reel</span></div><div class="control-row"><kbd>ESC</kbd><span>Retrieve line / let fish go</span></div><div class="control-row"><kbd>J</kbd><span>Open your field journal</span></div><div class="control-row"><kbd>T</kbd><span>Change the light & season</span></div><div class="control-row"><kbd>G</kbd><span>Visit the tackle box</span></div><div class="control-row"><kbd>M</kbd><span>Sounds of the lake</span></div><div class="control-row"><kbd>P</kbd><span>Take in the view</span></div></div><p class="modal-footer-note">Discover ${FISH.length} species. Find your favorite spot. Upgrade when you feel like it.<br>Keep your catch or let it swim; both choices earn the same rewards.</p>`;
+    return `<div class="help-steps"><div class="help-step">${icon('cast')}<h3>Cast a little.</h3><p>Tap <strong>Cast your line</strong> or press <strong>Space</strong>. Pick Near, Middle or Far (keys 1–3), or tap water within reach. After two catches, try the free Spinner and Bottom rigs; use R to cycle.</p></div><div class="help-step">${icon('float')}<h3>Feel the bite.</h3><p>Watch for a splash and the <strong>A little nibble!</strong> prompt. The Spinner gives you an optional twitch window. Tap or press Space during the bite to hook your fish. A clean, early hook earns extra tokens, but late hooks still work.</p></div><div class="help-step">${icon('reel')}<h3>Find a rhythm.</h3><p>Hold to reel in the safe tension band. Release during a run and reel during recovery. Avoid sustained red-line tension or leaving the hook slack too long.</p></div></div><div class="help-controls"><div class="control-row"><kbd>SPACE</kbd><span>Cast · twitch · hook · hold to reel</span></div><div class="control-row"><kbd>1–3</kbd><span>Near · Middle · Far cast</span></div><div class="control-row"><kbd>R</kbd><span>Cycle fishing rig</span></div><div class="control-row"><kbd>ESC</kbd><span>Retrieve line / let fish go</span></div><div class="control-row"><kbd>J</kbd><span>Open your field journal</span></div><div class="control-row"><kbd>T</kbd><span>Change the light & season</span></div><div class="control-row"><kbd>G</kbd><span>Visit the tackle box</span></div><div class="control-row"><kbd>M</kbd><span>Sounds of the lake</span></div><div class="control-row"><kbd>P</kbd><span>Take in the view</span></div></div><p class="modal-footer-note">Discover ${FISH.length} species. Find your favorite spot. Upgrade when you feel like it.<br>Keep your catch or let it swim; both choices earn the same rewards.</p>`;
   }
 
   function renderPanel() {
@@ -189,7 +196,7 @@ export function createUI(callbacks = {}) {
     if (!result) return;
     const fish = result.fish || FISH.find(item=>item.id===result.id) || result;
     const note = result.newSpecies ? 'A new page in your journal. A memory to keep.' : result.personalBest ? 'Your biggest one yet. A lovely little surprise.' : fish.lore || 'A little moment worth remembering.';
-    dom['catch-card'].innerHTML = `<p class="catch-kicker">${result.newSpecies?'A NEW LITTLE DISCOVERY':result.personalBest?'A PERSONAL BEST':'LOOK WHAT FOUND YOU'}</p><div class="catch-art">${fishIllustration(fish)}</div><h2 class="catch-name">${esc(fish.name || result.name)}</h2><span class="catch-rarity rarity-${esc(fish.rarity)}">${esc(fish.rarity)} catch</span><div class="catch-stats"><div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} <small style="display:inline;font-size:12px;letter-spacing:0">kg</small></strong><small>Weight</small></div><div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} <small style="display:inline;font-size:12px;letter-spacing:0">cm</small></strong><small>Length</small></div><div class="catch-stat"><strong style="color:var(--gold)">+${result.reward||0}</strong><small>Tokens</small></div></div>${result.skillBonus ? `<p class="catch-skill">${result.hookRating==='clean'?'Clean hook':''}${result.hookRating==='clean'&&result.skillBonus===4?' · ':''}${result.skillBonus===4||result.hookRating!=='clean'?'Controlled fight':''} · +${result.skillBonus} skill tokens (included)</p>` : ''}<p class="catch-note">${esc(note)}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('waves')}Let it swim</button><button class="primary-button" data-action="keep">${icon('check')}Keep the catch</button></div>`;
+    dom['catch-card'].innerHTML = `<p class="catch-kicker">${result.newSpecies?'A NEW LITTLE DISCOVERY':result.personalBest?'A PERSONAL BEST':'LOOK WHAT FOUND YOU'}</p><div class="catch-art">${fishIllustration(fish)}</div><h2 class="catch-name">${esc(fish.name || result.name)}</h2><span class="catch-rarity rarity-${esc(fish.rarity)}">${esc(fish.rarity)} catch</span><div class="catch-stats"><div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} <small style="display:inline;font-size:12px;letter-spacing:0">kg</small></strong><small>Weight</small></div><div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} <small style="display:inline;font-size:12px;letter-spacing:0">cm</small></strong><small>Length</small></div><div class="catch-stat"><strong style="color:var(--gold)">+${result.reward||0}</strong><small>Tokens</small></div></div>${result.skillBonus ? `<p class="catch-skill">${result.hookRating==='clean'?'Clean hook':''}${result.hookRating==='clean'&&result.skillBonus===4?' · ':''}${result.skillBonus===4||result.hookRating!=='clean'?'Controlled fight':''} · +${result.skillBonus} skill tokens (included)</p>` : ''}<p class="catch-tackle">${esc(getRig(result.rig).name)} rig${result.castZone?' · '+esc(CAST_LABELS[result.castZone])+' cast':''}${result.lureWorked?' · timed twitch':''}</p><p class="catch-note">${esc(note)}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('waves')}Let it swim</button><button class="primary-button" data-action="keep">${icon('check')}Keep the catch</button></div>`;
     dom['catch-card'].classList.add('visible');
     dom['action-zone'].style.display = 'none';
     dom['catch-card'].querySelector('[data-action="keep"]')?.focus({preventScroll:true});
@@ -217,6 +224,8 @@ export function createUI(callbacks = {}) {
     dom['action-label'] = $('action-label');
     dom['reel-panel'].classList.toggle('active',phase==='reeling');
     dom['bite-window'].hidden = phase!=='bite';
+    dom['cast-planner'].hidden = !['idle','escaped'].includes(phase);
+    dom['presentation-panel'].hidden = phase!=='waiting'||state.activeRig!=='spinner';
     const canCancel = ['casting','waiting','bite','reeling'].includes(phase);
     const cancelFocused = document.activeElement === dom['cancel-cast'];
     dom['cancel-cast'].hidden = !canCancel;
@@ -275,9 +284,36 @@ export function createUI(callbacks = {}) {
     }
     gameElement.classList.toggle('reduced-motion',!!environment.reducedMotion);
     gameElement.classList.toggle('photo-mode',!!environment.photoMode);
+    if (['idle','escaped'].includes(state.phase)) {
+      for(const button of dom['cast-planner'].querySelectorAll('[data-range]')){
+        button.disabled=!(environment.castRanges||[]).includes(button.dataset.range);
+        button.setAttribute('aria-pressed',String(environment.castRange===button.dataset.range));
+      }
+      dom['rig-choice'].hidden=!state.rigUnlocked;
+      dom['rig-hint'].hidden=!state.rigUnlocked;
+      if(state.rigUnlocked){
+        for(const button of dom['rig-choice'].querySelectorAll('[data-rig]'))button.setAttribute('aria-pressed',String(state.rig===button.dataset.rig));
+        setText(dom['rig-hint'],getRig(state.rig).description);
+      }
+    }
     if (state.phase==='casting'||state.phase==='waiting') {
       const cast = {near:'Near cast',mid:'Mid-range cast',far:'Far cast'}[state.castZone];
-      setText(dom['action-subtitle'],[cast,state.phase==='casting'?'Let the ripples settle.':state.nibbleCount?'A fish is investigating. Wait for the bite.':'Watch the float.'].filter(Boolean).join(' · '));
+      setText(dom['action-subtitle'],[cast,getRig(state.activeRig).name+' rig',state.phase==='casting'?'Let the ripples settle.':state.nibbleCount?'A fish is investigating.':'Watch the float.'].filter(Boolean).join(' · '));
+      if(state.phase==='waiting'&&state.activeRig==='spinner'&&state.presentation){
+        const p=state.presentation;
+        const cue={ready:'Twitch now',settling:'Let it settle',cooldown:'Give it a moment',used:'Lure worked',late:'Watch the float'}[p.cue]||'Watch the float';
+        const note={ready:'A small flick will attract the fish.',settling:'Wait for the marked window, or fish passively.',cooldown:'Too early. Wait for the next opening.',used:'Good presentation — a bite is closer.',late:'No twitch needed now. Be ready to hook.'}[p.cue]||'';
+        setText(dom['presentation-cue'],cue);
+        setText(dom['presentation-note'],note);
+        dom['presentation-panel'].dataset.cue=p.cue;
+        const percent=Math.round(clamp(p.progress)*100);
+        dom['presentation-needle'].style.left=percent+'%';
+        dom['presentation-meter'].setAttribute('aria-valuenow',percent);
+        dom['presentation-meter'].setAttribute('aria-valuetext',cue);
+        dom['action-button'].disabled=!['settling','ready'].includes(p.cue);
+        setText(dom['action-label'],p.cue==='ready'?'Twitch now':p.cue==='settling'?'Twitch lure':'Waiting for a bite');
+        dom['action-button'].setAttribute('aria-label',dom['action-label'].textContent);
+      }
     }
     if (state.phase==='bite') {
       const remaining = clamp(state.biteRemaining/state.biteDuration);
@@ -335,6 +371,11 @@ export function createUI(callbacks = {}) {
   function handleClick(event) {
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
+    if (button.dataset.range || button.dataset.rig) {
+      if(button.dataset.range)invoke('onRange',button.dataset.range);else invoke('onRig',button.dataset.rig);
+      if(event.detail>0)dom['action-button'].focus({preventScroll:true});
+      return;
+    }
     if (button.dataset.panel) return openPanel(button.dataset.panel);
     if (button.dataset.fish) {
       selectedFish = button.dataset.fish;

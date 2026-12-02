@@ -23,6 +23,8 @@ A complete, immediately playable browser fishing retreat. The lake is the hero: 
 
 The first two catches teach the basic rhythm without sustained-slack penalties or runs. Later fights use five species archetypes, variable size, distance-based habitat preferences, and stamina. Sustained high tension can snap the line; prolonged slack can loosen a hook. A clean hook and controlled fight each grant two bonus tokens. Aborting before a bite is free; abandoning a bite or fight resets the catch streak but never costs tokens. Tackle is fixed for the active cast. There is no death, consumable bait, or currency loss for a missed bite. An illustrated journal, three locations, gear upgrades, and local saved progress give short sessions continuity.
 
+After two catches, three reusable rigs introduce a tactical choice: Float is balanced, Spinner favors fast runners and head shakers with a shorter hook window, and Bottom favors deep-pull and elusive fish with a slower approach and longer window. All eligible fish remain possible; no consumables or new economy are required. A well-timed optional spinner twitch accelerates the approach, an early twitch briefly delays it, and passive spinner fishing remains viable. Near, Middle and Far presets are terrain-validated at each spot and can be selected without a pointer. Journal entries expose preferences only after discovery.
+
 ## Implementation
 
 Vite and Three.js, static GitHub Pages deployment, no backend. Modules separate the scene, water and atmosphere, scenery, pure gameplay state, audio, and the DOM interface. Save data is versioned and sanitized. Audio starts only after a user gesture.

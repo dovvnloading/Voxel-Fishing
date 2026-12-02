@@ -1,5 +1,6 @@
 /** Stillwater's deterministic fishing simulation. No rendering or browser dependency. */
 import { castZone, habitatWeight, hookRating, createFight, stepFight, fightSnapshot, fightMessage } from './fight.js';
+import { getRig, isRig, rigWeight, createPresentation, advancePresentation, twitchPresentation, presentationSnapshot } from './angling.js';
 export const SAVE_KEY = 'stillwater.save.v1';
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const PERIODS = ['dawn', 'day', 'dusk', 'night'];
@@ -64,7 +65,7 @@ function browserStorage() {
 }
 
 function blankSave() {
-  return { version: 1, coins: 0, totalCatches: 0, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow' };
+  return { version: 1, coins: 0, totalCatches: 0, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow', rig: 'float' };
 }
 
 function validatedSave(value) {
@@ -72,6 +73,7 @@ function validatedSave(value) {
   if (!value || typeof value !== 'object' || value.version !== 1) return clean;
   clean.coins = integer(value.coins, 0, 1000000000);
   clean.totalCatches = integer(value.totalCatches);
+  if (clean.totalCatches >= 2 && isRig(value.rig)) clean.rig = value.rig;
   clean.released = integer(value.released, 0, clean.totalCatches);
   clean.streak = integer(value.streak, 0, clean.totalCatches);
   clean.bestStreak = Math.max(clean.streak, integer(value.bestStreak, 0, clean.totalCatches));
@@ -111,6 +113,9 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   let waitDuration = 4;
   let biteDuration = 4.6;
   let nibbleCount = 0;
+  let nibbleAge = 0;
+  let activeRig = getRig('float');
+  let presentation = null;
   let rush = false;
   let fight = null;
   let size = 0;
@@ -135,7 +140,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       const rarityBonus = item.rarity === 'common' ? 1 : 1 + saved.gear.lure * .42;
       const discoveryBonus = saved.collection[item.id] ? 1 : 1.16;
       const habitat = saved.totalCatches < 2 ? 1 : habitatWeight(item.id, zone);
-      return RARITY_WEIGHT[item.rarity] * rarityBonus * discoveryBonus * habitat;
+      return RARITY_WEIGHT[item.rarity] * rarityBonus * discoveryBonus * habitat * rigWeight(item.id,activeRig.id);
     });
     let pick = rnd() * weights.reduce((total, value) => total + value, 0);
     for (let i = 0; i < candidates.length; i++) {
@@ -154,16 +159,19 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     fight = null;
     escapeReason = null;
     zone = castZone(options?.distance);
+    activeRig = getRig(saved.totalCatches < 2 ? 'float' : saved.rig);
     fish = selectFish();
-    waitDuration = (saved.totalCatches === 0 ? 2.8 : 3.4 + rnd() * 3.6) * (1 - saved.gear.lure * .065);
-    biteDuration = saved.totalCatches < 3 ? 5.2 : 4.6;
+    waitDuration = (saved.totalCatches === 0 ? 2.8 : 3.4 + rnd() * 3.6) * (1 - saved.gear.lure * .065) * activeRig.wait;
+    biteDuration = (saved.totalCatches < 3 ? 5.2 : 4.6) * activeRig.bite;
+    presentation = createPresentation(activeRig.id,waitDuration);
     nibbleCount = 0;
+    nibbleAge = 0;
     // A fish's size is fixed before the fight and affects its strength.
     size = (rnd() + rnd()) / 2;
     rush = false;
     lastMessage = 'A small cast. A quiet moment.';
     transition('casting');
-    emit('cast', { spot: saved.spot, zone });
+    emit('cast', { spot: saved.spot, zone, rig:activeRig.id });
     return true;
   }
 
@@ -219,7 +227,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       lastCaught: now,
     };
     const unlocked = SPOTS.filter(spot => spot.unlock <= saved.totalCatches && !unlockedBefore.includes(spot.id));
-    catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, skillBonus, hookRating: fight?.rating, cleanFight: fight?.clean ?? false, unlocked: unlocked.map(spot => spot.id), resolved: false };
+    catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, skillBonus, rig:activeRig.id, castZone:zone, lureWorked:presentation?.used??false, hookRating: fight?.rating, cleanFight: fight?.clean ?? false, unlocked: unlocked.map(spot => spot.id), resolved: false };
     progress = 1;
     lastMessage = newSpecies ? 'A new page for your field journal.' : personalBest ? 'Your biggest one yet. What a lovely surprise.' : 'One more little story from the lake.';
     transition('caught');
@@ -256,6 +264,12 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   const api = {
     action(options) {
       if (phase === 'idle' || phase === 'escaped') return cast(options);
+      if (phase === 'waiting') {
+        const result=twitchPresentation(presentation);
+        if (!result) return false;
+        emit('lure',{result});
+        return true;
+      }
       if (phase === 'bite') {
         const hooked = hook();
         // A click arrives after pointerup. It hooks the fish but must not leave
@@ -268,6 +282,14 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       return false;
     },
     cast,
+    setRig(id) {
+      if (!isRig(id) || saved.totalCatches<2 || !['idle','escaped'].includes(phase)) return false;
+      if (saved.rig===id) return true;
+      saved.rig=id;
+      save();
+      emit('rig',{rig:id});
+      return true;
+    },
     cancelCast() {
       if (phase === 'reeling' || phase === 'bite') { escape('cancelled'); return true; }
       if (phase !== 'casting' && phase !== 'waiting') return false;
@@ -292,9 +314,11 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         transition('waiting');
         emit('splash', { spot: saved.spot });
       } else if (phase === 'waiting') {
-        if (nibbleCount === 0 && phaseTime >= waitDuration * .52) { nibbleCount = 1; emit('nibble', { strength: .4 }); }
-        if (nibbleCount === 1 && phaseTime >= waitDuration * .82) { nibbleCount = 2; emit('nibble', { strength: .7 }); }
-        if (phaseTime >= waitDuration) { transition('bite'); emit('bite'); }
+        advancePresentation(presentation,dt);
+        nibbleAge+=dt;
+        if (nibbleCount === 0 && presentation.elapsed >= waitDuration * .52) { nibbleCount = 1; nibbleAge=0; emit('nibble', { strength: .4 }); }
+        if (nibbleCount === 1 && presentation.elapsed >= waitDuration * .82) { nibbleCount = 2; nibbleAge=0; emit('nibble', { strength: .7 }); }
+        if (presentation.elapsed >= waitDuration) { transition('bite'); emit('bite'); }
       } else if (phase === 'bite' && phaseTime >= biteDuration) {
         escape('missed');
       } else if (phase === 'reeling') {
@@ -368,7 +392,9 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         rush, castZone: zone, escapeReason,
         fight: phase === 'reeling' && fight ? fightSnapshot(fight) : null,
         biteRemaining: phase === 'bite' ? Math.max(0, biteDuration - phaseTime) : 0,
-        biteDuration, waitDuration, nibbleCount, persistenceAvailable,
+        biteDuration, waitDuration, nibbleCount, nibbleAge, persistenceAvailable,
+        rig:saved.rig, rigUnlocked:saved.totalCatches>=2, activeRig:activeRig.id,
+        presentation:phase==='waiting'?presentationSnapshot(presentation):null,
       };
     },
   };
