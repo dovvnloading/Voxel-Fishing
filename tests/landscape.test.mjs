@@ -64,10 +64,42 @@ test('forest silhouettes vary reproducibly, and distant crowns stay cheaper',()=
     const far=collect(emitConifer,...args,true);
     assert.deepEqual(collect(emitConifer,...args,false),close);
     assert.ok(far.length<close.length);
-    assert.ok(close.length<=40);
-    assert.ok(far.length<=22);
+    assert.ok(close.length<=45);
+    assert.ok(far.length<=17);
     assert.ok(collect(emitBroadleaf,...args).length<=16);
     signatures.add(close.length);
   }
   assert.ok(signatures.size>=3);
+});
+
+test('the foothills cannot occupy the playable basin and snow remains localized',()=>{
+  const foothill=RIDGES[2];
+  for(let x=-115;x<=115;x+=2.5) for(let z=-102;z<=30;z+=2.5){
+    assert.equal(ridgeHeight(foothill,x,z),0);
+  }
+  for(const ridge of RIDGES){
+    const d=buildRidgeData(ridge);
+    let tops=0,permanent=0,winter=0;
+    for(let i=0;i<d.normals.length/3;i++){
+      if(d.normals[i*3+1]!==1)continue;
+      tops++;if(d.snow[i*2]>.3)permanent++;if(d.snow[i*2+1]>.3)winter++;
+    }
+    assert.ok(winter>permanent);
+    assert.ok(winter<tops);
+    if(ridge===foothill)assert.equal(permanent,0);
+    else assert.ok(permanent>0);
+  }
+});
+
+test('all tree crowns and snow shelves overlap their supporting geometry',()=>{
+  // Conservative support check for the vertical tips; use the full set of
+  // shapes across hundreds of deterministic seeds and size ranges.
+  for(let i=0;i<400;i++)for(const distant of [false,true]){
+    const boxes=[];
+    emitConifer((key,...v)=>boxes.push([key,...v]),rand,i*.41,2,i*.67,.5+i%9*.12,.4,distant);
+    const [tip]=boxes.slice(-1);
+    assert.equal(tip[0],'pineLight');
+    const bottom=tip[2]-tip[5]/2;
+    assert.ok(boxes.slice(0,-1).some(b=>b[0].startsWith('pine')&&b[2]+b[5]/2>=bottom&&b[2]<tip[2]&&Math.hypot(b[1]-tip[1],b[3]-tip[3])<.5));
+  }
 });

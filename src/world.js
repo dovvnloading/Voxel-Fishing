@@ -379,12 +379,24 @@ export function buildWorld(scene) {
 
   // Static scenery is uploaded once. Seasonal recoloring never rebuilds it.
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+  // Baked canopy occlusion: darker inner/lower needle faces, lighter exposed tops.
+  // Vertex colors multiply instance tint and seasonal material color.
+  const foliageGeo = boxGeo.clone();
+  const foliageColors = [];
+  for (let i=0;i<foliageGeo.attributes.position.count;i++) {
+    const y=foliageGeo.attributes.position.getY(i),ny=foliageGeo.attributes.normal.getY(i);
+    const v=ny>.5?1:ny<-.5?.66:y>0?.95:.78;
+    foliageColors.push(v,v,v);
+  }
+  foliageGeo.setAttribute('color',new THREE.Float32BufferAttribute(foliageColors,3));
+  const foliageKeys=new Set(['pine','pineLight','pineDark','leaf','leafLight']);
+  for (const key of foliageKeys) materials[key].vertexColors=true;
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), scale = new THREE.Vector3();
   const color = new THREE.Color();
   const staticMeshes = {};
   for (const [key, entries] of batches) {
     if (!entries.length) continue;
-    const mesh = new THREE.InstancedMesh(boxGeo, materials[key], entries.length);
+    const mesh = new THREE.InstancedMesh(foliageKeys.has(key.replace(/^far_/,''))?foliageGeo:boxGeo, materials[key], entries.length);
     mesh.name = `Landscape / ${key}`;
     for (let i = 0; i < entries.length; i++) {
       const b = entries[i];

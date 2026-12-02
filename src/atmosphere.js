@@ -5,9 +5,9 @@ const clamp = THREE.MathUtils.clamp;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const color = (s) => new THREE.Color(s);
 const palette = {
-  dawn: { zenith: '#779eb2', horizon: '#edc9ab', fog: '#aabfc0', sun: '#ffb573', water: '#1c6868' },
+  dawn: { zenith: '#7192b3', horizon: '#efbdac', fog: '#aabfc7', sun: '#ffb573', water: '#1c6868' },
   day: { zenith: '#4a9bbb', horizon: '#d6e4cb', fog: '#adc8bf', sun: '#fff1ce', water: '#14877c' },
-  golden: { zenith: '#5c9daa', horizon: '#f3d1a5', fog: '#b6c0ad', sun: '#ffb86f', water: '#1d7770' },
+  golden: { zenith: '#548ba9', horizon: '#f3c79e', fog: '#a9b8b8', sun: '#ffc17b', water: '#1d7770' },
   night: { zenith: '#071326', horizon: '#24465b', fog: '#233e4e', sun: '#a9c7ff', water: '#0d3446' },
 };
 
@@ -82,7 +82,7 @@ export function createAtmosphere(scene) {
     uniforms:{uOpacity:{value:0},uScale:{value:1}},
     vertexShader:`uniform float uScale;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(150./-mv.z,1.5,5.)*uScale;gl_Position=projectionMatrix*mv;}`,
     fragmentShader:`uniform float uOpacity;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(1.,.89,.46,pow(max(0.,1.-d),1.5)*uOpacity);}`,
-  })); scene.add(fireflies);
+  })); fireflies.frustumCulled=false; scene.add(fireflies);
 
   const weatherCount=170;
   const weatherPositions=new Float32Array(weatherCount*3);
@@ -90,7 +90,7 @@ export function createAtmosphere(scene) {
   for(let i=0;i<weatherCount;i++) weatherSeeds.set([(random()-.5)*140,random()*45,(random()-.5)*100],i*3);
   const weatherGeo=new THREE.BufferGeometry(); weatherGeo.setAttribute('position',new THREE.BufferAttribute(weatherPositions,3));
   const weatherMaterial=new THREE.PointsMaterial({color:'#fff6df',size:.14,transparent:true,opacity:.4,depthWrite:false});
-  const weather=new THREE.Points(weatherGeo,weatherMaterial); scene.add(weather);
+  const weather=new THREE.Points(weatherGeo,weatherMaterial); weather.frustumCulled=false; scene.add(weather);
 
   return {
     sun, sky,
@@ -110,7 +110,9 @@ export function createAtmosphere(scene) {
       ambient.groundColor.set(env.night>.5?'#263b4a':'#405a41'); ambient.intensity=.6+env.daylight*.95;
       fill.intensity=.24+env.daylight*.35;
       scene.fog.color.copy(env.fog);
-      fireflies.material.uniforms.uOpacity.value=env.night*.92;
+      const fireflyOpacity=env.night*(env.season==='winter'?.08:.92);
+      fireflies.material.uniforms.uOpacity.value=fireflyOpacity;
+      fireflies.visible=fireflyOpacity>.01;
       for(let i=0;i<fireflyCount;i++){
         const j=i*3,k=i*4;
         positions[j]=seeds[k]+Math.sin(t*.22+seeds[k+3])*2;
@@ -124,7 +126,7 @@ export function createAtmosphere(scene) {
       weatherMaterial.opacity=(snow?.7:spring?.52:autumn?.52:.35)*(.4+env.daylight*.6);
       for(let i=0;i<weatherCount;i++){
         const j=i*3;
-        weatherPositions[j]=weatherSeeds[j]+Math.sin(t*.16+i)*2+t*.06%12;
+        weatherPositions[j]=((weatherSeeds[j]+70+t*.14+Math.sin(t*.16+i)*2)%140+140)%140-70;
         weatherPositions[j+1]=((weatherSeeds[j+1]-t*(snow?.6:autumn?.5:spring?.3:.07))%40+40)%40;
         weatherPositions[j+2]=weatherSeeds[j+2]+Math.sin(t*.12+i)*1.7;
       }
