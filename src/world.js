@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SCENE_SPOTS } from './composition.js';
-import { createMountainBackdrop, emitConifer, emitBroadleaf, RIDGES, ridgeHeight } from './landscape.js';
+import { createBankMesh } from './bank.js';
+import { createMountainBackdrop, emitConifer, emitBroadleaf } from './landscape.js';
 
 // The lake is deliberately built as a place, rather than a floating diorama.
 // All of the little blocks below share a small set of instanced draw calls.
@@ -54,12 +55,12 @@ export function buildWorld(scene) {
   makeMat('lantern', '#ffdda0', { emissive: '#ffc36d', emissiveIntensity: 2.2, roughness: 0.4 });
 
   // Separate distant crowns from the shadow-casting foreground batches.
-  // They share the exact same seasonal materials, not additional palettes.
+  // Distant foliage uses a lower-albedo version of the same seasonal palette.
   const farKeys = {};
   for (const key of ['pine','pineLight','pineDark','bark','snow','leaf','leafLight']) {
     const far = 'far_' + key;
     farKeys[key] = far;
-    materials[far] = materials[key];
+    materials[far] = materials[key].clone();
     batches.set(far, []);
   }
 
@@ -97,10 +98,8 @@ export function buildWorld(scene) {
       if (h < 0) continue;
       const n = rand(x, z, 3);
       const nearWater = [groundHeight(x + CELL, z), groundHeight(x - CELL, z), groundHeight(x, z + CELL), groundHeight(x, z - CELL)].some(a => a < 0);
-      box(nearWater ? 'shore' : 'earth', x, (h - 2) / 2, z, CELL + 0.01, h + 2, CELL + 0.01, 0.88 + n * 0.22);
-      box(n > 0.74 ? 'grassLight' : 'grass', x, h + 0.16, z, CELL + 0.015, 0.32, CELL + 0.015, 0.87 + n * 0.2);
-      box('snow', x, h + 0.37, z, CELL + 0.03, 0.14, CELL + 0.03, 0.94 + n * 0.06);
-      land.push({ x, z, h, nearWater });
+      const grove=noise(x*.032+8,z*.032-11);
+      land.push({ x, z, h, nearWater,tint:.82+grove*.22+n*.055 });
       if (nearWater && n > 0.17) {
         for (let k = 0; k < 2; k++) {
           const ox = x + (rand(x, z, k + 10) - .5) * 4;
@@ -111,6 +110,8 @@ export function buildWorld(scene) {
       }
     }
   }
+
+  const bank=createBankMesh(group,land,CELL,-124,-112);
 
   // Forest composition: irregular glades, mature stands, smaller recruits,
   // and broadleaf accents along the shoreline. Keep the playable docks and
@@ -126,11 +127,11 @@ export function buildWorld(scene) {
     const distant = z < -82 || Math.abs(x) > 96;
     const grove = noise(x * .039 + 8, z * .039 - 11);
     const age = noise(x * .075 - 7, z * .075 + 16);
-    const chance = nearWater ? .16 + grove * .24 : distant ? .20 + grove * .36 : .23 + grove * .47;
+    const chance = nearWater ? .20 + grove * .26 : distant ? .32 + grove * .43 : .26 + grove * .48;
     if (r > 1 - chance) {
       const ox = x + (rand(x, z, 34) - .5) * 2.25;
       const oz = z + (rand(x, z, 35) - .5) * 2.25;
-      let scale = .48 + rand(x, z, 75) * .50 + age * .35;
+      let scale = .66 + rand(x, z, 75) * .43 + age * .30;
       // Occasional mature trees break the canopy instead of a uniform picket fence.
       if (rand(x, z, 195) > .93 && !nearWater) scale *= 1.23;
       const broadleaf = nearWater && r > .86 && z > -55 ||
@@ -151,21 +152,7 @@ export function buildWorld(scene) {
   }
 
   const mountains = createMountainBackdrop(group);
-  // Sparse treeline beyond the playable terrain joins the wooded basin to
-  // the rock escarpment. Sample precisely at the ridge mesh's cell centers.
-  const foothill = RIDGES[2], step = foothill.cell;
-  for (let i = -65; i < 65; i += 3) {
-    for (let j = -52; j < -4; j += 3) {
-      const x = (i + .5) * step, z = (j + .5) * step;
-      if (z >= -113 && Math.abs(x) < 127) continue;
-      const h = ridgeHeight(foothill, x, z);
-      if (h < 6 || h > 29) continue;
-      const grove = noise(x * .033 + 5, z * .033 - 9);
-      if (rand(x, z, 702) < .33 + grove * .38) {
-        emitConifer(farBox, rand, x, h, z, .54 + rand(x,z,703) * .37, .72, true);
-      }
-    }
-  }
+  // Keep distant ridgelines free of isolated, bright miniature trees.
 
   // A quiet broken-rock point and spruce island beyond the first fishing spot.
   for (let i = 0; i < 16; i++) {
@@ -391,7 +378,7 @@ export function buildWorld(scene) {
   }
   foliageGeo.setAttribute('color',new THREE.Float32BufferAttribute(foliageColors,3));
   const foliageKeys=new Set(['pine','pineLight','pineDark','leaf','leafLight']);
-  for (const key of foliageKeys) materials[key].vertexColors=true;
+  for (const key of foliageKeys) { materials[key].vertexColors=true; materials['far_'+key].vertexColors=true; }
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), scale = new THREE.Vector3();
   const color = new THREE.Color();
   const staticMeshes = {};
@@ -511,6 +498,8 @@ export function buildWorld(scene) {
     if (!palettes[season]) season = 'summer';
     currentSeason = season;
     for (const [key, value] of Object.entries(palettes[season])) materials[key].color.set(value);
+    bank.setSeason(season);
+    for(const [key,far] of Object.entries(farKeys)) materials[far].color.copy(materials[key].color).multiplyScalar(key==='snow'?1:.60);
     if (staticMeshes.snow) staticMeshes.snow.visible = season === 'winter';
     if (staticMeshes.far_snow) staticMeshes.far_snow.visible = season === 'winter';
     if (staticMeshes.flower) staticMeshes.flower.visible = season !== 'winter';
