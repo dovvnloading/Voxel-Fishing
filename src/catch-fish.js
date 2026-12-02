@@ -1,0 +1,147 @@
+import * as THREE from 'three';
+
+const platesRoot = import.meta.env?.BASE_URL || './';
+
+// Inflate the illustrated silhouette into a closed body. Distance from the
+// outline gives the flank depth. The thin caudal web and fins stay connected.
+export function buildFishGeometry(mask, width, height) {
+  const stride = width + 2;
+  const distance = new Float32Array(stride * (height + 2));
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      distance[(y + 1) * stride + x + 1] = mask[y * width + x] ? width : 0;
+    }
+  }
+  for (let y = 1; y <= height; y++) {
+    for (let x = 1; x <= width; x++) {
+      const i = y * stride + x;
+      distance[i] = Math.min(distance[i], distance[i-1]+1, distance[i-stride]+1,
+        distance[i-stride-1]+Math.SQRT2, distance[i-stride+1]+Math.SQRT2);
+    }
+  }
+  for (let y = height; y > 0; y--) {
+    for (let x = width; x > 0; x--) {
+      const i = y * stride + x;
+      distance[i] = Math.min(distance[i], distance[i+1]+1, distance[i+stride]+1,
+        distance[i+stride+1]+Math.SQRT2, distance[i+stride-1]+Math.SQRT2);
+    }
+  }
+  const positions = [], uv = [], indices = [];
+  const corners = new Int32Array((width + 1) * (height + 1)).fill(-1);
+  const splitCorners = new Int32Array(corners.length).fill(-1);
+  function corner(x, y, sourceX, sourceY) {
+    const key = y * (width + 1) + x;
+    const i = (y + 1) * stride + x + 1;
+    const neighbors = [distance[i-stride-1],distance[i-stride],distance[i],distance[i-1]];
+    const occupied=neighbors.map(d=>d>0);
+    const diagonal=occupied[0]===occupied[2] && occupied[1]===occupied[3] && occupied[0]!==occupied[1];
+    // Fork tips can touch just at one image corner. Give each fin its own
+    // edge so the two volumes do not share a nonmanifold seam.
+    const cache=diagonal && sourceX===x ? splitCorners : corners;
+    if(cache[key]!==-1)return cache[key];
+    const index=positions.length/3;
+    const interior = occupied.every(Boolean);
+    const depth = neighbors.reduce((sum,d)=>sum+d,0) / (4 * width);
+    const px=diagonal?x+(sourceX+.5-x)*.32:x;
+    const py=diagonal?y+(sourceY+.5-y)*.32:y;
+    const u = px / width, v = 1 - py / height;
+    const heightRatio = height / width;
+    const maxDepth = Math.min(.106, heightRatio * .235);
+    const tail = 1 - .87 * THREE.MathUtils.smoothstep(u,.56,.90);
+    const fullness = Math.sqrt(Math.max(0, 1 - Math.max(0, 1-depth/(heightRatio*.32))**2));
+    const thickness = interior ? .003 + maxDepth * tail * fullness : .0018;
+    // Move edge UVs half a texel inside the painting, away from empty alpha.
+    let sampleX = 0, sampleY = 0, count = 0;
+    for (const [dx,dy] of [[-1,-1],[0,-1],[0,0],[-1,0]]) {
+      if (distance[i+dy*stride+dx] > 0 && (!diagonal || (x+dx===sourceX && y+dy===sourceY))) {
+        sampleX += x+dx+.5; sampleY += y+dy+.5; count++;
+      }
+    }
+    for (const sign of [1,-1]) {
+      positions.push(u-.5, (v-.5)*heightRatio, sign*thickness);
+      uv.push(sampleX/count/width, 1-sampleY/count/height);
+    }
+    cache[key] = index;
+    return index;
+  }
+  function edge(a,b) { indices.push(a,b,b+1,a,b+1,a+1); }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const cell = (y+1)*stride+x+1;
+      if (!distance[cell]) continue;
+      const a=corner(x,y,x,y), b=corner(x+1,y,x,y), c=corner(x+1,y+1,x,y), d=corner(x,y+1,x,y);
+      indices.push(a,c,b,a,d,c, a+1,b+1,c+1,a+1,c+1,d+1);
+      if (!distance[cell-stride]) edge(a,b);
+      if (!distance[cell+1]) edge(b,c);
+      if (!distance[cell+stride]) edge(c,d);
+      if (!distance[cell-1]) edge(d,a);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function meshFromPlate(image) {
+  const canvas = document.createElement('canvas');
+  canvas.width=64; canvas.height=Math.max(8,Math.round(64*image.height/image.width));
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  const mask=Uint8Array.from({length:canvas.width*canvas.height},(_,i)=>rgba[i*4+3]>=110);
+  return buildFishGeometry(mask,canvas.width,canvas.height);
+}
+
+export function createCatchFish(scene) {
+  const loader=new THREE.TextureLoader(), plates=new Map();
+  const phase={value:0}, amplitude={value:0};
+  const material=new THREE.MeshStandardMaterial({roughness:.83});
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.swimPhase=phase;shader.uniforms.sweep=amplitude;
+    shader.vertexShader='uniform float swimPhase,sweep;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      float along=clamp(position.x+.5,0.,1.);
+      float wave=swimPhase-along*5.2;
+      float weight=along*along*along;
+      float slope=sweep*(3.*along*along*sin(wave)-5.2*weight*cos(wave));
+      objectNormal.x-=slope*objectNormal.z;
+    `).replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      transformed.z+=sweep*weight*sin(wave);
+    `);
+  };
+  // The fallback keeps landing and release visible if a plate fails to load.
+  const fallback=new THREE.SphereGeometry(.5,12,8);
+  fallback.scale(1,.37,.24);
+  const actor=new THREE.Mesh(fallback,material);
+  actor.name='Hooked fish';actor.visible=false;scene.add(actor);
+  let current,plateReady=false, length=1;
+  async function setSpecies(fish) {
+    if (!fish || (fish.id===current && plateReady)) return;
+    current=fish.id;plateReady=false;
+    actor.geometry=fallback;material.map=null;material.color.set(fish.color);material.needsUpdate=true;
+    length=THREE.MathUtils.clamp(fish.length[1]*.015,.40,2.15);
+    if (!plates.has(current)) {
+      plates.set(current,loader.loadAsync(platesRoot+'art/fish/'+current+'.webp').then(texture=>{
+        texture.colorSpace=THREE.SRGBColorSpace;
+        return {texture,geometry:meshFromPlate(texture.image)};
+      }).catch(()=>null));
+    }
+    const id=fish.id;
+    const plate=await plates.get(id);
+    if (!plate) { plates.delete(id); return; }
+    if (current!==id) return;
+    actor.geometry=plate.geometry;material.map=plate.texture;material.color.set(0xffffff);material.needsUpdate=true;
+    plateReady=true;
+  }
+  function swim(x,y,z,heading,roll,beat,strength,visible) {
+    actor.visible=visible && Boolean(current);
+    if (!actor.visible) return;
+    actor.position.set(x,y,z);actor.rotation.set(roll,heading,0,'YXZ');
+    actor.scale.setScalar(length);phase.value=beat;amplitude.value=strength;
+  }
+  return {setSpecies,swim};
+}

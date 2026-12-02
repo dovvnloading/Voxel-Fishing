@@ -1,16 +1,22 @@
+import { createFoley } from './foley.js';
+import { bedFor, createBedPlayer, createScorePlayer, scoreId, SCORE_LEVELS } from './soundtrack.js';
+
 /** Quiet, self-contained lake ambience. Audio starts only after unlock(). */
-export function createAudio({ enabled: initialEnabled = true, volume: initialVolume = .55 } = {}) {
+export function createAudio({ enabled: initialEnabled = true, volume: initialVolume = .55, music = 'docklight', musicLevel = 'standard' } = {}) {
   let enabled = Boolean(initialEnabled);
   let volume = Math.max(0, Math.min(1, initialVolume));
   let context = null;
-  let master = null;
+  let master = null, ambientBus = null, actionBus = null, musicBus, musicDuck;
+  let scorePlayer, bedPlayer, suspendTimer;
+  let selection = scoreId(music);
+  let balance = Object.hasOwn(SCORE_LEVELS, musicLevel) ? musicLevel : 'standard';
+  const foley = createFoley();
+  let preparing, unlocking=false;
   let noiseBuffer = null;
   let windGain = null;
   let waterGain = null;
-  let padGain = null;
-  let environment = { night: 0, wind: .35 };
+  let environment = { night:0, wind:.35, spot:'willow', season:'summer', pan:0 };
   let nextBird = 7;
-  let nextChime = 30;
   let lastReel = -1;
   let lastUpdate = 0;
   const continuous = [];
@@ -38,7 +44,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     level.gain.value = gain;
     const panner = context.createStereoPanner();
     panner.pan.value = pan;
-    source.connect(filter).connect(level).connect(panner).connect(master);
+    source.connect(filter).connect(level).connect(panner).connect(ambientBus);
     source.start(0, Math.random() * 4);
     continuous.push(source);
     return level;
@@ -59,22 +65,16 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       compressor.attack.value = .015;
       compressor.release.value = .25;
       master.connect(compressor).connect(context.destination);
+      ambientBus=context.createGain();actionBus=context.createGain();
+      ambientBus.connect(master);actionBus.connect(master);
+      musicBus=context.createGain();musicDuck=context.createGain();
+      musicBus.gain.value=SCORE_LEVELS[balance];
+      musicBus.connect(musicDuck).connect(master);
+      scorePlayer=createScorePlayer(context,musicBus);
+      bedPlayer=createBedPlayer(context,ambientBus);
       noiseBuffer = makeNoise();
       windGain = continuousNoise(330, 'lowpass', .08, -.24);
       waterGain = continuousNoise(680, 'bandpass', .09, .28);
-      padGain = context.createGain();
-      padGain.gain.value = .012;
-      padGain.connect(master);
-      // A nearly subliminal, open fifth beneath the natural ambience.
-      for (const [frequency, detune] of [[146.83, -3], [220, 2], [293.66, 4]]) {
-        const tone = context.createOscillator();
-        tone.type = 'sine';
-        tone.frequency.value = frequency;
-        tone.detune.value = detune;
-        tone.connect(padGain);
-        tone.start();
-        continuous.push(tone);
-      }
       return true;
     } catch {
       context = null;
@@ -82,7 +82,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     }
   }
 
-  function tone(frequency, duration = .5, gain = .05, delay = 0, endFrequency = frequency, type = 'sine', pan = 0) {
+  function tone(frequency, duration = .5, gain = .05, delay = 0, endFrequency = frequency, type = 'sine', pan = 0, bus = actionBus) {
     if (!context || !enabled || context.state !== 'running') return;
     const start = context.currentTime + delay;
     const oscillator = context.createOscillator();
@@ -95,7 +95,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     envelope.gain.linearRampToValueAtTime(gain, start + Math.min(.015, duration * .1));
     envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
     panner.pan.value = pan;
-    oscillator.connect(envelope).connect(panner).connect(master);
+    oscillator.connect(envelope).connect(panner).connect(bus);
     oscillator.start(start);
     oscillator.stop(start + duration + .04);
     oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); panner.disconnect(); };
@@ -113,25 +113,55 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     envelope.gain.setValueAtTime(0, start);
     envelope.gain.linearRampToValueAtTime(gain, start + .025);
     envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
-    source.connect(filter).connect(envelope).connect(master);
+    source.connect(filter).connect(envelope).connect(actionBus);
     source.start(start, Math.random() * 4);
     source.stop(start + duration + .03);
     source.onended = () => { source.disconnect(); filter.disconnect(); envelope.disconnect(); };
   }
 
+  function playCast() {
+    if (!enabled || !context) return;
+    if (!foley.play('cast',actionBus,.97,environment.pan*.44)) {
+      splash(.32,.16,2100);
+      tone(410,.16,.016,.02,160);
+    }
+  }
   const api = {
+    preload(){ if (enabled && typeof window!=='undefined')foley.preload(); },
     async unlock() {
       if (!setup()) return false;
       try {
-        if (context.state === 'suspended') await context.resume();
-        master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, .3);
+        unlocking=true;
+        preparing=foley.prepare(context);
+        const resuming = context.state === 'suspended' ? context.resume() : null;
+        // Invoke media.play within the same trusted action as AudioContext.resume.
+        scorePlayer.select(selection,enabled);
+        if(enabled)bedPlayer.select(bedFor(environment.spot,environment.season));
+        if(resuming)await resuming;
+        master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, .035);
         return context.state === 'running';
-      } catch { return false; }
+      } catch { return false; } finally { unlocking=false; }
     },
     setEnabled(value) {
       enabled = Boolean(value);
-      if (context) master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, .16);
+      clearTimeout(suspendTimer);
+      if (context) {
+        if (enabled && context.state === 'suspended') context.resume().catch(()=>{});
+        master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, .045);
+        scorePlayer.select(selection,enabled);
+        if (enabled) bedPlayer.select(bedFor(environment.spot,environment.season));
+        else suspendTimer=setTimeout(()=>{if(!enabled && context?.state==='running')context.suspend().catch(()=>{});},240);
+      }
       return enabled;
+    },
+    setMusic(value) {
+      selection=scoreId(value);
+      scorePlayer?.select(selection,enabled);
+    },
+    setMusicLevel(value) {
+      if (!Object.hasOwn(SCORE_LEVELS,value)) return;
+      balance=value;
+      if (musicBus) musicBus.gain.setTargetAtTime(SCORE_LEVELS[value],context.currentTime,.10);
     },
     setVolume(value) {
       if (!Number.isFinite(value)) return;
@@ -141,73 +171,103 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     setEnvironment(value = {}) {
       if (typeof value.night === 'number') environment.night = Math.max(0, Math.min(1, value.night));
       if (typeof value.night === 'boolean') environment.night = value.night ? 1 : 0;
+      const shoreChanged=(value.spot && value.spot!==environment.spot) || (value.season && value.season!==environment.season);
+      if (['willow','pines','moonfall'].includes(value.spot)) environment.spot=value.spot;
+      if (value.season)environment.season=value.season;
+      if (shoreChanged && enabled) bedPlayer?.select(bedFor(environment.spot,environment.season));
+      if (Number.isFinite(value.pan))environment.pan=Math.max(-.80,Math.min(.80,value.pan));
       if (typeof value.wind === 'number') environment.wind = Math.max(0, Math.min(1, value.wind));
     },
-    event(name, data = {}) {
-      if (!context || !enabled || context.state !== 'running') return;
-      if (name === 'cast') { splash(.34, .1, 1300); tone(410, .22, .016, 0, 200); }
-      else if (name === 'splash' || name === 'release') { splash(.48, .24, 680); tone(220, .23, .05, 0, 65); tone(360, .16, .025, .11, 115); }
-      else if (name === 'rig') tone(494,.15,.018,0,390);
-      else if (name === 'lure') { splash(.14,.08,950); if(data.result==='clean')tone(740,.15,.022,.05,880); }
-      else if (name === 'nibble') { tone(300, .12, .035, 0, 120); splash(.1, .065, 800); }
-      else if (name === 'bite') { tone(659.25, .42, .07); tone(880, .55, .055, .16); splash(.2, .13, 900); }
-      else if (name === 'hook') { tone(440, .18, .045, 0, 660); if(data.rating==='clean')tone(880,.24,.028,.10); splash(.26, .1, 700); }
-      else if (name === 'reel') {
-        const tension=Number.isFinite(data.tension)?Math.max(0,Math.min(1,data.tension)):0;
-        if (context.currentTime - lastReel < .16-tension*.065) return;
-        lastReel = context.currentTime;
-        tone(135+tension*95+Math.random()*12,.045,.024+tension*.012,0,90+tension*40,'triangle');
-      } else if (name === 'tell' || name === 'final') {
+    event(name,detail={}) {
+      if (!context || !enabled || (context.state!=='running' && !unlocking)) return;
+      if(name==='cast'){
+        if(foley.play('cast',actionBus,.97,environment.pan*.44))return;
+        // First gesture may be the first cast. Give the local bank one short
+        // attack window, then play the synthesized swish if loading is slow.
+        Promise.race([preparing,new Promise(done=>setTimeout(done,90))]).then(playCast);
+        return;
+      }
+      const pan=environment.pan;
+      const strength=detail.strength??.55;
+      if(name==='bite'){
+        const now=context.currentTime;
+        ambientBus.gain.cancelScheduledValues(now);
+        ambientBus.gain.setTargetAtTime(.54,now,.025);
+        ambientBus.gain.setTargetAtTime(1,now+.48,.24);
+        musicDuck.gain.cancelScheduledValues(now);
+        musicDuck.gain.setTargetAtTime(.48,now,.02);
+        musicDuck.gain.setTargetAtTime(1,now+.58,.32);
+      }
+      if(name==='reel'){
+        const angularSpeed=5+3*(detail.tension||0);
+        if(context.currentTime-lastReel<Math.PI*.25/angularSpeed)return;
+        lastReel=context.currentTime;
+        if(!foley.play('reel',actionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025)){
+          tone(145,.036,.028,0,92,'triangle',pan*.46);
+        }
+      }else if(name==='splash' || name==='release'){
+        if(!foley.play(name,actionBus,name==='release'?1.13:.76,pan))splash(.46,.21,690);
+      }else if(name==='nibble'){
+        if(!foley.play(name,actionBus,.29+.18*strength,pan,.95+strength*.12))tone(380,.12,.034,0,165);
+      }else if(name==='bite'){
+        if(!foley.play(name,actionBus,1.02,pan)){tone(620,.24,.055);tone(850,.28,.042,.12);}
+      }else if(name==='hook'){
+        if(!foley.play(name,actionBus,.73,pan*.45))splash(.19,.14,1200);
+      }else if(name==='rush'){
+        if(!foley.play(name,actionBus,.62,pan))splash(.32,.14,520);
+      }else if(name==='catch'){
+        if(!foley.play(name,actionBus,1.02,pan))splash(.5,.18,680);
+      } else if (name==='journal' || name==='tackle' || name==='keep' || name==='escape') {
+        const level=name==='escape'?.82:.60;
+        if (!foley.play(name,actionBus,level,name==='escape'?pan:0)) {
+          if (name==='escape') splash(.25,.075,460);
+          else if (name==='journal' || name==='tackle') {
+            const opened=performance.now();
+            preparing?.then(ready=>{
+              if (ready && enabled && context?.state==='running' && performance.now()-opened<300) foley.play(name,actionBus,level,0);
+            });
+          }
+        }
+      } else if (name==='upgrade') foley.play('tackle',actionBus,.78,0,.94);
+      else if (name==='unlock') foley.play('journal',actionBus,.68,0,.90);
+      else if (name === 'rig') foley.play('tackle',actionBus,.50,0);
+      else if (name === 'lure') foley.play('splash',actionBus,detail.result==='clean'?.53:.37,pan);
+      else if (name === 'tell' || name === 'final') {
         if(name==='final')tone(185,.32,.032,0,240);
         const start=name==='final'?.12:0;
-        if(data.attack==='dive'){tone(330,.18,.026,start,245);tone(215,.20,.025,start+.17,140);}
-        else if(data.attack==='shake'){for(let i=0;i<3;i++)tone(i%2?260:350,.08,.024,start+i*.11,190);}
+        if(detail.attack==='dive'){tone(330,.18,.026,start,245);tone(215,.20,.025,start+.17,140);}
+        else if(detail.attack==='shake'){for(let i=0;i<3;i++)tone(i%2?260:350,.08,.024,start+i*.11,190);}
         else{tone(245,.12,.025,start,180);tone(310,.12,.025,start+.15,220);}
-      }
-      else if (name === 'rush') {
-        const force={dash:.46,dive:.28,shake:.52}[data.attack]||.40;
-        splash(force,.18,data.attack==='dive'?370:650);
-        tone(data.attack==='dive'?115:180,.22,.025,0,100);
       }
       else if (name === 'recover') tone(523.25,.25,.022,0,440);
       else if (name === 'cancel') tone(330,.18,.022,0,220);
-      else if (name === 'catch') {
-        splash(.5, .18, 680);
-        for (const [i, note] of [587.33, 739.99, 880, 1174.66].entries()) tone(note, .85, .045, i * .13);
-      } else if (name === 'upgrade' || name === 'unlock') {
-        for (const [i, note] of [440, 659.25, 880].entries()) tone(note, .7, .042, i * .13);
-      } else if (name === 'keep' || name === 'click') tone(587.33, .16, .025);
-      else if (name === 'escape') { splash(.32, .09, 460); tone(293.66, .5, .025, .08, 220); }
-      else if (name === 'spot') { tone(440, .7, .022); tone(587.33, .85, .018, .16); }
     },
     update(time) {
       if (!Number.isFinite(time) || !context || context.state !== 'running' || !enabled) return;
-      if (time < lastUpdate) { nextBird = time + 8; nextChime = time + 30; }
+      if (time < lastUpdate) nextBird = time + 8;
       lastUpdate = time;
       const now = context.currentTime;
       const night = environment.night;
-      windGain.gain.setTargetAtTime(.06 + environment.wind * .065 + Math.sin(time * .17) * .012, now, .7);
-      waterGain.gain.setTargetAtTime(.075 + Math.sin(time * .65) * .025 + Math.sin(time * .23) * .012, now, .4);
-      padGain.gain.setTargetAtTime(.007 + night * .005 + Math.sin(time * .08) * .0015, now, 1.5);
+      const pine=environment.spot==='pines';
+      const winter=environment.season==='winter';
+      const wind=(.065+environment.wind*(pine?.17:.085)+Math.sin(time*.17)*.012)*(winter?1.22:1);
+      const bedFill=bedPlayer.playing ? .14 : 1;
+      windGain.gain.setTargetAtTime(wind*bedFill,now,.7);
+      waterGain.gain.setTargetAtTime((.075 + Math.sin(time * .65) * .025 + Math.sin(time * .23) * .012)*bedFill,now,.4);
       if (time > nextBird) {
         nextBird = time + 10 + Math.random() * 17;
-        if (night < .5) {
+        if (night < .5 && !winter) {
           const pan = Math.random() * 1.4 - .7;
-          const note = 1900 + Math.random() * 650;
-          tone(note, .12, .018, 0, note * 1.22, 'sine', pan);
-          tone(note * 1.15, .15, .014, .18, note * .92, 'sine', pan);
-          if (Math.random() > .5) tone(note, .1, .01, .38, note * 1.1, 'sine', pan);
-        } else {
-          tone(261.63, .7, .014, 0, 220, 'sine', -.65);
-          tone(261.63, .55, .01, .8, 233, 'sine', -.65);
+          foley.play('songbird',ambientBus,.23,pan,.96+Math.random()*.07);
+        } else if (night >= .5 && !winter) {
+          foley.play('night-owl',ambientBus,.21,-.65);
         }
-      }
-      if (time > nextChime) {
-        nextChime = time + 28 + Math.random() * 30;
-        tone(night > .5 ? 880 : 739.99, 2.6, .012, 0, night > .5 ? 880 : 739.99, 'sine', .6);
       }
     },
     async dispose() {
+      clearTimeout(suspendTimer);
+      scorePlayer?.dispose();
+      bedPlayer?.dispose();
       for (const source of continuous) { try { source.stop(); source.disconnect(); } catch { /* Already stopped. */ } }
       continuous.length = 0;
       if (context) await context.close();

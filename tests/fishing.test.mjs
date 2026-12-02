@@ -31,6 +31,20 @@ function catchFish(game) {
 }
 const progressedSave = (changes = {}) => ({ version: 1, coins: 1000, totalCatches: 12, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow', ...changes });
 
+test('a denied journal read allows fishing and preserves the unread save', () => {
+  const storage=memoryStorage(progressedSave());
+  const before=storage.getItem(SAVE_KEY);
+  const game=createFishingGame({random:()=>.4,storage:{
+    getItem(){throw new Error('Storage access denied');},
+    setItem:storage.setItem
+  }});
+  assert.equal(game.getState().persistenceAvailable,false);
+  catchFish(game);
+  game.keepCatch();
+  assert.equal(game.getState().totalCatches,1);
+  assert.equal(storage.getItem(SAVE_KEY),before);
+});
+
 test('first trip has a full loop, two nibbles, and an easy first catch', () => {
   const events = [];
   const game = createFishingGame({ onEvent: event => events.push(event), random: () => .4, storage: null });

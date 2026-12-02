@@ -1,12 +1,64 @@
 import * as THREE from 'three';
 import { SCENE_SPOTS } from './composition.js';
 import { createBankMesh } from './bank.js';
-import { createMountainBackdrop, emitBroadleaf } from './landscape.js';
-import { createConiferForest } from './forest.js';
+import { buildRidgeData, createMountainBackdrop, emitBroadleaf, RIDGES, ridgeHeight } from './landscape.js';
+import { createConiferForest, prepareConifers } from './forest.js';
+import { buildAlderSpray } from './broadleaf.js';
+import { cladTimber } from './surfaces.js';
+
+// Snow bridges the risers of the stepped slate roof. A short skirt keeps
+// a visible lip at the eaves and gable ends when viewed from the pier.
+function createRoofSnow(material) {
+  const positions = [], uv = [], indices = [];
+  const columns = 24, rows = 18;
+  function vertex(x, y, z) {
+    positions.push(x, y, z);
+    uv.push(x * .32, z * .32);
+    return positions.length / 3 - 1;
+  }
+  function lip(a, b) {
+    const below = i => vertex(positions[3*i], positions[3*i+1]-.21, positions[3*i+2]);
+    const lowA = below(a), lowB = below(b);
+    indices.push(a,lowA,b, b,lowA,lowB);
+  }
+  for (let iz = 0; iz <= rows; iz++) {
+    const z = (iz / rows - .5) * 9.92;
+    for (let ix = 0; ix <= columns; ix++) {
+      const x = (ix / columns - .5) * 11.58;
+      const pitch = Math.max(0, Math.abs(x) - 1.58) * .63;
+      const drift = .046 * Math.sin(z * 1.04 + x * .3) + .032 * Math.cos(x * 1.36 - z * .66);
+      vertex(x, 8.41 - pitch + drift, z);
+    }
+  }
+  for (let iz = 0; iz < rows; iz++) {
+    for (let ix = 0; ix < columns; ix++) {
+      const a = iz * (columns + 1) + ix, b = a + columns + 1;
+      indices.push(a,b,b+1, a,b+1,a+1);
+      if (ix === 0) lip(a,b);
+      if (ix === columns - 1) lip(b+1,a+1);
+      if (iz === 0) lip(a+1,a);
+      if (iz === rows - 1) lip(b,b+1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry,material);
+  mesh.name = 'Wind-packed cabin roof';
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
 
 // The lake is deliberately built as a place, rather than a floating diorama.
 // All of the little blocks below share a small set of instanced draw calls.
-export function buildWorld(scene) {
+export function prepareWorldGeometry() {
+  prepareConifers();
+  return RIDGES.map(buildRidgeData);
+}
+
+export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const group = new THREE.Group();
   group.name = 'Stillwater landscape';
   scene.add(group);
@@ -43,6 +95,7 @@ export function buildWorld(scene) {
   makeMat('pineDark', '#2d605e');
   makeMat('leaf', '#829f54');
   makeMat('leafLight', '#a1b66a');
+  makeMat('twig', '#615444');
   makeMat('wood', '#a67a52');
   makeMat('woodLight', '#bf9464');
   makeMat('woodDark', '#6e5544');
@@ -54,26 +107,57 @@ export function buildWorld(scene) {
   makeMat('lily', '#5d906f');
   makeMat('window', '#ffbd65', { emissive: '#ffa741', emissiveIntensity: 1.2, roughness: 0.5 });
   makeMat('lantern', '#ffdda0', { emissive: '#ffc36d', emissiveIntensity: 2.2, roughness: 0.4 });
+  for (const [key,tint] of Object.entries({wood:'#e4d1ab',woodLight:'#fff0cc',woodDark:'#a58c71',bark:'#8e816c'})) {
+    cladTimber(materials[key],surfaces,tint);
+  }
+  const winterStone={value:0};
+  if (surfaces.schist) {
+    for (const [key,tint] of Object.entries({stone:'#d1cebd',stoneDark:'#a1aaa0',roof:'#76867c'})) {
+      const mat=materials[key];
+      mat.map=surfaces.schist;mat.color.set(tint);
+      mat.normalMap=surfaces['schist-normal'];mat.normalScale.setScalar(.38);
+    }
+  }
+
+  // Exposed boulder tops carry the same pack as the bank. Underwater
+  // faces and steep sides keep their original stone and wet line.
+  for(const name of ['stone','stoneDark']){
+    materials[name].onBeforeCompile=shader=>{
+      shader.uniforms.winterStone=winterStone;
+      shader.vertexShader='varying float snowFacing,stoneHeight;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        snowFacing=normal.y;
+        stoneHeight=(instanceMatrix*vec4(position,1.)).y;
+      `);
+      shader.fragmentShader='uniform float winterStone; varying float snowFacing,stoneHeight;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float cap=smoothstep(.45,.90,snowFacing)*smoothstep(.08,.46,stoneHeight);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.80,.85),winterStone*cap);
+      `);
+    };
+  }
 
   // Separate distant crowns from the shadow-casting foreground batches.
   // Distant foliage uses a lower-albedo version of the same seasonal palette.
   const farKeys = {};
-  for (const key of ['pine','pineLight','pineDark','bark','snow','leaf','leafLight']) {
+  for (const key of ['pine','pineLight','pineDark','bark','twig','snow','leaf','leafLight']) {
     const far = 'far_' + key;
     farKeys[key] = far;
     materials[far] = materials[key].clone();
     batches.set(far, []);
   }
 
-  function box(key, x, y, z, sx, sy, sz, variation = 1, ry = 0) {
-    batches.get(key).push({ x, y, z, sx, sy, sz, variation, ry });
+  function box(key, x, y, z, sx, sy, sz, variation = 1, ry = 0, tilt = 0) {
+    batches.get(key).push({ x, y, z, sx, sy, sz, variation, ry, tilt });
   }
 
   // A gently scalloped basin, a wooded headland, and a tiny outlying island.
   function groundHeight(x, z) {
     const basin = Math.sqrt((x / 76) ** 2 + ((z + 29) / 58) ** 2);
     const ripple = (noise(x * 0.036, z * 0.036) - 0.5) * 0.15 + Math.sin(x * 0.09) * 0.018;
-    let h = basin + ripple > 1 ? 1.1 + (basin + ripple - 1) * 18 + noise(x * 0.06, z * 0.06) * 1.6 : -4;
+    const outcrop=noise(x*.077+11,z*.089-8);
+    const edge=basin+ripple-1+(outcrop-.5)*.028;
+    let h = edge>0 ? .16+edge*18 + outcrop*(.45+1.8*noise(x*.061,z*.061)) : -4;
     // Reliable footings for the home pier and cabin.
     if (z > 28 + Math.sin(x * 0.075) * 2 && Math.abs(x) < 34) {
       h = Math.max(h, 1.2 + (z - 28) * 0.12 + noise(x * .06, z * .06) * 1.3);
@@ -82,13 +166,22 @@ export function buildWorld(scene) {
     const cottageBank = Math.sqrt(((x + 22) / 13) ** 2 + ((z - 27) / 12) ** 2);
     if (cottageBank < 1) h = Math.max(h, 1.1 + (1 - cottageBank) * 1.8);
     if (Math.abs(x + 20) < 6 && Math.abs(z - 22) < 5) h = Math.max(h, 2.1);
-    const headland = Math.sqrt(((x + 67) / 18) ** 2 + ((z + 23) / 13) ** 2);
-    if (headland < 1) h = Math.max(h, 1.1 + (1 - headland) * 4.5);
-    const island = Math.sqrt(((x - 46) / 10.4) ** 2 + ((z + 44) / 9.4) ** 2);
-    if (island < 1) h = Math.max(h, 1 + (1 - island) * 4.2);
-    const rockyIsle = Math.sqrt(((x + 29) / 8.2) ** 2 + ((z + 57) / 6.5) ** 2);
-    if (rockyIsle < 1) h = Math.max(h, 0.7 + (1 - rockyIsle) * 3.7);
-    return h < 0 ? h : Math.max(0.85, Math.floor(h / 0.7) * 0.7);
+    const inlet=(outcrop-.5)*.31+(noise(x*.24+3,z*.27)-.5)*.105;
+    const headland = Math.hypot((x+67)/18,(z+23)/13) + inlet;
+    if (headland < 1) h = Math.max(h, .48+(1-headland)*3.7+outcrop*1.36);
+    const island = Math.hypot((x-46+(z+44)*.40)/10.4,(z+44)/9.4) + inlet;
+    if (island < 1) {
+      // A weathered spine and two low shelves run across the island.
+      // The lee beach recedes to the water while the upwind ledge stays high.
+      const spine=Math.max(0,1-Math.abs(z+44-(x-46)*.28)/4.6);
+      h=Math.max(h,.22+outcrop*1.2+(1-island)*(2.25+spine*2.25));
+    }
+    const rockyIsle = Math.hypot((x+29-(z+57)*.3)/8.2,(z+57)/6.5) + inlet;
+    if (rockyIsle < 1) h = Math.max(h,.38+(1-rockyIsle)*2.75+outcrop*1.25);
+    if(h<0)return h;
+    // Fine shelves expose the rock with irregular breaks around each headland.
+    const eroded=(noise(x*.23,z*.23)-.5)*.74+(noise(x*.65,z*.65)-.5)*.245;
+    return Math.max(.10,Math.round((h+eroded)/.25)*.25);
   }
 
   const CELL = 3.6;
@@ -112,8 +205,35 @@ export function buildWorld(scene) {
     }
   }
 
-  const bank=createBankMesh(group,land,CELL,-124,-112);
-  const forest=createConiferForest(group);
+  const bankStep=CELL/3,bankCells=[];
+  for(let x=-124;x<=124;x+=bankStep)for(let z=-112;z<=74;z+=bankStep){
+    const h=groundHeight(x,z);
+    if(h>=0)bankCells.push({x,z,h,tint:.83+noise(x*.11,z*.11)*.26});
+  }
+  // Fractured stones bridge the waterline and root zone. Place several
+  // sizes on each exposed outcrop and leave low reed beds open.
+  for(const {x,z,h} of bankCells){
+    if(h>7.5)continue;
+    const outcrop=noise(x*.10-5,z*.10+7);
+    if(rand(x,z,421)>(outcrop*.71+.04))continue;
+    const dx=groundHeight(x-bankStep,z)-groundHeight(x+bankStep,z);
+    const dz=groundHeight(x,z-bankStep)-groundHeight(x,z+bankStep);
+    const drop=Math.hypot(dx,dz);
+    if(drop<.68)continue;
+    const ledge=drop>3;
+    const pieces=ledge?4:1;
+    for(let i=0;i<pieces;i++){
+      const width=(.28+rand(x+i,z,422)*.79)*(ledge?1.5:.9);
+      const offset=ledge?.55+i*.22:.38;
+      const px=x+dx/drop*offset+(rand(x+i,z,423)-.5)*.78;
+      const pz=z+dz/drop*offset+(rand(x+i,z,424)-.5)*.78;
+      const base=h+.30-(ledge?i*.24+.23:.14);
+      box(i%3?'stone':'stoneDark',px,base,pz,width*(1.1+outcrop*.8),width*(.32+outcrop*.27),width,
+        .90+rand(x+i,z,426)*.32,rand(x,z+i,425)*2.2);
+    }
+  }
+  const bank=createBankMesh(group,bankCells,bankStep,-124,-112,surfaces,initialSeason);
+  const forest=createConiferForest(group,surfaces);
 
   // Forest composition: irregular glades, mature stands, smaller recruits,
   // and broadleaf accents along the shoreline. Keep the playable docks and
@@ -128,21 +248,30 @@ export function buildWorld(scene) {
     if (cabinClearing || dockClearing || viewClearing || cameraClearing || h > 27 || z > 57) continue;
     const distant = z < -82 || Math.abs(x) > 96;
     const grove = noise(x * .039 + 8, z * .039 - 11);
-    const age = noise(x * .075 - 7, z * .075 + 16);
-    const chance = nearWater ? .20 + grove * .26 : distant ? .32 + grove * .43 : .26 + grove * .48;
+    const stand = THREE.MathUtils.smoothstep(grove,.27,.73);
+    const age = noise(x * .054 - 7, z * .054 + 16);
+    const chance = nearWater ? .08 + stand * .46 : .14 + stand * .62;
     if (r > 1 - chance) {
-      const ox = x + (rand(x, z, 34) - .5) * 2.25;
-      const oz = z + (rand(x, z, 35) - .5) * 2.25;
-      let scale = .66 + rand(x, z, 75) * .43 + age * .30;
-      // Occasional mature trees break the canopy instead of a uniform picket fence.
-      if (rand(x, z, 195) > .93 && !nearWater) scale *= 1.23;
+      const ox = x + (rand(x, z, 34) - .5) * 3.38;
+      const oz = z + (rand(x, z, 35) - .5) * 3.38;
+      // Ground each displaced trunk on the actual rendered bank cell.
+      const cellX = -124 + Math.round((ox+124)/bankStep)*bankStep;
+      const cellZ = -112 + Math.round((oz+112)/bankStep)*bankStep;
+      const floor = groundHeight(cellX,cellZ);
+      if(floor<0)continue;
+      const rootY = floor+.28;
+      let scale = .51 + rand(x,z,75)*.42 + age*.43 + stand*.22;
+      if (rand(x,z,195)>.90 && age>.48) scale*=1.22;
       const broadleaf = nearWater && r > .86 && z > -55 ||
         h < 14 && z > -74 && rand(x, z, 194) > .90;
       const emit = distant ? farBox : box;
-      if (broadleaf) emitBroadleaf(emit, rand, ox, h + .2, oz, scale);
+      if (broadleaf) {
+        emitBroadleaf(emit,rand,ox,rootY,oz,scale);
+      }
       else {
-        const height=forest.plant(ox,h+.2,oz,scale,salt=>rand(ox,oz,salt),distant);
-        emit('bark',ox,h+.2+height*.14,oz,.36*scale,height*.28,.36*scale,.88);
+        const habitat=noise(ox*.039-34,oz*.039+19);
+        const height=forest.plant(ox,rootY,oz,scale,salt=>rand(ox,oz,salt),distant,habitat);
+        emit('bark',ox,rootY+height*.14,oz,.36*scale,height*.28,.36*scale,.88);
       }
     }
     if (nearWater && r < .62) {
@@ -156,9 +285,26 @@ export function buildWorld(scene) {
     }
   }
 
+  // Carry the forest up the lower shoulders. These smaller distant trees
+  // follow the mountain surface beyond the boundary of the lake bank.
+  const foothill=RIDGES[2];
+  for(let x=-242;x<242;x+=5.6){
+    for(let z=-189;z<-68;z+=5.6){
+      const px=x+(rand(x,z,471)-.5)*4.9, pz=z+(rand(x,z,472)-.5)*4.9;
+      if(Math.abs(px)<125 && pz>-113)continue;
+      const elevation=ridgeHeight(foothill,px,pz);
+      if(elevation<5)continue;
+      const stand=noise(px*.042+8,pz*.042-11);
+      const sheltered=THREE.MathUtils.smoothstep(stand,.31,.71);
+      const treeline=1-THREE.MathUtils.smoothstep(elevation,17,28);
+      if(rand(x,z,473)>sheltered*treeline*.83)continue;
+      const size=.33+stand*.18+rand(x,z,474)*.19;
+      forest.plant(px,elevation-1.0,pz,size,salt=>rand(px,pz,salt),true,
+        noise(px*.039-34,pz*.039+19));
+    }
+  }
   forest.finalize();
-  const mountains = createMountainBackdrop(group);
-  // Keep distant ridgelines free of isolated, bright miniature trees.
+  const mountains = createMountainBackdrop(group,surfaces,ridgeData);
 
   // A quiet broken-rock point and spruce island beyond the first fishing spot.
   for (let i = 0; i < 16; i++) {
@@ -203,6 +349,12 @@ export function buildWorld(scene) {
       const localZ = -length / 2 + (i + .5) * length / plankCount;
       const [x, z] = point(0, localZ);
       box(i % 4 ? 'wood' : 'woodLight', x, .82, z, width, .28, length / plankCount - .035, .9 + rand(i, cx) * .15, angle);
+      // A narrow walked strip leaves cedar visible between the snow banks.
+      for(const edge of [-1,1]){
+        const breadth=width*(.15+rand(i,edge,834)*.12);
+        const [sx,sz]=point(edge*(width-breadth)*.5,localZ);
+        box('snow',sx,1.006,sz,breadth,.095,length/plankCount-.009,.96,angle);
+      }
       for (const nailX of [-width / 2 + .22, width / 2 - .22]) {
         const [nx, nz] = point(nailX, localZ);
         box('metal', nx, .967, nz, .055, .012, .055, .8);
@@ -291,8 +443,12 @@ export function buildWorld(scene) {
   }
   for (let i = 0; i < 6; i++) {
     box('roof', cabinX, cabinY + 5.25 + i * .52, cabinZ, 11.3 - i * 1.65, .57, 9.7, .94 + i * .015);
-    box('snow', cabinX, cabinY + 5.56 + i * .52, cabinZ, 11.3 - i * 1.65, .14, 9.7);
   }
+  const roofSnow = createRoofSnow(new THREE.MeshLambertMaterial({
+    color: surfaces.snow ? '#ffffff' : '#e4eaf0', map: surfaces.snow || null
+  }));
+  roofSnow.position.set(cabinX,cabinY,cabinZ);
+  group.add(roofSnow);
   const front = cabinZ - 4;
   box('woodDark', cabinX, cabinY + 1.8, front - .04, 1.55, 3.3, .14);
   box('woodLight', cabinX + .48, cabinY + 1.75, front - .14, .09, .12, .1);
@@ -373,29 +529,36 @@ export function buildWorld(scene) {
 
   // Static scenery is uploaded once. Seasonal recoloring never rebuilds it.
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  // Baked canopy occlusion: darker inner/lower needle faces, lighter exposed tops.
-  // Vertex colors multiply instance tint and seasonal material color.
-  const foliageGeo = boxGeo.clone();
-  const foliageColors = [];
-  for (let i=0;i<foliageGeo.attributes.position.count;i++) {
-    const y=foliageGeo.attributes.position.getY(i),ny=foliageGeo.attributes.normal.getY(i);
-    const v=ny>.5?1:ny<-.5?.66:y>0?.95:.78;
-    foliageColors.push(v,v,v);
+  const spray=buildAlderSpray();
+  const farSpray=buildAlderSpray(true);
+  const rockGeo=new THREE.CylinderGeometry(.43,.58,1,5,1,false, .29);
+  const vertices=rockGeo.attributes.position;
+  for(let i=0;i<vertices.count;i++){
+    const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
+    const chip=rand(Math.round(x*20),Math.round(z*20),1)-.5;
+    vertices.setXYZ(i,x*(1+chip*.23)+y*.13,y+chip*.14+z*.22,z*(1+chip*.22));
   }
-  foliageGeo.setAttribute('color',new THREE.Float32BufferAttribute(foliageColors,3));
-  const foliageKeys=new Set(['pine','pineLight','pineDark','leaf','leafLight']);
-  for (const key of foliageKeys) { materials[key].vertexColors=true; materials['far_'+key].vertexColors=true; }
+  rockGeo.computeVertexNormals();
+  for(const key of ['leaf','leafLight','far_leaf','far_leafLight']){
+    materials[key].vertexColors=true;
+    materials[key].side=THREE.DoubleSide;
+    materials[key].shadowSide=THREE.DoubleSide;
+  }
+  const shapes={leaf:spray.leaves,leafLight:spray.leaves,twig:spray.twigs,stone:rockGeo,stoneDark:rockGeo,
+    far_leaf:farSpray.leaves,far_leafLight:farSpray.leaves,far_twig:farSpray.twigs};
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), scale = new THREE.Vector3();
+  const orientation=new THREE.Euler(0,0,0,'YXZ');
   const color = new THREE.Color();
   const staticMeshes = {};
   for (const [key, entries] of batches) {
     if (!entries.length) continue;
-    const mesh = new THREE.InstancedMesh(foliageKeys.has(key.replace(/^far_/,''))?foliageGeo:boxGeo, materials[key], entries.length);
+    const geo=shapes[key]||boxGeo;
+    const mesh=new THREE.InstancedMesh(geo,materials[key],entries.length);
     mesh.name = `Landscape / ${key}`;
     for (let i = 0; i < entries.length; i++) {
       const b = entries[i];
       position.set(b.x, b.y, b.z);
-      quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, b.ry);
+      quaternion.setFromEuler(orientation.set(0,b.ry,b.tilt));
       scale.set(b.sx, b.sy, b.sz);
       matrix.compose(position, quaternion, scale);
       mesh.setMatrixAt(i, matrix);
@@ -437,10 +600,15 @@ export function buildWorld(scene) {
   littleBox(player, trouser, -.21, .55, .07, .32, .61, .36);
   littleBox(player, trouser, .21, .55, .07, .32, .61, .36);
   littleBox(player, cloth, 0, 1.08, 0, .83, .75, .5);
-  littleBox(player, cream, -.51, 1.08, -.08, .23, .64, .31);
-  littleBox(player, cream, .51, 1.19, -.26, .25, .47, .31).rotation.x = -.65;
-  littleBox(player, skin, .49, 1.02, -.47, .23, .24, .25);
-  littleBox(player, skin, -.49, .77, -.09, .23, .23, .27);
+  const shoulder=new THREE.Vector3(-.42,1.35,-.06),elbow=new THREE.Vector3(),wrist=new THREE.Vector3();
+  const upperSleeve=littleBox(player,cloth,0,0,0,.24,1,.26);
+  const cuff=littleBox(player,cream,0,0,0,.19,1,.21);
+  const crankHand=littleBox(player,skin,0,0,0,.17,.17,.19);
+  const rodArm=new THREE.Group();
+  rodArm.position.set(.51,1.42,-.12);
+  player.add(rodArm);
+  littleBox(rodArm, cream, 0,-.23,-.14,.25,.47,.31).rotation.x=-.65;
+  littleBox(rodArm, skin, -.02,-.40,-.35,.23,.24,.25);
   littleBox(player, skin, 0, 1.71, -.03, .58, .59, .54);
   littleBox(player, boots, 0, 1.91, .05, .64, .21, .57);
   littleBox(player, hat, 0, 2.08, -.02, 1.02, .13, .93);
@@ -449,59 +617,32 @@ export function buildWorld(scene) {
   littleBox(player, materials.woodDark, -.21, 1.14, .27, .06, .69, .05);
   littleBox(player, materials.woodDark, .21, 1.14, .27, .06, .69, .05);
   littleBox(player, materials.roof, 0, 1.09, .34, .47, .47, .2);
-  const localRodTip = new THREE.Vector3(.59, 2.8, -2.85);
+  const restTip = new THREE.Vector3(.59,2.8,-2.85).sub(rodArm.position);
+  const localRodTip = restTip.clone();
   const rodCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(.48, 1.08, -.35), new THREE.Vector3(.56, 1.8, -1.18),
-    new THREE.Vector3(.62, 2.5, -2.05), localRodTip,
-  ]);
-  // The rod is rigged around the hand, with a continuous tip bend under load.
-  const rodHandle = new THREE.Vector3(.48,1.08,-.35);
-  const rodPivot = new THREE.Group();
-  rodPivot.position.copy(rodHandle);
-  player.add(rodPivot);
-  const rodGeometry = new THREE.TubeGeometry(rodCurve, 18, .026, 5, false);
-  rodGeometry.translate(-rodHandle.x,-rodHandle.y,-rodHandle.z);
-  const rod = new THREE.Mesh(rodGeometry, materials.woodDark);
+    new THREE.Vector3(.62, 2.5, -2.05),new THREE.Vector3(.59,2.8,-2.85),
+  ].map(p=>p.sub(rodArm.position)));
+  const rod = new THREE.Mesh(new THREE.TubeGeometry(rodCurve,18,.034,6,false),materials.woodDark);
   rod.frustumCulled=false;
-  rodPivot.add(rod);
-  littleBox(player, materials.metal, .48, 1.13, -.44, .16, .18, .13);
-  const rodTip = new THREE.Vector3();
-  const restTip = localRodTip.clone().sub(rodHandle);
-  const rodVertices = rodGeometry.attributes.position;
+  rodArm.add(rod);
+  const rodVertices=rod.geometry.attributes.position,restRod=rodVertices.array.slice();
   rodVertices.setUsage(THREE.DynamicDrawUsage);
-  const rodRest = rodVertices.array.slice();
-  let flex=0,sideFlex=0;
-  function updateRodTip(){
-    rodTip.copy(restTip);
-    rodTip.y-=flex*.48;
-    rodTip.x+=sideFlex*.36;
-    rodTip.applyMatrix4(rodPivot.matrixWorld);
+  const reel=new THREE.Group();
+  reel.position.set(-.14,-.37,-.38);rodArm.add(reel);
+  const spool=new THREE.Mesh(new THREE.CylinderGeometry(.102,.102,.16,12),materials.metal);
+  spool.rotation.z=Math.PI/2;reel.add(spool);
+  littleBox(reel,materials.metal,-.105,-.050,0,.036,.148,.035);
+  const crankGrip=littleBox(reel,materials.woodLight,-.155,-.11,0,.10,.05,.052);
+  const forearmAxis=new THREE.Vector3();
+  function poseLimb(mesh,from,to) {
+    forearmAxis.subVectors(to,from);
+    mesh.position.copy(from).addScaledVector(forearmAxis,.5);
+    mesh.scale.y=forearmAxis.length();
+    mesh.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,forearmAxis.normalize());
   }
-  function poseRod(dt,state,motion){
-    const reeling=state?.phase==='reeling';
-    const casting=state?.phase==='casting';
-    const phaseTime=state?.phaseTime||0;
-    const strength=motion?.5:1;
-    const castSwing=casting?Math.sin(Math.min(1,phaseTime/1.05)*Math.PI*2)*.40:0;
-    const hookLift=reeling?Math.max(0,1-phaseTime/.35)*.25:0;
-    const pitch=(castSwing+hookLift+(reeling&&state.holding?.10+state.tension*.18:0))*strength;
-    const desiredFlex=reeling?state.tension*strength:0;
-    const desiredSide=reeling?(state.fight?.sway||0)*state.tension*strength:0;
-    const blend=1-Math.exp(-dt*9);
-    rodPivot.rotation.x=THREE.MathUtils.lerp(rodPivot.rotation.x,pitch,blend);
-    const nextFlex=THREE.MathUtils.lerp(flex,desiredFlex,blend);
-    const nextSide=THREE.MathUtils.lerp(sideFlex,desiredSide,blend);
-    if(Math.abs(nextFlex-flex)+Math.abs(nextSide-sideFlex)>.0001){
-      flex=nextFlex;sideFlex=nextSide;
-      for(let i=0;i<rodRest.length;i+=3){
-        const bend=THREE.MathUtils.clamp(-rodRest[i+2]/2.5,0,1)**2;
-        rodVertices.array[i]=rodRest[i]+sideFlex*.36*bend;
-        rodVertices.array[i+1]=rodRest[i+1]-flex*.48*bend;
-      }
-      rodVertices.needsUpdate=true;
-      rodGeometry.computeVertexNormals();
-    }
-  }
+  let bend=0;
+  const rodTip = new THREE.Vector3().copy(localRodTip).add(player.position);
 
   const smokeCount = 7;
   const smokeGeometry = new THREE.BoxGeometry(1, 1, 1);
@@ -537,19 +678,23 @@ export function buildWorld(scene) {
   }
 
   const spots = SCENE_SPOTS;
-  let currentSeason = 'summer', currentSpot = spots[0];
+  let currentSeason, currentSpot = spots[0];
   const palettes = {
     spring: { grass: '#79a570', grassLight: '#9cba7f', pine: '#397d70', pineLight: '#59957a', pineDark: '#326e65', leaf: '#d5a8ac', leafLight: '#e5c4b5', reed: '#8ba36d', flower: '#efdcaf', petal: '#e8b1b2', earth: '#7f725a' },
-    summer: { grass: '#6c925b', grassLight: '#8baf70', pine: '#37716a', pineLight: '#50836a', pineDark: '#2d605e', leaf: '#829f54', leafLight: '#a1b66a', reed: '#8f9863', flower: '#ead8b1', petal: '#d8aba7', earth: '#786850' },
+    summer: { grass: '#6c925b', grassLight: '#8baf70', pine: '#37716a', pineLight: '#50836a', pineDark: '#2d605e', leaf: '#738951', leafLight: '#92a460', reed: '#8f9863', flower: '#ead8b1', petal: '#d8aba7', earth: '#786850' },
     autumn: { grass: '#a09158', grassLight: '#c0aa68', pine: '#4c7564', pineLight: '#71866a', pineDark: '#375e59', leaf: '#bd7949', leafLight: '#d8a35e', reed: '#b5a578', flower: '#dcca94', petal: '#c7896c', earth: '#877056' },
     winter: { grass: '#849d94', grassLight: '#a2b2a0', pine: '#4e7c77', pineLight: '#6c9690', pineDark: '#3c6769', leaf: '#8d9e8f', leafLight: '#b1b7a6', reed: '#a4a79b', flower: '#e5e7dc', petal: '#d7dcd6', earth: '#83918c' },
   };
   function setSeason(season) {
     if (!palettes[season]) season = 'summer';
+    if(currentSeason===season)return;
     currentSeason = season;
+    winterStone.value=season==='winter'?1:0;
     for (const [key, value] of Object.entries(palettes[season])) materials[key].color.set(value);
     bank.setSeason(season);forest.setSeason(season);
     for(const [key,far] of Object.entries(farKeys)) materials[far].color.copy(materials[key].color).multiplyScalar(key==='snow'?1:.60);
+    for(const name of ['leaf','leafLight','far_leaf','far_leafLight','grass','grassLight'])if(staticMeshes[name])staticMeshes[name].visible=season!=='winter';
+    roofSnow.visible = season === 'winter';
     if (staticMeshes.snow) staticMeshes.snow.visible = season === 'winter';
     if (staticMeshes.far_snow) staticMeshes.far_snow.visible = season === 'winter';
     if (staticMeshes.flower) staticMeshes.flower.visible = season !== 'winter';
@@ -563,14 +708,14 @@ export function buildWorld(scene) {
     player.position.set(spot.position.x, spot.position.y, spot.position.z);
     player.rotation.y = spot.facing || 0;
     player.updateMatrixWorld(true);
-    updateRodTip();
+    rodTip.copy(localRodTip).applyMatrix4(rodArm.matrixWorld);
     return spot;
   }
 
   const smokeDummy = new THREE.Object3D();
-  function update(t, dt, env = {}, fishingState = null, reducedMotion = false) {
+  function update(t, dt, env = {}, state = {}, target) {
     if (env.season && env.season !== currentSeason) setSeason(env.season);
-    mountains.update(env);
+    mountains.update(env);forest.update(env);
     const night = env.night ?? (1 - (env.daylight ?? 1));
     const glow = THREE.MathUtils.smoothstep(night, .12, .9);
     for (const light of lanterns) light.intensity = 5 + glow * 30 + Math.sin(t * 3.7 + light.position.x) * .6;
@@ -578,9 +723,32 @@ export function buildWorld(scene) {
     materials.window.emissiveIntensity = .6 + glow * 2.5;
     cabinGlow.intensity = 1.2 + glow * 18;
     player.position.y = currentSpot.position.y + Math.sin(t * 1.6) * .012;
-    poseRod(dt,fishingState,reducedMotion);
+    const fighting=state.phase==='reeling',casting=state.phase==='casting';
+    const castTime=casting?state.phaseTime:0;
+    const windup=Math.sin(Math.PI*Math.min(1,castTime/.27));
+    const forward=Math.sin(Math.PI*THREE.MathUtils.clamp((castTime-.2)/.77,0,1));
+    const load=fighting?state.tension*(.87+.21*(state.fight?.pull??Number(state.rush))):forward*.47;
+    bend=THREE.MathUtils.damp(bend,load,12,dt);
+    const aim=target?Math.atan2(player.position.x-target.x,player.position.z-target.z):currentSpot.facing;
+    const turn=Math.atan2(Math.sin(aim-player.rotation.y),Math.cos(aim-player.rotation.y));
+    player.rotation.y+=turn*(1-Math.exp(-7*dt));
+    const lift=fighting?.18+state.tension*.30:0;
+    rodArm.rotation.x=windup*1.02-forward*.48+lift+Math.sin(t*1.7)*.022;
+    if(fighting&&state.holding)reel.rotation.x+=dt*(5+state.tension*3);
+    reel.updateMatrix();rodArm.updateMatrix();
+    wrist.copy(crankGrip.position).applyMatrix4(reel.matrix).applyMatrix4(rodArm.matrix);
+    elbow.lerpVectors(shoulder,wrist,.45);
+    elbow.x-=.095;elbow.y-=.22;elbow.z+=.105;
+    crankHand.position.copy(wrist);
+    poseLimb(upperSleeve,shoulder,elbow);poseLimb(cuff,elbow,wrist);
+    for(let i=0;i<rodVertices.count;i++){
+      const j=i*3,flex=THREE.MathUtils.clamp((-restRod[j+2]-.20)/2.53,0,1)**2;
+      rodVertices.setXYZ(i,restRod[j],restRod[j+1]-flex*bend*.91,restRod[j+2]-flex*bend*.20);
+    }
+    rodVertices.needsUpdate=true;
+    localRodTip.copy(restTip);localRodTip.y-=bend*.91;localRodTip.z-=bend*.20;
     player.updateMatrixWorld(true);
-    updateRodTip();
+    rodTip.copy(localRodTip).applyMatrix4(rodArm.matrixWorld);
     for (let i = 0; i < smokeCount; i++) {
       const p = ((t * .042 + i / smokeCount) % 1);
       const fade = Math.sin(Math.PI * p) ** .7;
@@ -593,7 +761,7 @@ export function buildWorld(scene) {
     }
     smoke.instanceMatrix.needsUpdate = true;
     smokeMaterial.opacity = .055 * (1 - night * .6);
-    fireflyMaterial.opacity = glow * (currentSeason === 'winter' ? .1 : .8);
+    fireflyMaterial.opacity = glow * (currentSeason === 'winter' ? 0 : .8);
     for (let i = 0; i < fireflyCount; i++) {
       const f = fireflySeeds[i];
       fireflyPositions[i * 3] = f.x + Math.sin(t * .32 + f.phase) * 1.5;
@@ -610,7 +778,7 @@ export function buildWorld(scene) {
       bird.visible = night < .8;
     });
   }
-  setSeason('summer');
+  setSeason(initialSeason);
   movePlayer('willow');
   return { group, update, setSeason, movePlayer, player, rodTip, spots, lanterns, lanternPositions, groundHeight, materials };
 }

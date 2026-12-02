@@ -98,8 +98,18 @@ function validatedSave(value) {
 export function createFishingGame({ onEvent = () => {}, random = Math.random, storage = browserStorage() } = {}) {
   let saved = blankSave();
   let persistenceAvailable = Boolean(storage);
-  try { const raw = storage?.getItem(SAVE_KEY); if (raw) saved = validatedSave(JSON.parse(raw)); }
-  catch { /* A blocked or damaged save must never prevent a trip to the lake. */ }
+  let raw;
+  try { raw = storage?.getItem(SAVE_KEY); }
+  catch {
+    // A blocked read may conceal an existing journal. Keep this visit in
+    // memory so its first catch cannot replace the previous save.
+    persistenceAvailable = false;
+    storage = null;
+  }
+  if (raw) {
+    try { saved = validatedSave(JSON.parse(raw)); }
+    catch { /* A malformed save starts a fresh journal. */ }
+  }
 
   let phase = 'idle';
   let phaseTime = 0;
