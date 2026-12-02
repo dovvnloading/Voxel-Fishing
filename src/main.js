@@ -17,6 +17,7 @@ const SETTINGS_KEY='stillwater.settings.v1';
 const SEASONS=['spring','summer','autumn','winter'];
 const presets={dawn:6.5,day:12,golden:17.5,dusk:17.5,night:23};
 const mobile=matchMedia('(max-width: 720px)').matches;
+const diagnostics=new URLSearchParams(location.search).has('diagnostics');
 let savedSettings={};
 try{savedSettings=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')||{};}catch{}
 const environment={hour:savedSettings.autoTime===false&&Number.isFinite(savedSettings.hour)?THREE.MathUtils.clamp(savedSettings.hour,0,23.999):17.5,period:'dusk',season:SEASONS.includes(savedSettings.season)?savedSettings.season:'summer',day:1,autoTime:savedSettings.autoTime!==false,sound:savedSettings.sound!==false,quality:['high','balanced','low'].includes(savedSettings.quality)?savedSettings.quality:(mobile?'balanced':'high'),reducedMotion:typeof savedSettings.reducedMotion==='boolean'?savedSettings.reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,photoMode:false};
@@ -72,7 +73,13 @@ async function boot(){
     composer.addPass(grading);composer.addPass(new OutputPass());applyQuality();game.setEnvironment({season:environment.season,period:'dusk'});
     const light=lightingAt(environment.hour,environment.season);atmosphere.update(0,0,light);world.update(0,0,light);lake.update(0,0,light,game.getState(),world.rodTip);
     ui.setLoading(90,'Your spot is ready.');composer.render();await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);
-    let previous=performance.now();renderer.setAnimationLoop(now=>{const dt=frameDelta((now-previous)/1000);previous=now;if(!running||document.hidden)return;tick(dt);});
+    let previous=performance.now(),sampleStart=previous,frames=0,renderMilliseconds=0,maxFrame=0;
+    renderer.setAnimationLoop(now=>{
+      const rawDelta=(now-previous)/1000,dt=frameDelta(rawDelta);previous=now;
+      if(!running||document.hidden)return;
+      const renderStart=performance.now();tick(dt);
+      if(diagnostics){frames++;renderMilliseconds+=performance.now()-renderStart;maxFrame=Math.max(maxFrame,rawDelta);if(now-sampleStart>5000){console.info('Stillwater performance',JSON.stringify({fps:+(frames*1000/(now-sampleStart)).toFixed(1),cpuMs:+(renderMilliseconds/frames).toFixed(1),maxFrameMs:Math.round(maxFrame*1000),quality:environment.quality,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles}));sampleStart=now;frames=0;renderMilliseconds=0;maxFrame=0;}}
+    });
   }catch(error){console.error('Stillwater could not initialize',error);ui.hideLoading();const message=document.createElement('section');message.className='render-error';message.setAttribute('role','alert');message.innerHTML='<h1>A little trouble reaching the lake.</h1><p>Stillwater needs WebGL 2. Try a current browser with hardware acceleration enabled.</p><button type="button">Try again</button>';message.querySelector('button').addEventListener('click',()=>location.reload());document.body.append(message);}
 }
 function tick(dt){
