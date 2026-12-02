@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildWorld } from './world.js';
+import { framingForSpot } from './composition.js';
 import { createAtmosphere, lightingAt, getPeriod } from './atmosphere.js';
 import { createLake } from './lake.js';
 import { createFishingGame } from './fishing.js';
@@ -53,10 +54,11 @@ function applyQuality(){
   if(atmosphere){atmosphere.setQuality(quality);const size=quality==='high'?2048:1024;if(atmosphere.sun.shadow.mapSize.x!==size){atmosphere.sun.shadow.mapSize.setScalar(size);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;}atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
 function frameSpot(spot){
-  if(innerWidth<innerHeight){lookGoal.set(spot.position.x,10,spot.position.z-15);cameraGoal.copy(lookGoal).add(new THREE.Vector3(18,22,72));}
-  else{cameraGoal.fromArray(spot.camera.position);lookGoal.fromArray(spot.camera.target);lookGoal.y=16;cameraGoal.y=31;if(spot.id==='willow')cameraGoal.x=31;}
+  const view=framingForSpot(spot,innerWidth,innerHeight);
+  cameraGoal.fromArray(view.position);lookGoal.fromArray(view.target);
+  if(camera){camera.fov=view.fov;camera.updateProjectionMatrix();}
 }
-function resize(){if(!renderer)return;const w=innerWidth,h=innerHeight;const spot=world?.spots.find(s=>s.id===game.getState().spot);if(spot)frameSpot(spot);camera.aspect=w/h;camera.fov=w<h?56:54;camera.updateProjectionMatrix();renderer.setSize(w,h);composer?.setPixelRatio(renderer.getPixelRatio());composer?.setSize(w,h);}
+function resize(){if(!renderer)return;const w=innerWidth,h=innerHeight;const spot=world?.spots.find(s=>s.id===game.getState().spot);if(spot)frameSpot(spot);camera.aspect=w/h;camera.fov=w<h?60:58;camera.updateProjectionMatrix();renderer.setSize(w,h);composer?.setPixelRatio(renderer.getPixelRatio());composer?.setSize(w,h);}
 async function boot(){
   try{
     const canvas=document.getElementById('world');

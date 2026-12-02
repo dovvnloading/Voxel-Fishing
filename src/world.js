@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SCENE_SPOTS } from './composition.js';
 import { createMountainBackdrop, emitConifer, emitBroadleaf, RIDGES, ridgeHeight } from './landscape.js';
 
 // The lake is deliberately built as a place, rather than a floating diorama.
@@ -498,14 +499,7 @@ export function buildWorld(scene) {
     birds.push({ bird, left, right, phase: i * 1.6 });
   }
 
-  const spots = [
-    { id: 'willow', name: 'Willow Pier', description: 'A familiar place to begin.', position: { x: -8, y: 1.02, z: 8 }, cast: { x: -4, z: -5 }, facing: 0,
-      camera: { position: [36, 32, 62], target: [0, 5, -18] } },
-    { id: 'pines', name: 'Pinehaven', description: 'Deep water beneath the pines.', position: { x: -43, y: 1.02, z: -22 }, cast: { x: -28, z: -25 }, facing: -Math.PI / 2,
-      camera: { position: [-7, 29, 26], target: [-34, 5, -40] } },
-    { id: 'moonfall', name: 'Moonfall Cove', description: 'A little closer to the stars.', position: { x: 36, y: 1.02, z: -40 }, cast: { x: 22, z: -46 }, facing: Math.PI / 2,
-      camera: { position: [71, 31, 12], target: [25, 5, -49] } },
-  ];
+  const spots = SCENE_SPOTS;
   let currentSeason = 'summer', currentSpot = spots[0];
   const palettes = {
     spring: { grass: '#79a570', grassLight: '#9cba7f', pine: '#397d70', pineLight: '#59957a', pineDark: '#326e65', leaf: '#d5a8ac', leafLight: '#e5c4b5', reed: '#8ba36d', flower: '#efdcaf', petal: '#e8b1b2', earth: '#7f725a' },
