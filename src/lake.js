@@ -99,8 +99,8 @@ export function createLake(scene, mobile = false) {
             const nx=target.x-dx*f-dz/distance*sway,nz=target.z-dz*f+dx/distance*sway;
             if(!groundHeight||groundHeight(nx,nz)<0){bobber.position.x=nx;bobber.position.z=nz;}
             else if(groundHeight(oldX,oldZ)<0){bobber.position.x=oldX;bobber.position.z=oldZ;}
-            bobber.position.y+=Math.sin(t*15)*.035*motion-state.tension*.09;
-            if(state.fight?.move==='run'&&lastMove!=='run')splash(bobber.position.x,bobber.position.z,.75*motion);
+            bobber.position.y+=Math.sin(t*15)*.035*motion-state.tension*.09-(state.fight?.depth||0)*.18;
+            if(state.fight?.move==='run'&&lastMove!=='run'){const force={dash:.90,dive:.48,shake:1.05}[state.fight.attack]||.75;splash(bobber.position.x,bobber.position.z,force*motion*(state.fight.finalSurge?1.3:1));}
             lastMove=state.fight?.move||'';
           }
         }
@@ -109,7 +109,7 @@ export function createLake(scene, mobile = false) {
           hookedShadow.position.set(bobber.position.x+dx/distance*.5,.025,bobber.position.z+dz/distance*.5);
           hookedShadow.rotation.y=Math.atan2(-dz,dx);
           hookedShadow.scale.setScalar(reeling?1.2+(state.fight?.pull||0)*.2:1);
-          hookedShadow.material.opacity=.18+env.daylight*.18;
+          hookedShadow.material.opacity=(.18+env.daylight*.18)*(1-.65*(state.fight?.depth||0));
         }
         const pos=lineGeo.attributes.position.array;
         const sag=casting?.25:reeling?THREE.MathUtils.lerp(.85,.035,state.tension):.55;

@@ -193,3 +193,9 @@
 .catch-tackle{font-size:10px;color:rgba(246,243,223,.84);margin:0 0 7px}
 @media(max-height:650px){.cast-planner,.presentation-panel{padding:7px 10px;margin-bottom:7px}.cast-choice{min-height:27px}.cast-options button{min-height:28px}.cast-choice+.cast-choice{margin-top:3px}.rig-hint,.presentation-panel p{font-size:10px;margin-top:5px}.catch-tackle{margin-bottom:4px}}
 @media(max-width:420px){.cast-planner,.presentation-panel{max-width:300px}.cast-choice{gap:5px}.cast-choice-label{min-width:59px}.cast-options button{font-size:10px}}
+
+
+/* Final runs and attack names are communicated in text and color. */
+.reel-panel.final-surge{border-color:rgba(224,197,129,.78);box-shadow:0 0 15px rgba(224,197,129,.10)}
+.reel-panel.final-surge #fight-move{color:#ffe0a1}
+.reel-panel.danger{border-color:#edb89c}

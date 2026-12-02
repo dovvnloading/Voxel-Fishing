@@ -130,6 +130,40 @@ try{
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
         await page.locator('#cancel-cast').click();
         await nextFrame(page,s=>{assert.equal(s.phase,'escaped');assert.equal(s.fishing.escapeReason,'cancelled');assert.equal(s.fishing.totalCatches,12);assert.equal(s.fishing.coins,0);});
+        // Complete a second cast through the actual DOM and keyboard input.
+        await page.locator('[data-rig="float"]').click();
+        await page.locator('#action-button').click();
+        await page.locator('#bite-window').waitFor({state:'visible',timeout:120000});
+        await page.keyboard.down('Space');
+        let held=true;
+        try{
+          for(let transition=0;transition<100;transition++){
+            const handle=await page.waitForFunction(held=>{
+              const f=window.stillwaterDiagnostics?.().fishing;
+              if(!f)return false;
+              if(f.phase!=='reeling'&&f.phase!=='bite')return {done:true,phase:f.phase};
+              if(f.phase!=='reeling')return false;
+              const fight=f.fight;
+              const shaking=fight.move==='run'&&fight.attack==='shake';
+              const running=fight.move==='run'&&!shaking;
+              const rest=running||f.tension>.64||(fight.move==='tell'&&fight.attack!=='shake'&&f.tension>.38)||(shaking&&f.tension>.50);
+              const want=held?!rest:f.tension<.22&&!running;
+              return want!==held?{done:false,want}:false;
+            },held,{timeout:120000});
+            const change=await handle.jsonValue();await handle.dispose();
+            if(change.done){assert.equal(change.phase,'caught');break;}
+            held=change.want;
+            if(held)await page.keyboard.down('Space');else await page.keyboard.up('Space');
+          }
+        }finally{await page.keyboard.up('Space');}
+        const landed=(await state(page)).fishing;
+        assert.equal(landed.phase,'caught');assert.equal(landed.totalCatches,13);
+        assert.ok(landed.coins>0);assert.equal(landed.coins,landed.catchResult.reward);
+        assert.equal(landed.collection[landed.catchResult.id].count,1);
+        await page.locator('[data-action="keep"]').click();
+        await nextFrame(page,s=>{assert.equal(s.phase,'idle');assert.equal(s.fishing.coins,landed.coins);});
+        const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('stillwater.save.v1')));
+        assert.equal(persisted.totalCatches,13);assert.equal(persisted.coins,landed.coins);
       }
       assert.deepEqual(sceneErrors,[]);
       report.push({name,status:'pass',snapshot:snap,metrics});

@@ -157,8 +157,18 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         if (context.currentTime - lastReel < .16-tension*.065) return;
         lastReel = context.currentTime;
         tone(135+tension*95+Math.random()*12,.045,.024+tension*.012,0,90+tension*40,'triangle');
-      } else if (name === 'tell') { tone(245,.12,.025,0,180); tone(310,.12,.025,.15,220); }
-      else if (name === 'rush') { splash(.40,.18,520); tone(160,.22,.025,0,100); }
+      } else if (name === 'tell' || name === 'final') {
+        if(name==='final')tone(185,.32,.032,0,240);
+        const start=name==='final'?.12:0;
+        if(data.attack==='dive'){tone(330,.18,.026,start,245);tone(215,.20,.025,start+.17,140);}
+        else if(data.attack==='shake'){for(let i=0;i<3;i++)tone(i%2?260:350,.08,.024,start+i*.11,190);}
+        else{tone(245,.12,.025,start,180);tone(310,.12,.025,start+.15,220);}
+      }
+      else if (name === 'rush') {
+        const force={dash:.46,dive:.28,shake:.52}[data.attack]||.40;
+        splash(force,.18,data.attack==='dive'?370:650);
+        tone(data.attack==='dive'?115:180,.22,.025,0,100);
+      }
       else if (name === 'recover') tone(523.25,.25,.022,0,440);
       else if (name === 'cancel') tone(330,.18,.022,0,220);
       else if (name === 'catch') {

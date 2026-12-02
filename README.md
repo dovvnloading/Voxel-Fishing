@@ -26,7 +26,7 @@ A peaceful, full-screen voxel fishing game on an alpine lake. Cast a little. Sta
 1. Choose Near, Middle, or Far (keys 1–3), then click **Cast your line** or press **Space**. You can also tap reachable water to aim manually. After two catches, try the free Float, Spinner, and Bottom rigs.
 2. Wait for the float to dip and the **A little nibble!** cue. When using the Spinner, optionally twitch the lure in the marked green window to speed up the bite.
 3. Click or press **Space** to hook the fish.
-4. Hook early in the bite window for a small skill bonus. **Hold** to reel in the safe band; **release** for a fish's run and reel during recovery. The first two catches are forgiving. Later, sustained red-line tension can break the line and prolonged slack can loosen the hook.
+4. Hook early in the bite window for a small skill bonus. **Hold** to reel in the safe band; **release** for a dash or deep dive, keep gentle tension during a head shake, and reel during recovery. Large rare and legendary fish make one telegraphed final surge near landing. The first two catches are forgiving. Later, sustained red-line tension can break the line and prolonged slack can loosen the hook.
 5. Keep your catch or let it swim. Both choices earn the same tokens and journal discovery.
 
 | Control | Action |

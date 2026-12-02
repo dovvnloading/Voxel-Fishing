@@ -326,7 +326,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         tension = fight.tension;
         progress = fight.progress;
         rush = fight.move === 'run';
-        for (const type of events) emit(type, { style: fight.profile.label });
+        for (const type of events) emit(type, { style: fight.profile.label, attack:fight.attack, finalSurge:fight.finalSurge });
         if (fight.outcome === 'land') land();
         else if (fight.outcome) escape(fight.outcome);
       } else if (phase === 'escaped' && phaseTime >= 3.2) {

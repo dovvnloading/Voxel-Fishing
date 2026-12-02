@@ -157,7 +157,7 @@ export function createUI(callbacks = {}) {
   }
 
   function helpContent() {
-    return `<div class="help-steps"><div class="help-step">${icon('cast')}<h3>Cast a little.</h3><p>Tap <strong>Cast your line</strong> or press <strong>Space</strong>. Pick Near, Middle or Far (keys 1–3), or tap water within reach. After two catches, try the free Spinner and Bottom rigs; use R to cycle.</p></div><div class="help-step">${icon('float')}<h3>Feel the bite.</h3><p>Watch for a splash and the <strong>A little nibble!</strong> prompt. The Spinner gives you an optional twitch window. Tap or press Space during the bite to hook your fish. A clean, early hook earns extra tokens, but late hooks still work.</p></div><div class="help-step">${icon('reel')}<h3>Find a rhythm.</h3><p>Hold to reel in the safe tension band. Release during a run and reel during recovery. Avoid sustained red-line tension or leaving the hook slack too long.</p></div></div><div class="help-controls"><div class="control-row"><kbd>SPACE</kbd><span>Cast · twitch · hook · hold to reel</span></div><div class="control-row"><kbd>1–3</kbd><span>Near · Middle · Far cast</span></div><div class="control-row"><kbd>R</kbd><span>Cycle fishing rig</span></div><div class="control-row"><kbd>ESC</kbd><span>Retrieve line / let fish go</span></div><div class="control-row"><kbd>J</kbd><span>Open your field journal</span></div><div class="control-row"><kbd>T</kbd><span>Change the light & season</span></div><div class="control-row"><kbd>G</kbd><span>Visit the tackle box</span></div><div class="control-row"><kbd>M</kbd><span>Sounds of the lake</span></div><div class="control-row"><kbd>P</kbd><span>Take in the view</span></div></div><p class="modal-footer-note">Discover ${FISH.length} species. Find your favorite spot. Upgrade when you feel like it.<br>Keep your catch or let it swim; both choices earn the same rewards.</p>`;
+    return `<div class="help-steps"><div class="help-step">${icon('cast')}<h3>Cast a little.</h3><p>Tap <strong>Cast your line</strong> or press <strong>Space</strong>. Pick Near, Middle or Far (keys 1–3), or tap water within reach. After two catches, try the free Spinner and Bottom rigs; use R to cycle.</p></div><div class="help-step">${icon('float')}<h3>Feel the bite.</h3><p>Watch for a splash and the <strong>A little nibble!</strong> prompt. The Spinner gives you an optional twitch window. Tap or press Space during the bite to hook your fish. A clean, early hook earns extra tokens, but late hooks still work.</p></div><div class="help-step">${icon('reel')}<h3>Find a rhythm.</h3><p>Hold to reel in the safe tension band. Give line on dashes and deep dives; keep a little tension during head shakes. Reel during recovery. Larger rare and legendary fish may have one final surge near the bank.</p></div></div><div class="help-controls"><div class="control-row"><kbd>SPACE</kbd><span>Cast · twitch · hook · hold to reel</span></div><div class="control-row"><kbd>1–3</kbd><span>Near · Middle · Far cast</span></div><div class="control-row"><kbd>R</kbd><span>Cycle fishing rig</span></div><div class="control-row"><kbd>ESC</kbd><span>Retrieve line / let fish go</span></div><div class="control-row"><kbd>J</kbd><span>Open your field journal</span></div><div class="control-row"><kbd>T</kbd><span>Change the light & season</span></div><div class="control-row"><kbd>G</kbd><span>Visit the tackle box</span></div><div class="control-row"><kbd>M</kbd><span>Sounds of the lake</span></div><div class="control-row"><kbd>P</kbd><span>Take in the view</span></div></div><p class="modal-footer-note">Discover ${FISH.length} species. Find your favorite spot. Upgrade when you feel like it.<br>Keep your catch or let it swim; both choices earn the same rewards.</p>`;
   }
 
   function renderPanel() {
@@ -331,7 +331,7 @@ export function createUI(callbacks = {}) {
       const fight = state.fight;
       if (fight) {
         const stamina = Math.round(clamp(fight.stamina)*100);
-        const move = {cruise:'Steady',tell:'Run incoming',run:'Running',recover:'Recovering'}[fight.move];
+        const move = fight.finalSurge ? 'Final surge · '+(fight.attackName||'Run') : {cruise:'Steady',tell:(fight.attackName||'Run')+' incoming',run:fight.attackName||'Running',recover:'Recovering'}[fight.move];
         const tip = tension>=94?'Release now':tension>76?'Ease off':fight.slackWarning?'Reel in slack':tension>=22?'Safe pull':'Light tension';
         setText(dom['action-subtitle'],state.message);
         setText(dom['fight-style'],fight.tutorial?'Learning the rhythm':fight.style);
@@ -344,6 +344,8 @@ export function createUI(callbacks = {}) {
         dom['stamina-meter'].setAttribute('aria-valuenow',stamina);
         dom['tension-meter'].setAttribute('aria-valuetext',tip+' · '+tension+'%');
         dom['reel-panel'].dataset.move = fight.move;
+        dom['reel-panel'].dataset.attack = fight.attack||'';
+        dom['reel-panel'].classList.toggle('final-surge',!!fight.finalSurge);
         dom['reel-panel'].classList.toggle('tutorial',fight.tutorial);
         dom['reel-panel'].classList.toggle('danger',tension>=94);
         dom['tension-tip'].style.color = tension>76||fight.slackWarning?'#edb89c':'var(--mint)';
