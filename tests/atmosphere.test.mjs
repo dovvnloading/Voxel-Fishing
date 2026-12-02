@@ -21,3 +21,19 @@ test('the sky loops through midnight and keeps valid lighting through all season
     for(let hour=0;hour<=24;hour+=.25){const e=lightingAt(hour,season);assert.ok(e.daylight>=0&&e.daylight<=1);assert.ok(Number.isFinite(e.sunDirection.length()));}
   }
 });
+
+test('celestial directions match the light at night and twilight stays continuous',()=>{
+  for(const season of ['spring','summer','autumn','winter']){
+    const night=lightingAt(23,season);
+    assert.ok(night.sunDirection.angleTo(night.moonDirection)<.000001);
+    const day=lightingAt(12,season);
+    assert.ok(day.sunDirection.angleTo(day.solarDirection)<.000001);
+    for(let hour=0;hour<24;hour+=.1){
+      const a=lightingAt(hour,season),b=lightingAt(hour+.00001,season);
+      assert.ok(a.twilight>=0&&a.twilight<=1);
+      assert.ok(Math.abs(a.twilight-b.twilight)<.0001);
+      assert.ok(Math.abs(a.solarDirection.length()-1)<.000001);
+      assert.ok(Math.abs(a.moonDirection.length()-1)<.000001);
+    }
+  }
+});
