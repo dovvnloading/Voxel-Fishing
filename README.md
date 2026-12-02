@@ -57,10 +57,11 @@ Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, bu
 - `src/atmosphere.js` — sky, stars, aurora, sun/moon lighting, and particles.
 - `src/lake.js` — reflections, water normals, fishing line, bobber, ripples, splashes, and fish silhouettes.
 - `src/fishing.js` — fishing state, species rules, progression, and validated saves.
+- `src/timing.js` — frame-independent simulation and protection against long pauses.
 - `src/audio.js` — user-gesture-gated Web Audio synthesis.
 - `src/ui.js` / `src/style.css` — responsive interface and journal.
 - `src/main.js` — rendering, input, timing, settings, and integration.
 
 Progress is saved only in the current browser. Clearing site data removes it; private browsing or blocked storage may limit persistence. Lower scenery detail is available for slower hardware.
 
-The original repository's **AGPL-3.0** license is preserved. Three.js is MIT licensed; see its package license. Design direction: [DESIGN.md](DESIGN.md).
+The original repository's **AGPL-3.0** license is preserved. Three.js is MIT licensed; see its package license. Design direction: [DESIGN.md](DESIGN.md). Visual critique, fixes, and verification: [QA.md](QA.md).

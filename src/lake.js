@@ -12,10 +12,15 @@ export function createLake(scene, mobile = false) {
   }
   const normals=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);
   normals.wrapS=normals.wrapT=THREE.RepeatWrapping;normals.magFilter=THREE.LinearFilter;normals.minFilter=THREE.LinearMipmapLinearFilter;normals.generateMipmaps=true;normals.needsUpdate=true;
-  const water=new Water(new THREE.PlaneGeometry(900,900),{textureWidth:mobile?512:1024,textureHeight:mobile?512:1024,waterNormals:normals,sunDirection:new THREE.Vector3(-.6,.7,-.4),sunColor:'#ffdb9a',waterColor:'#246e6b',distortionScale:.8,fog:true,alpha:1});
+  const water=new Water(new THREE.PlaneGeometry(900,900),{textureWidth:mobile?384:512,textureHeight:mobile?384:512,waterNormals:normals,sunDirection:new THREE.Vector3(-.6,.7,-.4),sunColor:'#ffdb9a',waterColor:'#246e6b',distortionScale:.8,fog:true,alpha:1});
   water.rotation.x=-Math.PI/2;water.receiveShadow=true;water.material.uniforms.size.value=2.3;
   water.material.uniforms.uDaylight={value:1};
   water.material.fragmentShader=water.material.fragmentShader.replace('uniform float alpha;','uniform float alpha; uniform float uDaylight;').replace('float rf0 = 0.02;','float rf0 = 0.11;').replace('100.0, 2.0, 0.5','220.0, 0.65, 0.5').replace('vec3 outgoingLight = albedo;',`float caustic=pow(max(0.,sin(worldPosition.x*.83+worldPosition.z*.71+time*.42)*sin(worldPosition.z*1.23-worldPosition.x*.27-time*.32)),12.); float nearWater=1.-smoothstep(45.,130.,distance); vec3 outgoingLight=albedo+waterColor*caustic*.055*nearWater*uDaylight;`);
+  // The sky and shore move slowly. Reusing the reflection on alternate frames
+  // halves its scene cost while surface normals still animate every frame.
+  const reflect=water.onBeforeRender;let reflectionFrame=0;
+  water.userData.reflectionInterval=2;
+  water.onBeforeRender=function(...args){if(reflectionFrame++%water.userData.reflectionInterval===0)reflect.apply(this,args);};
   scene.add(water);
   const rings=[];
   const ringGeo=new THREE.RingGeometry(.92,1,64);ringGeo.rotateX(-Math.PI/2);

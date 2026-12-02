@@ -8,6 +8,7 @@ import { buildWorld } from './world.js';
 import { createAtmosphere, lightingAt, getPeriod } from './atmosphere.js';
 import { createLake } from './lake.js';
 import { createFishingGame } from './fishing.js';
+import { frameDelta, advanceFishing } from './timing.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import './style.css';
@@ -22,7 +23,7 @@ const environment={hour:savedSettings.autoTime===false&&Number.isFinite(savedSet
 const saveSettings=()=>{try{localStorage.setItem(SETTINGS_KEY,JSON.stringify({hour:environment.hour,season:environment.season,autoTime:environment.autoTime,sound:environment.sound,quality:environment.quality,reducedMotion:environment.reducedMotion}));}catch{}};
 const audio=createAudio({enabled:environment.sound,volume:.46});
 let world,lake,renderer,composer,bloom,ui,scene,camera,atmosphere;
-let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,lastPeriod='',running=true;
+let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,shadowAccumulator=0,lastPeriod='',running=true;
 const pointer=new THREE.Vector2(),cameraGoal=new THREE.Vector3(36,32,62),lookGoal=new THREE.Vector3(0,5,-18),cameraBase=cameraGoal.clone(),lookBase=lookGoal.clone();
 const game=createFishingGame({onEvent(event){
   audio.event(event.type);
@@ -35,8 +36,8 @@ function wakeAudio(){if(environment.sound)audio.unlock();}
 function act(){if(environment.photoMode)return;wakeAudio();game.action();}
 function reelStart(){if(environment.photoMode)return;wakeAudio();game.setReeling(true);}
 function reelEnd(){game.setReeling(false);}
-function setSeason(season){if(!SEASONS.includes(season))return;environment.season=season;world?.setSeason(season);game.setEnvironment({season});saveSettings();}
-function setTime(period){if(presets[period]===undefined)return;environment.hour=presets[period];environment.autoTime=false;saveSettings();}
+function setSeason(season){if(!SEASONS.includes(season))return;environment.season=season;world?.setSeason(season);if(renderer)renderer.shadowMap.needsUpdate=true;game.setEnvironment({season});saveSettings();}
+function setTime(period){if(presets[period]===undefined)return;environment.hour=presets[period];environment.autoTime=false;if(renderer)renderer.shadowMap.needsUpdate=true;saveSettings();}
 function setPhoto(enabled){environment.photoMode=enabled??!environment.photoMode;ui?.setPhotoMode(environment.photoMode);game.setReeling(false);}
 function moveToSpot(id){
   if(!world)return;const aliases={pines:'pine',moonfall:'moon'};const spot=world.spots.find(s=>s.id===id)||world.spots.find(s=>s.id===aliases[id])||world.spots[0];
@@ -46,7 +47,7 @@ ui=createUI({onAction:act,onReelStart:reelStart,onReelEnd:reelEnd,onKeep:()=>{ga
 ui.setLoading(12,'Finding a quiet place…');ui.update(game.getState(),environment);
 function applyQuality(){
   if(!renderer)return;const quality=environment.quality;
-  renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=quality!=='low';if(bloom)bloom.enabled=quality!=='low';
+  renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;if(lake)lake.water.userData.reflectionInterval=quality==='low'?4:2;if(bloom)bloom.enabled=quality!=='low';
   if(atmosphere){atmosphere.sun.shadow.mapSize.setScalar(quality==='high'?2048:1024);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
 function frameSpot(spot){
@@ -58,7 +59,7 @@ async function boot(){
   try{
     const canvas=document.getElementById('world');
     renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
-    renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+    renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
     scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#b6c0ad',.0032);
     camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.15,1000);camera.position.copy(cameraBase);camera.lookAt(lookBase);atmosphere=createAtmosphere(scene);
     ui.setLoading(32,'Letting the light in…');await new Promise(requestAnimationFrame);
@@ -71,12 +72,12 @@ async function boot(){
     composer.addPass(grading);composer.addPass(new OutputPass());applyQuality();game.setEnvironment({season:environment.season,period:'dusk'});
     const light=lightingAt(environment.hour,environment.season);atmosphere.update(0,0,light);world.update(0,0,light);lake.update(0,0,light,game.getState(),world.rodTip);
     ui.setLoading(90,'Your spot is ready.');composer.render();await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);
-    let previous=performance.now();renderer.setAnimationLoop(now=>{const dt=Math.min((now-previous)/1000,.05);previous=now;if(!running||document.hidden)return;tick(dt);});
+    let previous=performance.now();renderer.setAnimationLoop(now=>{const dt=frameDelta((now-previous)/1000);previous=now;if(!running||document.hidden)return;tick(dt);});
   }catch(error){console.error('Stillwater could not initialize',error);ui.hideLoading();const message=document.createElement('section');message.className='render-error';message.setAttribute('role','alert');message.innerHTML='<h1>A little trouble reaching the lake.</h1><p>Stillwater needs WebGL 2. Try a current browser with hardware acceleration enabled.</p><button type="button">Try again</button>';message.querySelector('button').addEventListener('click',()=>location.reload());document.body.append(message);}
 }
 function tick(dt){
   elapsed+=dt;const paused=ui.isModalOpen()||environment.photoMode;
-  if(!paused){game.update(dt);if(environment.autoTime){environment.hour+=dt*24/1080;if(environment.hour>=24){environment.hour-=24;environment.day++;if(environment.day%3===0)setSeason(SEASONS[(SEASONS.indexOf(environment.season)+1)%4]);}}}
+  if(!paused){advanceFishing(game,dt);if(environment.autoTime){environment.hour+=dt*24/1080;if(environment.hour>=24){environment.hour-=24;environment.day++;if(environment.day%3===0)setSeason(SEASONS[(SEASONS.indexOf(environment.season)+1)%4]);}}}
   const p=getPeriod(environment.hour);environment.period=p==='golden'?'dusk':p;
   if(lastPeriod!==environment.period){game.setEnvironment({period:environment.period});lastPeriod=environment.period;}
   visualTime+=dt*(environment.reducedMotion?.25:1);
@@ -88,6 +89,7 @@ function tick(dt){
   if(!environment.reducedMotion){camera.position.x+=pointer.x*.48;camera.position.y+=pointer.y*.22;}
   camera.lookAt(lookBase);renderer.toneMappingExposure=1.08-light.night*.1;
   bloom.strength=.16+light.night*.15;
+  shadowAccumulator+=dt;if(shadowAccumulator>.4){renderer.shadowMap.needsUpdate=true;shadowAccumulator=0;}
   composer.render();
   uiAccumulator+=dt;if(uiAccumulator>.08){ui.update(state,environment);uiAccumulator=0;}
 }

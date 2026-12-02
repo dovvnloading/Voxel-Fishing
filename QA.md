@@ -1,0 +1,45 @@
+# Stillwater — release review
+
+## Review method
+
+The game was deployed to GitHub Pages before visual review. The actual public build was inspected in Chrome at its normal 1920 × 855 viewport and at a 390 × 844 portrait viewport. Changes were then published and inspected again.
+
+## Observed and corrected
+
+| Observation | Correction |
+| --- | --- |
+| Daylight haze washed out the forest. | Reduced fog density, improved sky gradient, and separated sunlight from ambient fill. |
+| Water highlights were broad and restless. | Reduced wave normal amplitude and reflection distortion; narrowed and softened highlights. |
+| The first camera left too little sky. | Reframed the desktop view for the clouds, sun/moon, and aurora above the mountains. |
+| The angler was clipped in portrait. | Added a responsive camera composition centered on the current fishing spot. |
+| The cabin showed a blank wall and thick smoke. | Added glowing framed windows, softer smoke, shoreline detail, and a moored rowboat. |
+| Click-to-hook could leave reeling held. | Separated click hooking from pointer/keyboard holds; added a regression test. |
+| Dawn/dusk lighting snapped at boundaries. | Added continuous palette anchors and a smooth sun/moon blend; added continuity tests. |
+| Manual time was not restored on refresh. | Saved the validated selected hour with the automatic-time preference. |
+| Space intercepted non-game buttons. | Preserved native keyboard activation for journal, settings, and catch decisions. |
+| Low frame rates stretched the fishing loop. | Decoupled simulation advancement from rendering while protecting against long pauses. |
+| Small interface labels were difficult to read. | Increased text sizes and mobile tap targets; used two-column mobile journal and season grids. |
+
+## Live browser checks
+
+- The production game loads from the repository's GitHub Pages URL.
+- Casting transitions through waiting and bite states.
+- Space hooks a fish, holding reels it in, and release stops reeling.
+- A complete catch produced a Yellow Perch, a journal discovery, and 17 tokens.
+- Releasing the catch kept its reward and journal record.
+- Reloading preserved both the discovery and token balance.
+- The journal shows discovered species and undiscovered silhouettes.
+- Time and season controls change the rendered environment.
+- Night shows stars, moon, aurora, fireflies, warm windows, and dock lights.
+- Winter changes trees, ground, roof, and particles.
+- Desktop and portrait layouts remain usable; portrait keeps the angler visible.
+- Quality options change rendering without resetting the fishing session.
+- No runtime JavaScript or shader errors were observed. A shadow-map deprecation warning from the first build was corrected.
+
+## Automated checks
+
+The Node suite covers the fishing cycle, hold/release controls, single reward settlement, saves, corrupt or blocked storage, first-catch difficulty, seasonal availability, travel unlocks, purchases, audio startup safety, palette continuity, midnight wrapping, consistent simulation at 10/60/240 fps, and resume protection. The production build and tests are deployment gates.
+
+## Practical limits
+
+This is a complete static browser game. Rendering speed depends on the browser and GPU. The live test session covers the default fishing spot and core interaction loop; unlock rules are exercised by automated tests. Progress is local to each browser. There is no account, server save, multiplayer service, or downloaded asset dependency.

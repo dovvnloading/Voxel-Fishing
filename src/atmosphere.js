@@ -5,8 +5,8 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const color = (s) => new THREE.Color(s);
 const palette = {
   dawn: { zenith: '#779eb2', horizon: '#edc9ab', fog: '#aabfc0', sun: '#ffb573', water: '#1c6868' },
-  day: { zenith: '#6baebe', horizon: '#d6e4cb', fog: '#adc8bf', sun: '#fff1ce', water: '#14877c' },
-  golden: { zenith: '#82adb4', horizon: '#f3d1a5', fog: '#b6c0ad', sun: '#ffb86f', water: '#1d7770' },
+  day: { zenith: '#4a9bbb', horizon: '#d6e4cb', fog: '#adc8bf', sun: '#fff1ce', water: '#14877c' },
+  golden: { zenith: '#5c9daa', horizon: '#f3d1a5', fog: '#b6c0ad', sun: '#ffb86f', water: '#1d7770' },
   night: { zenith: '#071326', horizon: '#24465b', fog: '#233e4e', sun: '#a9c7ff', water: '#0d3446' },
 };
 
@@ -49,7 +49,7 @@ export function createAtmosphere(scene) {
       void main(){
         vec3 d=normalize(vDirection);
         float h=max(d.y,0.);
-        vec3 col=mix(uHorizon,uZenith,pow(smoothstep(-.08,.65,d.y),.65));
+        vec3 col=mix(uHorizon,uZenith,pow(smoothstep(-.025,.29,d.y),.65));
         float s=max(dot(d,uSunDirection),0.);
         col+=uSun*pow(s,14.)*.21*uDaylight;
         col+=uSun*pow(s,360.)*.38*uDaylight;

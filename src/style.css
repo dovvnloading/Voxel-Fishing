@@ -10,3 +10,140 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .reduced-motion *, .reduced-motion *::before,.reduced-motion *::after{animation:none!important;transition:none!important}
 .render-error{position:fixed;z-index:120;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;background:radial-gradient(ellipse at top,#31574b,#173a3b);color:var(--ivory)}.render-error h1{font-family:var(--serif);font-weight:400;font-size:32px;max-width:550px}.render-error p{font-size:14px;line-height:1.8;color:var(--muted);max-width:450px}.render-error button{margin-top:18px;padding:13px 25px;border:1px solid rgba(255,255,255,.4);border-radius:8px;background:var(--gold);color:var(--ink);font-weight:600;font-size:14px}.weather-button #weather-icon{display:flex;align-items:center;color:var(--gold)}.weather-button #weather-icon svg{width:25px;height:25px}@media(max-width:760px){.weather-button #weather-icon svg{width:20px;height:20px}.segmented button{padding:7px 5px;font-size:8px}}
+
+/* Readable controls keep the view quiet without making the game hard to read. */
+.action-button{font-size:14px;min-height:44px}
+.action-subtitle{font-size:14px;line-height:1.55}
+.key-hint{font-size:11px}
+.phase-tag{font-size:11px;letter-spacing:.16em}
+.reel-labels,.reel-labels span:last-child,.tension-labels{font-size:12px;letter-spacing:.01em}
+.reel-panel{max-width:350px}
+.journal-label{font-size:13px}
+.journal-count{font-size:12px}
+.gear-button{font-size:14px;min-height:42px}
+.location-button{min-height:40px;justify-content:center}
+.location-top{font-size:12px;letter-spacing:.14em}
+.location-bottom{font-size:12px}
+.clock-time{font-size:15px}
+.weather-detail{font-size:11px;letter-spacing:.06em;white-space:nowrap}
+.season-label{font-size:13px}
+.season-label span{font-size:12px}
+.icon-button{min-width:40px;min-height:40px}
+.brand{min-height:40px}
+.catch-kicker{font-size:11px;letter-spacing:.16em}
+.catch-rarity{font-size:12px;letter-spacing:.1em}
+.catch-stat small{font-size:12px;letter-spacing:.06em}
+.catch-note{font-size:12px;line-height:1.65}
+.primary-button,.secondary-button,.upgrade-card .primary-button{font-size:14px;min-height:44px}
+.catch-actions button{font-size:13px;min-height:44px;padding:10px 9px}
+.toast{font-size:14px;line-height:1.5}
+.photo-exit{font-size:12px;min-height:40px}
+.dialog-eyebrow{font-size:11px;letter-spacing:.17em}
+.dialog-subtitle{font-size:14px;line-height:1.65}
+.dialog-close{width:40px;height:40px;flex-shrink:0}
+.journal-progress-title{font-size:12px;letter-spacing:.01em}
+.fish-tile-name{font-size:13px;line-height:1.5}
+.fish-tile-rarity{font-size:11px;letter-spacing:.07em}
+.fish-tile-count{font-size:11px}
+.journal-detail p{font-size:14px}
+.journal-detail-stats{font-size:12px;line-height:1.5}
+.modal-footer-note{font-size:12px;line-height:1.75}
+.section-label{font-size:12px;letter-spacing:.12em}
+.choice-card{font-size:14px;line-height:1.35}
+.choice-card small{font-size:12px;line-height:1.45}
+.setting-copy strong{font-size:14px}
+.setting-copy p{font-size:13px;line-height:1.65}
+.segmented{flex-shrink:0}
+.segmented button{font-size:12px;min-height:40px;padding:8px 10px}
+.switch{height:40px;position:relative;background:transparent;border:0;padding:12px 3px}
+.switch::before{content:'';position:absolute;inset:8px 0;border-radius:20px;border:1px solid rgba(231,238,214,.14);background:rgba(231,238,214,.12);transition:background .2s}
+.switch::after{position:relative;z-index:1}
+.switch[aria-checked=true]{background:transparent;border:0}
+.switch[aria-checked=true]::before{background:#9dbfa8;border-color:#9dbfa8}
+.help-step p{font-size:14px;line-height:1.7}
+.control-row{font-size:12px;line-height:1.5}
+.help-controls{gap:14px}
+.control-row kbd{font-size:11px;min-width:42px;padding:6px}
+.shop-balance{font-size:14px}
+.upgrade-copy p,.place-copy p{font-size:14px;line-height:1.6}
+.place-status{font-size:12px;letter-spacing:.01em}
+#loading-message{font-size:12px}
+
+@media(min-width:1001px){
+  .help-step p,.journal-detail p{font-size:15px}
+  .location-button{max-width:31%}
+}
+@media(max-width:1000px){
+  .hud-top{gap:12px}
+  .weather-button{gap:10px;padding:10px 12px}
+  .season-label,.weather-separator{display:none}
+  .location-button{max-width:29%;padding:4px 8px}
+  .location-top{font-size:11px;letter-spacing:.09em;gap:6px;white-space:nowrap}
+  .location-bottom{font-size:11px}
+  .journal-label{font-size:13px}
+  .journal-count{font-size:12px}
+}
+@media(max-width:760px){
+  .weather-button{gap:8px;min-width:100px;padding:8px 10px}
+  .weather-detail{font-size:11px;letter-spacing:.05em}
+  .weather-detail .period-label{display:none}
+  .clock-time{font-size:14px}
+  .location-button{max-width:none;min-height:40px;top:57px;padding:2px 0}
+  .location-top{font-size:12px;letter-spacing:.1em}
+  .journal-button{padding:10px;gap:8px}
+  .journal-label{font-size:12px}
+  .journal-count{font-size:11px}
+  .gear-button{font-size:13px;min-height:44px}
+  .icon-button{width:40px;height:40px}
+  .action-subtitle{font-size:14px;margin:8px 0 17px;max-width:335px;margin-left:auto;margin-right:auto}
+  .action-button{font-size:14px;min-width:214px}
+  .reel-panel{max-width:330px}
+  .phase-tag{font-size:11px;letter-spacing:.14em}
+  .catch-note{font-size:12px}
+  .catch-actions button{font-size:12px;min-height:44px}
+  .catch-stat small{font-size:12px}
+  .dialog-subtitle{font-size:14px}
+  .journal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .fish-tile{min-height:143px;padding:12px 10px}
+  .fish-tile .fish-art{height:48px}
+  .fish-tile-name{font-size:12px}
+  .fish-tile-rarity{font-size:11px;letter-spacing:.06em}
+  .journal-progress-row{gap:12px;align-items:flex-start;flex-direction:column}
+  .journal-progress-row .progress-track{max-width:none;width:100%;flex:none}
+  .journal-progress-title{font-size:12px}
+  .environment-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .choice-card{font-size:14px;min-height:104px;padding:15px 8px;gap:8px}
+  .choice-card small{font-size:12px}
+  .setting-copy strong{font-size:14px}
+  .setting-copy p{font-size:13px}
+  .setting-row:has(.segmented){flex-wrap:wrap;gap:12px}
+  .setting-row:has(.segmented) .setting-copy{flex-basis:100%}
+  .setting-row .segmented{width:100%}
+  .segmented button{font-size:12px;min-height:40px;flex:1}
+  .setting-actions{flex-direction:column}
+  .help-step p{font-size:14px}
+  .help-controls{grid-template-columns:1fr;gap:12px}
+  .control-row{font-size:12px}
+  .upgrade-copy p,.place-copy p{font-size:14px}
+  .upgrade-card .primary-button{font-size:14px;min-height:44px}
+  .place-status{font-size:12px}
+  .toast{font-size:13px}
+}
+@media(max-width:390px){
+  .hud-top{left:16px;right:16px;gap:9px}
+  .brand{gap:7px}
+  .brand-name{font-size:21px;letter-spacing:.08em}
+  .brand svg{width:27px}
+  .weather-button{min-width:98px;padding:8px 9px}
+  .hud-bottom{left:14px;right:14px}
+}
+@media(max-height:500px){
+  .location-button{top:2px;left:50%;transform:translateX(-50%);align-items:center}
+  .action-subtitle{font-size:14px;line-height:1.4;margin-top:4px;margin-bottom:10px}
+  .action-button{font-size:14px;min-height:42px}
+  .journal-button,.gear-button{min-height:42px}
+  .catch-card{max-height:calc(100dvh - 80px);overflow-y:auto}
+  .catch-kicker{font-size:11px}
+  .catch-rarity,.catch-stat small{font-size:12px}
+  .catch-actions button{min-height:40px;font-size:12px}
+}

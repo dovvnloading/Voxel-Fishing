@@ -57,7 +57,7 @@ export function createUI(callbacks = {}) {
   let environment = {hour:17.5,period:'golden',season:'summer',day:1,autoTime:true,sound:false,quality:'high',reducedMotion:false,photoMode:false};
   let panel = null;
   let selectedFish = null;
-  let lastPhase = null;
+  let lastActionSignature = null;
   let lastCatchId = null;
   let lastPanelSignature = '';
   let pressedReel = false;
@@ -67,7 +67,7 @@ export function createUI(callbacks = {}) {
       <header class="hud-top">
         <button class="brand" data-panel="help" aria-label="Stillwater — how to play">${logo}<span><span class="brand-name">STILLWATER</span><span class="brand-tagline">A LITTLE ESCAPE</span></span></button>
         <button class="location-button" data-panel="places" aria-label="Choose a fishing spot"><span class="location-top">${icon('pin')}<span id="location-name">WILLOW PIER</span>${icon('chevron','location-chevron')}</span><span class="location-bottom" id="location-subtitle">A good place to begin</span></button>
-        <button class="weather-button" data-panel="environment" aria-label="Change the time and season"><span id="weather-icon">${icon('sunset')}</span><span><span class="clock-time" id="clock">5:30 PM</span><span class="weather-detail" id="day-period">DAY 01 · GOLDEN HOUR</span></span><span class="weather-separator"></span><span class="season-label" id="season-label">Summer<span>A gentle breeze</span></span></button>
+        <button class="weather-button" data-panel="environment" aria-label="Change the time and season"><span id="weather-icon">${icon('sunset')}</span><span><span class="clock-time" id="clock">5:30 PM</span><span class="weather-detail" id="day-period"><span id="day-label">DAY 01</span><span class="period-label" id="period-label"> · GOLDEN HOUR</span></span></span><span class="weather-separator"></span><span class="season-label" id="season-label">Summer<span>A gentle breeze</span></span></button>
       </header>
       <section class="action-zone" id="action-zone" aria-label="Fishing controls">
         <p class="phase-tag hidden" id="phase-tag"></p><h1 class="action-heading" id="action-heading">The lake is yours.</h1><p class="action-subtitle" id="action-subtitle">Cast a little. Stay a while.</p>
@@ -83,7 +83,7 @@ export function createUI(callbacks = {}) {
     <dialog class="game-dialog" id="game-dialog" aria-labelledby="dialog-title"></dialog>`;
 
   const $ = (id) => document.getElementById(id);
-  const dom = Object.fromEntries(['location-name','location-subtitle','clock','day-period','season-label','weather-icon','action-zone','phase-tag','action-heading','action-subtitle','action-button','action-label','reel-panel','progress-label','progress-fill','catch-progress','tension-tip','tension-needle','tension-meter','catch-card','journal-count','coin-amount','sound-button','quiet-note','toast-stack','game-dialog'].map(id=>[id,$(id)]));
+  const dom = Object.fromEntries(['location-name','location-subtitle','clock','day-period','day-label','period-label','season-label','weather-icon','action-zone','phase-tag','action-heading','action-subtitle','action-button','action-label','reel-panel','progress-label','progress-fill','catch-progress','tension-tip','tension-needle','tension-meter','catch-card','journal-count','coin-amount','sound-button','quiet-note','toast-stack','game-dialog'].map(id=>[id,$(id)]));
   const dialog = dom['game-dialog'];
   const invoke = (name, ...args) => callbacks[name]?.(...args);
   const speciesCount = () => Object.keys(state.collection || {}).filter(id => (state.collection[id]?.count || 0) > 0).length;
@@ -177,7 +177,7 @@ export function createUI(callbacks = {}) {
     if (!result) return;
     const fish = result.fish || FISH.find(item=>item.id===result.id) || result;
     const note = result.newSpecies ? 'A new page in your journal. A memory to keep.' : result.personalBest ? 'Your biggest one yet. A lovely little surprise.' : fish.lore || 'A little moment worth remembering.';
-    dom['catch-card'].innerHTML = `<p class="catch-kicker">${result.newSpecies?'A NEW LITTLE DISCOVERY':result.personalBest?'A PERSONAL BEST':'LOOK WHAT FOUND YOU'}</p><div class="catch-art">${fishIllustration(fish)}</div><h2 class="catch-name">${esc(fish.name || result.name)}</h2><span class="catch-rarity rarity-${esc(fish.rarity)}">${esc(fish.rarity)} catch</span><div class="catch-stats"><div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} <small style="display:inline;font-size:10px;letter-spacing:0">kg</small></strong><small>Weight</small></div><div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} <small style="display:inline;font-size:10px;letter-spacing:0">cm</small></strong><small>Length</small></div><div class="catch-stat"><strong style="color:var(--gold)">+${result.reward||0}</strong><small>Tokens</small></div></div><p class="catch-note">${esc(note)}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('waves')}Let it swim</button><button class="primary-button" data-action="keep">${icon('check')}Keep the catch</button></div>`;
+    dom['catch-card'].innerHTML = `<p class="catch-kicker">${result.newSpecies?'A NEW LITTLE DISCOVERY':result.personalBest?'A PERSONAL BEST':'LOOK WHAT FOUND YOU'}</p><div class="catch-art">${fishIllustration(fish)}</div><h2 class="catch-name">${esc(fish.name || result.name)}</h2><span class="catch-rarity rarity-${esc(fish.rarity)}">${esc(fish.rarity)} catch</span><div class="catch-stats"><div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} <small style="display:inline;font-size:12px;letter-spacing:0">kg</small></strong><small>Weight</small></div><div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} <small style="display:inline;font-size:12px;letter-spacing:0">cm</small></strong><small>Length</small></div><div class="catch-stat"><strong style="color:var(--gold)">+${result.reward||0}</strong><small>Tokens</small></div></div><p class="catch-note">${esc(note)}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('waves')}Let it swim</button><button class="primary-button" data-action="keep">${icon('check')}Keep the catch</button></div>`;
     dom['catch-card'].classList.add('visible');
     dom['action-zone'].style.display = 'none';
     dom['catch-card'].querySelector('[data-action="keep"]')?.focus({preventScroll:true});
@@ -220,8 +220,9 @@ export function createUI(callbacks = {}) {
   function update(nextState, nextEnvironment = {}) {
     state = nextState || state;
     environment = { ...environment, ...nextEnvironment };
-    if (lastPhase !== state.phase) {
-      lastPhase = state.phase;
+    const actionSignature = `${state.phase}|${state.totalCatches || 0}`;
+    if (lastActionSignature !== actionSignature) {
+      lastActionSignature = actionSignature;
       updateAction();
     }
     const count = speciesCount();
@@ -237,7 +238,8 @@ export function createUI(callbacks = {}) {
     setText(dom.clock,`${hours%12 || 12}:${String(minutes).padStart(2,'0')} ${hours>=12?'PM':'AM'}`);
     const period = environment.period === 'dusk' ? 'golden' : environment.period;
     const periodName = periods.find(item=>item.id===period)?.name || cap(period);
-    setText(dom['day-period'],`DAY ${String(environment.day || 1).padStart(2,'0')} · ${periodName.toUpperCase()}`);
+    setText(dom['day-label'],`DAY ${String(environment.day || 1).padStart(2,'0')}`);
+    setText(dom['period-label'],` · ${periodName.toUpperCase()}`);
     const season = seasons.find(item=>item.id===environment.season) || seasons[1];
     const seasonText = `${season.name}<span>${season.id==='winter'?'Still & softly snowing':season.id==='autumn'?'Leaves on the water':'A gentle breeze'}</span>`;
     if (dom['season-label'].innerHTML !== seasonText) dom['season-label'].innerHTML = seasonText;

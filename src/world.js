@@ -22,7 +22,11 @@ export function buildWorld(scene) {
   const materials = {};
   const batches = new Map();
   const makeMat = (key, color, extra = {}) => {
-    materials[key] = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, ...extra });
+    // Diffuse voxel surfaces use vertex-lit Lambert shading; polished metal keeps PBR.
+    const { roughness, metalness, ...diffuseOptions } = extra;
+    materials[key] = key === 'metal'
+      ? new THREE.MeshStandardMaterial({ color, roughness: roughness ?? 1, metalness: metalness ?? 0, ...diffuseOptions })
+      : new THREE.MeshLambertMaterial({ color, ...diffuseOptions });
     batches.set(key, []);
   };
   makeMat('earth', '#786850');
