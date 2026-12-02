@@ -414,3 +414,75 @@
   #game .location-top { font-size: 12px; }
   #game .season-label { display: none; }
 }
+
+
+/* Review pass: anchor the primary action and keep navigation visible
+   during reeling/catch. Use the rail's lower portion as one control area. */
+#game:not(.photo-mode) { --dock-size: clamp(248px, 17vw, 276px); }
+#game:not(.photo-mode):has(.game-dialog[open]) { --dock-size: min(480px,47vw); }
+#game .hud .action-zone, #game .hud .catch-card { margin: auto 0 0; }
+#game .hud .action-zone { display:grid; grid-template-areas:"copy" "meters" "button"; }
+#game .action-copy { grid-area:copy; }
+#game .reel-panel { grid-area:meters; }
+#game .action-button { grid-area:button;min-height:48px; }
+#game .hud-bottom { margin-top:0; }
+@media (orientation:landscape) and (min-width:560px) and (max-height:640px) {
+  #game:not(.photo-mode) { --dock-size:clamp(246px,25vw,276px); }
+  #game:not(.photo-mode):has(.game-dialog[open]) { --dock-size:min(440px,47vw); }
+  #game .hud { padding:8px; gap:8px; }
+  #game .brand { display:none; }
+  #game .hud-top { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;padding-bottom:4px; }
+  #game .location-button,#game .weather-button { padding:3px; }
+  #game .location-top { font-size:12px;gap:4px; }
+  #game .weather-button { gap:4px; }
+  #game .weather-detail .period-label,#game .season-label { display:none; }
+  #game .action-heading { font-size:22px; }
+  #game .action-subtitle { font-size:12px; }
+  #game .hud .action-zone { gap:6px; }
+  #game .reel-panel { padding:6px 0; }
+  #game .hud-bottom { padding-top:5px;gap:3px; }
+  #game .journal-button,#game .gear-button,#game .icon-button { padding:3px; }
+  #game .catch-summary { flex-direction:row;align-items:center; }
+  #game .catch-art { width:64px;height:34px;flex-shrink:0; }
+  #game .catch-name { font-size:19px; }
+  #game .catch-stats { padding:5px 0; }
+  #game .hud .catch-card.visible { gap:6px; }
+  #game .catch-note { display:none; }
+}
+@media (max-width:899px) and (orientation:portrait), (max-width:559px) {
+  #game:not(.photo-mode) { --dock-size:min(clamp(266px,32dvh,282px),58dvh); }
+  #game:not(.photo-mode):has(.game-dialog[open]) { --dock-size:min(66dvh,540px); }
+  #game .hud {
+    display:grid;
+    grid-template-rows:auto minmax(0,1fr) auto;
+    gap:6px;
+    overflow:auto;
+  }
+  #game .hud .action-zone,#game .hud .catch-card {
+    grid-row:2;
+    min-height:0;
+    margin:0;
+    align-self:start;
+  }
+  #game .hud-bottom { grid-row:3; }
+  #game .hud .action-zone {
+    grid-template-columns:minmax(0,1fr) minmax(126px,.82fr);
+    grid-template-rows:56px auto;
+    grid-template-areas:"copy button" "meters meters";
+    gap:4px 8px;
+    align-content:start;
+  }
+  #game .action-button { min-height:46px;align-self:center; }
+  #game .action-heading { font-size:20px; }
+  #game .action-subtitle { font-size:12px; }
+  #game .hud .catch-card.visible { gap:4px; }
+  #game .catch-summary { min-height:40px; }
+  #game .catch-art { flex-basis:50px; }
+  #game .catch-name { font-size:18px; }
+  #game .catch-stats { padding:3px 0; }
+  #game .catch-actions button { min-height:44px; }
+}
+@media (max-height:340px) {
+  #game .hud { display:flex; }
+  #game .hud .action-zone,#game .hud .catch-card { margin:0; }
+}
