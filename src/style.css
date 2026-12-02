@@ -102,6 +102,58 @@ button:is(.action-button,.primary-button,.secondary-button,.photo-exit,.switch,.
 .fish-tile,.choice-card,.upgrade-card,.journal-detail,.help-step,.place-card {
   background:var(--paper-grain) center / 260px; color:var(--ink);
 }
+
+
+/* Fishing feedback: readable states, not color alone. */
+.bite-window{width:min(300px,100%);margin:0 auto 12px;padding:10px 14px;border:1px solid rgba(255,225,160,.36);border-radius:9px;background:rgba(12,39,41,.82);text-align:left}
+.bite-window[hidden],.cancel-cast[hidden]{display:none}
+.bite-window .progress-track{height:5px}
+.bite-window .progress-fill{background:var(--gold)}
+.fight-header,.fight-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px}
+.fight-header{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.fight-header span:first-child{color:var(--ivory);font-weight:600}
+#fight-move{text-transform:uppercase;letter-spacing:.09em;color:var(--mint);font-size:10px;font-weight:600;text-align:right}
+.reel-panel[data-move=tell] #fight-move,.reel-panel[data-move=run] #fight-move{color:#f2d29b}
+.reel-panel[data-move=recover] #fight-move{color:#b7e2cb}
+.reel-panel.danger{border-color:#edb89c}
+.reel-panel .tension-track{background:linear-gradient(90deg,rgba(232,202,136,.27) 0 22%,rgba(136,193,174,.5) 22% 72%,rgba(232,202,136,.5) 72% 94%,rgba(216,130,104,.75) 94%)}
+.reel-panel.tutorial .tension-track{background:linear-gradient(90deg,rgba(136,193,174,.44) 0 72%,rgba(232,202,136,.5) 72% 94%,rgba(216,130,104,.75) 94%)}
+.stamina-track{height:4px}
+.stamina-track .progress-fill{background:var(--gold)}
+.fight-footer{margin-top:10px;color:rgba(246,243,223,.83)}
+.cancel-cast{display:block;margin:8px auto 0;padding:5px 12px;background:rgba(12,39,41,.65);border:1px solid rgba(246,243,223,.2);border-radius:6px;color:var(--ivory);font-size:10px;line-height:1.3;min-height:32px}
+.cancel-cast:hover{background:rgba(35,65,59,.9)}
+.catch-skill{color:var(--gold);font-size:10px;line-height:1.4;margin:0 0 8px}
+@media(max-height:650px){.reel-panel .fight-header{margin-bottom:7px;padding-bottom:5px}.reel-panel .tension-labels{margin-top:7px;margin-bottom:5px}.fight-footer{margin-top:6px}.reel-panel .reel-labels{margin-bottom:5px}.cancel-cast{margin-top:5px;min-height:27px;padding:4px 10px}.reeling .action-subtitle{margin:4px 0 7px}.catch-skill{margin:4px 0}}
+@media(max-height:500px){.reel-panel{padding:8px 13px;margin-bottom:7px}.reel-panel .fight-header{margin-bottom:5px}.reel-panel .fight-footer{font-size:9px}.reel-panel .tension-labels,.reel-panel .reel-labels,.reel-panel .reel-labels span:last-child{font-size:10px}.reeling.action-zone{bottom:62px}}
+
+
+/* Fishing tactics: controls stay compact at the bottom of the lake view. */
+.cast-planner,.presentation-panel{max-width:350px;width:100%;margin:0 auto 12px;padding:10px 13px;background:rgba(12,39,41,.80);border:1px solid rgba(246,243,223,.2);border-radius:10px;text-align:left}
+.cast-planner[hidden],.rig-choice[hidden],.rig-hint[hidden],.presentation-panel[hidden]{display:none!important}
+.cast-choice{display:flex;align-items:center;gap:10px;min-height:32px}
+.cast-choice+.cast-choice{margin-top:6px}
+.cast-choice-label{color:var(--ivory);font-size:11px;min-width:64px}
+.cast-options{display:flex;gap:4px;flex:1}
+.cast-options button{flex:1;background:rgba(246,243,223,.07);border:1px solid transparent;border-radius:6px;color:var(--ivory);min-height:32px;font-size:11px;padding:4px 5px}
+.cast-options button:hover:not(:disabled){background:rgba(246,243,223,.14)}
+.cast-options button[aria-pressed=true]{border-color:rgba(224,197,129,.65);background:rgba(224,197,129,.16);color:var(--gold);font-weight:600}
+.cast-options button:disabled{opacity:.32}
+.rig-hint,.presentation-panel p{color:rgba(246,243,223,.83);font-size:10px;margin:7px 0 0;line-height:1.35}
+.presentation-track{height:8px;border-radius:5px;background:rgba(246,243,223,.15);position:relative}
+.presentation-window{position:absolute;left:34%;width:36%;height:100%;background:rgba(136,193,174,.64)}
+.presentation-needle{position:absolute;top:-3px;left:0;width:3px;height:14px;border-radius:3px;background:var(--ivory)}
+.presentation-panel[data-cue=ready]{border-color:rgba(136,193,174,.85)}
+.presentation-panel[data-cue=ready] #presentation-cue{color:#b7e2cb;font-weight:600}
+.catch-tackle{font-size:10px;color:rgba(246,243,223,.84);margin:0 0 7px}
+@media(max-height:650px){.cast-planner,.presentation-panel{padding:7px 10px;margin-bottom:7px}.cast-choice{min-height:27px}.cast-options button{min-height:28px}.cast-choice+.cast-choice{margin-top:3px}.rig-hint,.presentation-panel p{font-size:10px;margin-top:5px}.catch-tackle{margin-bottom:4px}}
+@media(max-width:420px){.cast-planner,.presentation-panel{max-width:300px}.cast-choice{gap:5px}.cast-choice-label{min-width:59px}.cast-options button{font-size:10px}}
+
+
+/* Final runs and attack names are communicated in text and color. */
+.reel-panel.final-surge{border-color:rgba(224,197,129,.78);box-shadow:0 0 15px rgba(224,197,129,.10)}
+.reel-panel.final-surge #fight-move{color:#ffe0a1}
+.reel-panel.danger{border-color:#edb89c}
 .fish-tile,.choice-card { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px; min-width:0; position:relative; }
 .fish-tile .fish-art { width:100%; height:66px; margin:5px 0; }
 .fish-tile .mystery { filter:brightness(0) opacity(.44); }

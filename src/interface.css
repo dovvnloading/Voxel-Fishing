@@ -174,3 +174,66 @@
   #game:not(.photo-mode) .hud { display:flex; }
   #game .hud .action-zone,#game .hud .catch-card { margin:0; }
 }
+
+/* Advanced fishing controls share the field desk. The world is never covered. */
+#game .cast-planner,#game .presentation-panel,#game .bite-window {
+  width:100%;max-width:none;margin:0;padding:9px 0;
+  border:0;border-block:1px solid var(--desk-edge);border-radius:0;
+  background:none;backdrop-filter:none;min-width:0;
+}
+#game .cast-choice {gap:5px;min-height:36px;}
+#game .cast-choice-label {min-width:45px;font-size:11px;color:var(--soft);}
+#game .cast-options {min-width:0;gap:3px;}
+#game .cast-options button {min-width:0;min-height:36px;font-size:11px;padding:4px 2px;border-radius:3px;}
+#game .rig-hint,#game .presentation-panel p {font-size:11px;color:var(--soft);margin:5px 0 0;}
+#game .bite-window .progress-fill,#game .stamina-track .progress-fill {background:var(--accent);}
+#game .reel-panel .fight-header {border-color:var(--desk-edge);gap:6px;margin-bottom:9px;padding-bottom:7px;font-size:11px;}
+#game .fight-header span:first-child {min-width:0;overflow-wrap:anywhere;}
+#game #fight-move {font-size:10px;line-height:1.3;max-width:58%;overflow-wrap:anywhere;}
+#game .reel-panel .tension-track {background:linear-gradient(90deg,#927c50 0 22%,#466c58 22% 72%,#a4874f 72% 94%,#ad6655 94%);}
+#game .reel-panel.tutorial .tension-track {background:linear-gradient(90deg,#466c58 0 72%,#a4874f 72% 94%,#ad6655 94%);}
+#game .reel-panel.final-surge {border-color:var(--accent);box-shadow:none;}
+#game .reel-panel.danger {border-color:#edb89c;}
+#game .fight-footer {font-size:11px;color:var(--soft);margin-top:9px;}
+#game .cancel-cast {width:100%;min-height:44px;margin:0;padding:6px 5px;border:1px solid var(--desk-edge);background:transparent;color:var(--soft);font-size:12px;border-radius:3px;}
+#game .cancel-cast:hover {background:#253b33;color:var(--paper);}
+#game .cast-planner[hidden],#game .rig-choice[hidden],#game .rig-hint[hidden],#game .presentation-panel[hidden],#game .bite-window[hidden],#game .cancel-cast[hidden]{display:none!important;}
+#game .catch-skill,#game .catch-tackle {margin:0;font-size:11px;line-height:1.3;}
+#game .catch-skill {color:var(--accent);}
+#game .catch-tackle {color:var(--soft);}
+@media (max-width:899px) and (orientation:portrait), (max-width:559px) {
+  #game:not(.photo-mode) {--dock-size:min(58dvh,clamp(322px,43dvh,370px));}
+  #game:has(.game-dialog[open]) {--dock-size:min(66dvh,540px);}
+  #game.photo-mode {--dock-size:0px;}
+  #game .hud {gap:5px;}
+  #game .hud .action-zone {
+    grid-template-areas:"copy button" "planner planner" "presentation presentation" "bite bite" "meters meters" "cancel cancel";
+    grid-template-rows:auto auto auto auto auto auto;
+    gap:0 8px;align-content:start;
+  }
+  #game .cast-planner {grid-area:planner;}
+  #game .presentation-panel {grid-area:presentation;}
+  #game .bite-window {grid-area:bite;}
+  #game .cancel-cast {grid-area:cancel;min-height:38px;margin-top:3px;font-size:11px;}
+  #game .cast-planner,#game .presentation-panel,#game .bite-window {padding:5px 0;margin-top:5px;}
+  #game .cast-choice {min-height:32px;}
+  #game .cast-options button {min-height:32px;}
+  #game .cast-choice+.cast-choice {margin-top:3px;}
+  #game .rig-hint {font-size:10px;}
+  #game .reel-panel {margin-top:5px;padding:4px 0 2px;}
+  #game .reel-panel .fight-header {margin-bottom:4px;padding-bottom:3px;}
+  #game .reel-panel .tension-labels {margin:4px 0 3px;}
+  #game .fight-footer {font-size:10px;margin-top:4px;}
+  #game .catch-skill,#game .catch-tackle {font-size:10px;}
+}
+@media (orientation:landscape) and (min-width:560px) and (max-height:500px) {
+  #game .hud {gap:5px;}
+  #game .hud .action-zone {gap:5px;margin:0;}
+  #game .hud .action-zone.reeling {order:-1;}
+  #game .cast-planner,#game .presentation-panel,#game .bite-window {padding:5px 0;}
+  #game .cancel-cast {min-height:38px;}
+  #game .reel-panel .fight-header {margin-bottom:5px;padding-bottom:4px;}
+  #game .reel-panel .tension-labels {margin:5px 0 4px;}
+  #game .fight-footer {margin-top:4px;}
+}
+#game.photo-mode {--dock-size:0px;}

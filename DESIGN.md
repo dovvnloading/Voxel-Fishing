@@ -11,17 +11,19 @@ A complete, immediately playable browser fishing retreat. The lake is the hero: 
 - Animated reflective lake, glancing highlights, shoreline ripples, fish shadows, bobber rings, splashes, drifting motes, and fireflies.
 - Continuous time with dawn, daylight, golden hour, and night presets. Clouds by day, stars and aurora after dark.
 - Spring blossoms, summer greens, autumn amber, and winter snow; lighting and weather adapt with the season.
-- A dedicated, uninterrupted scene beside a matte field desk on desktop and above a compact bottom deck on phones. No ordinary controls, catch receipts or menus overlap the world. Scenic view expands the canvas to full screen.
+- A dedicated uninterrupted scene beside a matte field desk on desktop and above a compact bottom deck on phones. The rig selector, spinner timing, fight meters and catch receipts stay inside the desk. Scenic view expands the canvas to full screen.
 
 ## Play loop
 
 1. Cast with a click, tap, or Space.
 2. Watch the float and listen for a bite.
-3. Hook the fish, then hold to reel and release to ease tension.
+3. Hook the fish during the bite window. Hold to reel in the safe band, read the fish's tell, release during the run, then reel on recovery.
 4. Record the catch, keep or release it, and earn gentle progression.
 5. Discover seasonal species, improve gear, and open new fishing spots.
 
-The loop is forgiving. There is no death, consumable bait, or currency loss for a missed bite. An illustrated journal, three locations, gear upgrades, and local saved progress give short sessions continuity.
+The first two catches teach the basic rhythm without sustained-slack penalties or runs. Later fights use five species archetypes, variable size, distance-based habitat preferences, and stamina. Sustained high tension can snap the line; prolonged slack can loosen a hook. A clean hook and controlled fight each grant two bonus tokens. Aborting before a bite is free; abandoning a bite or fight resets the catch streak but never costs tokens. Tackle is fixed for the active cast. Advanced fish choose between a lateral dash that pays out some line, a sustained dive that releases pressure more slowly, and a head shake that can loosen a slack hook. Telegraphs identify the coming attack in text and audio. Large rare and legendary fish perform one final, telegraphed surge after 82% retrieval; the player cannot land them until that run resolves. There is no death, consumable bait, or currency loss for a missed bite. An illustrated journal, three locations, gear upgrades, and local saved progress give short sessions continuity.
+
+After two catches, three reusable rigs introduce a tactical choice: Float is balanced, Spinner favors fast runners and head shakers with a shorter hook window, and Bottom favors deep-pull and elusive fish with a slower approach and longer window. All eligible fish remain possible; no consumables or new economy are required. A well-timed optional spinner twitch accelerates the approach, an early twitch briefly delays it, and passive spinner fishing remains viable. Near, Middle and Far presets are terrain-validated at each spot and can be selected without a pointer. Journal entries expose preferences only after discovery.
 
 ## Implementation
 

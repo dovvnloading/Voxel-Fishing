@@ -230,6 +230,17 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         }
       } else if (name==='upgrade') foley.play('tackle',actionBus,.78,0,.94);
       else if (name==='unlock') foley.play('journal',actionBus,.68,0,.90);
+      else if (name === 'rig') foley.play('tackle',actionBus,.50,0);
+      else if (name === 'lure') foley.play('splash',actionBus,detail.result==='clean'?.53:.37,pan);
+      else if (name === 'tell' || name === 'final') {
+        if(name==='final')tone(185,.32,.032,0,240);
+        const start=name==='final'?.12:0;
+        if(detail.attack==='dive'){tone(330,.18,.026,start,245);tone(215,.20,.025,start+.17,140);}
+        else if(detail.attack==='shake'){for(let i=0;i<3;i++)tone(i%2?260:350,.08,.024,start+i*.11,190);}
+        else{tone(245,.12,.025,start,180);tone(310,.12,.025,start+.15,220);}
+      }
+      else if (name === 'recover') tone(523.25,.25,.022,0,440);
+      else if (name === 'cancel') tone(330,.18,.022,0,220);
     },
     update(time) {
       if (!Number.isFinite(time) || !context || context.state !== 'running' || !enabled) return;

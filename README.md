@@ -2,7 +2,7 @@
 
 ### A little escape.
 
-A peaceful voxel fishing game on an alpine lake. The fishing view stays clear of controls, with a separate field desk on desktop and compact bottom deck on phones. Scenic view expands the lake to full screen.
+A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate field desk (bottom deck on phones) keep the water and angler clear of controls. Scenic view expands the lake to full screen.
 
 **[Play Stillwater](https://dovvnloading.github.io/Voxel-Fishing/)**
 
@@ -15,7 +15,7 @@ A peaceful voxel fishing game on an alpine lake. The fishing view stays clear of
 - Reflective, animated water, terraced shores, dense voxel forests, a cabin, mountain silhouettes, and warm dock lanterns.
 - A drifting day/night cycle with dawn, daylight, golden-hour, and night presets; stars, northern lights, and fireflies after dark.
 - Four seasons with changing foliage, blossoms, falling leaves, and snow.
-- Twenty fish, including seasonal and nocturnal rarities.
+- Twenty fish, including seasonal and nocturnal rarities, with five fight archetypes, size-dependent resistance, telegraphed runs, stamina, hook timing, and cast-distance preferences.
 - Three fishing spots: Willow Pier, Pinehaven (5 catches), and Moonfall Cove (12 catches).
 - Rod, line, and lure upgrades, a fish journal, personal records, and browser-local saves.
 - Locally synthesized water, wind, birds, and gentle fishing effects. Audio begins after a user gesture.
@@ -23,22 +23,27 @@ A peaceful voxel fishing game on an alpine lake. The fishing view stays clear of
 
 ## How to play
 
-1. Click **Cast line** or press **Space** to use the current aim, or tap nearby fishable water to aim and cast. Land and sky clicks do not cast.
-2. Wait for the float to dip and the **Fish biting!** cue.
+1. Choose Near, Middle, or Far (keys 1–3), then click **Cast line** or press **Space**. You can also tap reachable water to aim manually. After two catches, try the free Float, Spinner, and Bottom rigs.
+2. Wait for the float to dip and the **Fish biting!** cue. When using the Spinner, optionally twitch the lure in the marked green window to speed up the bite.
 3. Click or press **Space** to hook the fish.
-4. **Hold** to reel. **Release** when tension rises. Resting never loses progress.
+4. Hook early in the bite window for a small skill bonus. **Hold** to reel in the safe band; **release** for a dash or deep dive, keep gentle tension during a head shake, and reel during recovery. Large rare and legendary fish make one telegraphed final surge near landing. The first two catches are forgiving. Later, sustained red-line tension can break the line and prolonged slack can loosen the hook.
 5. Keep your catch or let it swim. Both choices earn the same tokens and journal discovery.
 
 | Control | Action |
 | --- | --- |
-| Space | Cast, hook, hold to reel |
-| Mouse / touch | Cast or hold the fishing button |
+| Space | Cast, optional spinner twitch, hook, hold to reel |
+| 1 / 2 / 3 | Near / Middle / Far cast |
+| R | Cycle unlocked rigs |
+| Mouse / touch | Aim a cast in reachable water, or hold the fishing button |
+| Escape (while fishing) | Retrieve the line / let the hooked fish go |
 | J | Field journal |
 | G | Tackle box |
 | T | Time and season |
 | M | Ambient sound |
 | P / Escape | Scenic view / return |
 | Mouse wheel / + / − | Camera distance |
+
+**Tackle strategy:** Float is balanced; Spinner favors trout and bass, with fast takes and a shorter bite window; Bottom favors deep-dwelling fish such as carp and koi, with longer waits and more forgiving bites. All eligible species remain possible with every rig. Discovered fish list their preferred cast distance and rig in the journal.
 
 No lives, bait costs, or currency penalty for a fish that swims away. Your first catch is especially forgiving.
 
@@ -61,10 +66,12 @@ Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, bu
 - `src/atmosphere.js` — sky, stars, aurora, sun/moon lighting, and particles.
 - `src/lake.js` — reflections, water normals, fishing line, bobber, ripples, splashes, and fish silhouettes.
 - `src/fishing.js` — fishing state, species rules, progression, and validated saves.
+- `src/fight.js` — deterministic fish behavior profiles, hook timing, stamina, tension, slack, and fight outcomes.
+- `src/angling.js` — water-safe cast presets, rig affinities and optional timed lure presentation.
 - `src/timing.js` — frame-independent simulation and protection against long pauses.
 - `src/audio.js` — user-gesture-gated Web Audio synthesis.
 - `src/ui.js` / `src/interface.css` / `src/style.css` — responsive interface and journal.
-- `src/main.js` / `src/viewport.js` — rendering, viewport-relative input, timing, settings, and integration.
+- `src/main.js` / `src/viewport.js` — rendering, viewport-relative aiming, timing, settings, and integration.
 
 Progress is saved only in the current browser. Clearing site data removes it; private browsing or blocked storage may limit persistence. Lower scenery detail is available for slower hardware.
 
