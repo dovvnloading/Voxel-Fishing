@@ -2,7 +2,7 @@ name: Visual correction first look
 on:
   pull_request:
     branches: [main]
-    paths: ['src/**','tests/**','scripts/**','.github/workflows/visual-correction.yml']
+    paths: ['src/**','tests/**','scripts/**','public/**','index.html','package*.json','.github/workflows/environment-review.yml','.github/workflows/visual-correction.yml']
 permissions:
   contents: read
 concurrency:

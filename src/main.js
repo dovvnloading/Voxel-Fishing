@@ -5,11 +5,11 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildWorld, prepareWorldGeometry } from './world.js';
 import { loadWorldSurfaces } from './surfaces.js';
-import { framingForSpot } from './composition.js';
+import { framingForSpot, framingForPlay } from './composition.js';
 import { createAtmosphere, lightingAt, getPeriod, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { createLake } from './lake.js';
 import { createFishingGame } from './fishing.js';
-import { frameDelta, advanceFishing } from './timing.js';
+import { createFrameClock, advanceFishing } from './timing.js';
 import { createAudio } from './audio.js';
 import { scoreId, SCORE_LEVELS } from './soundtrack.js';
 import { createUI } from './ui.js';
@@ -32,7 +32,7 @@ const saveSettings=()=>{try{localStorage.setItem(SETTINGS_KEY,JSON.stringify({ho
 const audio=createAudio({enabled:environment.sound,volume:.46,music:environment.music,musicLevel:environment.musicLevel});
 let world,lake,renderer,composer,ui,scene,camera,atmosphere;
 let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,shadowAccumulator=0,lastPeriod='',running=true;
-let renderedFrames=0;
+let renderedFrames=0,lastUiPhase='';
 const soundPosition=new THREE.Vector3();
 const pointer=new THREE.Vector2(),cameraGoal=new THREE.Vector3(36,32,62),lookGoal=new THREE.Vector3(0,5,-18),cameraBase=cameraGoal.clone(),lookBase=lookGoal.clone();
 const game=createFishingGame({onEvent(event){
@@ -43,17 +43,35 @@ const game=createFishingGame({onEvent(event){
   if(event.type==='spot')moveToSpot(event.spot);
 }});
 function wakeAudio(){if(environment.sound)audio.unlock();}
-function act(){if(environment.photoMode)return;wakeAudio();game.action();}
-function reelStart(){if(environment.photoMode)return;wakeAudio();game.setReeling(true);}
-function reelEnd(){game.setReeling(false);}
+// Keep the UI and game phase synchronized at input boundaries.
+function syncUI(){ui?.update(game.getState(),environment);}
+function act(){
+  if(environment.photoMode||ui?.isModalOpen())return;
+  if(!['idle','escaped','bite'].includes(game.getState().phase))return;
+  wakeAudio();game.action();syncUI();
+}
+function reelStart(){
+  if(environment.photoMode||ui?.isModalOpen())return;
+  wakeAudio();game.setReeling(true);syncUI();
+}
+function reelEnd(){game.setReeling(false);syncUI();}
 function setSeason(season){if(!SEASONS.includes(season))return;environment.season=season;world?.setSeason(season);if(renderer)renderer.shadowMap.needsUpdate=true;game.setEnvironment({season});saveSettings();}
 function setTime(period){if(presets[period]===undefined)return;environment.hour=presets[period];environment.autoTime=false;if(renderer)renderer.shadowMap.needsUpdate=true;saveSettings();}
-function setPhoto(enabled){environment.photoMode=enabled??!environment.photoMode;ui?.setPhotoMode(environment.photoMode);game.setReeling(false);}
+function setPhoto(enabled){
+  const next=enabled??!environment.photoMode;
+  if(next===environment.photoMode)return;
+  environment.photoMode=next;
+  game.setReeling(false);
+  ui?.setPhotoMode(next);
+  zoom=desiredZoom=1;
+  resize();
+  syncUI();
+}
 function moveToSpot(id){
   if(!world)return;const aliases={pines:'pine',moonfall:'moon'};const spot=world.spots.find(s=>s.id===id)||world.spots.find(s=>s.id===aliases[id])||world.spots[0];
   world.movePlayer(spot.id);lake.setTarget(spot.cast.x,spot.cast.z);frameSpot(spot);desiredZoom=1;
 }
-ui=createUI({onAction:act,onReelStart:reelStart,onReelEnd:reelEnd,onKeep:()=>{game.keepCatch();},onRelease:()=>{game.releaseCatch();},onSeason:setSeason,onTime:setTime,onAutoTime:value=>{environment.autoTime=Boolean(value);saveSettings();},onSpot:id=>{if(!game.setSpot(id))ui.toast('Finish this cast before finding another spot.');},onUpgrade:id=>{if(!game.purchase(id))ui.toast('A few more catches will get you there.');},
+ui=createUI({onAction:act,onReelStart:reelStart,onReelEnd:reelEnd,onKeep:()=>{game.keepCatch();syncUI();},onRelease:()=>{game.releaseCatch();syncUI();},onSeason:setSeason,onTime:setTime,onAutoTime:value=>{environment.autoTime=Boolean(value);saveSettings();},onSpot:id=>{if(!game.setSpot(id))ui.toast('Finish this cast before finding another spot.');},onUpgrade:id=>{if(!game.purchase(id))ui.toast('A few more catches will get you there.');},
   onPanelOpen:name=>{wakeAudio();if(name==='journal'||name==='gear') audio.event(name==='gear'?'tackle':'journal');},
   onMusic:id=>{environment.music=scoreId(id);audio.setMusic(environment.music);wakeAudio();saveSettings();},
   onMusicLevel:value=>{if(Object.hasOwn(SCORE_LEVELS,value)){environment.musicLevel=value;audio.setMusicLevel(value);wakeAudio();saveSettings();}},
@@ -65,7 +83,8 @@ function applyQuality(){
   if(atmosphere){atmosphere.setQuality(quality);const size=quality==='high'?2048:1024;if(atmosphere.sun.shadow.mapSize.x!==size){atmosphere.sun.shadow.mapSize.setScalar(size);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;}atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
 function frameSpot(spot){
-  const view=framingForSpot(spot,Math.max(1,sceneViewport.clientWidth),Math.max(1,sceneViewport.clientHeight));
+  const w=Math.max(1,sceneViewport.clientWidth),h=Math.max(1,sceneViewport.clientHeight);
+  const view=environment.photoMode?framingForSpot(spot,w,h):framingForPlay(spot,w,h,lake?.target||spot.cast);
   cameraGoal.fromArray(view.position);lookGoal.fromArray(view.target);
   if(camera){camera.fov=view.fov;camera.updateProjectionMatrix();}
 }
@@ -74,7 +93,14 @@ function resize(){
   const w=sceneViewport.clientWidth,h=sceneViewport.clientHeight;
   if(!w||!h)return;
   const spot=world?.spots.find(s=>s.id===game.getState().spot);
-  if(spot)frameSpot(spot);
+  if(spot){
+    frameSpot(spot);
+    // Avoid raycasting with stale camera matrices after a layout change.
+    cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
+    camera.position.copy(cameraBase).sub(lookBase).multiplyScalar(zoom).add(lookBase);
+    camera.lookAt(lookBase);
+    camera.updateMatrixWorld(true);
+  }
   camera.aspect=w/h;
   camera.updateProjectionMatrix();
   // CSS owns the scene rectangle; Three.js owns only the drawing buffer.
@@ -116,6 +142,11 @@ async function boot(){
       contextLost:renderer.getContext().isContextLost(),
       camera:camera.position.toArray(),target:lookBase.toArray(),
       viewport:[sceneViewport.clientWidth,sceneViewport.clientHeight],cameraAspect:camera.aspect,
+      holding:game.getState().holding,progress:game.getState().progress,tension:game.getState().tension,
+      totalCatches:game.getState().totalCatches,castTarget:lake.target.toArray(),
+      anglerFeet:world.player.position.clone().project(camera).toArray(),
+      anglerHead:world.player.position.clone().add(new THREE.Vector3(0,2.45,0)).project(camera).toArray(),
+      floatScreen:lake.target.clone().add(new THREE.Vector3(0,.4,0)).project(camera).toArray(),
       cameraRemaining:cameraBase.distanceTo(cameraGoal)+lookBase.distanceTo(lookGoal),
       reflectionInterval:lake.water.userData.reflectionInterval,
       shadowMap:renderer.shadowMap.enabled,
@@ -138,9 +169,13 @@ async function boot(){
     if(diagnostics)performance.mark('lake-first-render');
     await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);audio.preload();
     let previous=performance.now(),sampleStart=previous,frames=0,renderMilliseconds=0,maxFrame=0;
+    const frameClock=createFrameClock();
+    frameClock.sample(previous,!document.hidden);
+    document.addEventListener('visibilitychange',()=>frameClock.reset());
     renderer.setAnimationLoop(now=>{
-      const rawDelta=(now-previous)/1000,dt=frameDelta(rawDelta);previous=now;
-      if(!running||document.hidden)return;
+      const rawDelta=(now-previous)/1000,visible=running&&!document.hidden;
+      const dt=frameClock.sample(now,visible);previous=now;
+      if(!visible)return;
       const renderStart=performance.now();tick(dt);
       if(diagnostics){frames++;renderMilliseconds+=performance.now()-renderStart;maxFrame=Math.max(maxFrame,rawDelta);if(now-sampleStart>5000){console.info('Stillwater performance',JSON.stringify({fps:+(frames*1000/(now-sampleStart)).toFixed(1),cpuMs:+(renderMilliseconds/frames).toFixed(1),maxFrameMs:Math.round(maxFrame*1000),quality:environment.quality,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles}));sampleStart=now;frames=0;renderMilliseconds=0;maxFrame=0;}}
     });
@@ -157,13 +192,13 @@ function tick(dt){
   const pan=soundPosition.copy(lake.target).project(camera).x;
   audio.setEnvironment({night:light.night,wind:light.wind,spot:state.spot,season:light.season,pan});
   audio.update(elapsed);if(state.holding && !paused)audio.event('reel',state);
-  const blend=1-Math.exp(-dt*2.4);cameraBase.lerp(cameraGoal,blend);lookBase.lerp(lookGoal,blend);zoom=THREE.MathUtils.lerp(zoom,desiredZoom,blend);
+  const blend=environment.reducedMotion?1:1-Math.exp(-dt*2.4);cameraBase.lerp(cameraGoal,blend);lookBase.lerp(lookGoal,blend);zoom=THREE.MathUtils.lerp(zoom,desiredZoom,blend);
   camera.position.copy(cameraBase).sub(lookBase).multiplyScalar(zoom).add(lookBase);
   if(!environment.reducedMotion){camera.position.x+=pointer.x*.48;camera.position.y+=pointer.y*.22;}
   camera.lookAt(lookBase);renderer.toneMappingExposure=1.04+light.night*.04;
   shadowAccumulator+=dt;if(shadowAccumulator>.4){renderer.shadowMap.needsUpdate=true;shadowAccumulator=0;}
   composer.render();renderedFrames++;
-  uiAccumulator+=dt;if(uiAccumulator>.08){ui.update(state,environment);uiAccumulator=0;}
+  uiAccumulator+=dt;if(uiAccumulator>.08||state.phase!==lastUiPhase){ui.update(state,environment);uiAccumulator=0;lastUiPhase=state.phase;}
 }
 function setupInput(canvas){
   const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),intersection=new THREE.Vector3();
@@ -176,12 +211,19 @@ function setupInput(canvas){
     if(s.phase==='idle'||s.phase==='escaped'){
       const {x,y}=localPointer(event);
       ray.setFromCamera(new THREE.Vector2(x,y),camera);
-      if(ray.ray.intersectPlane(plane,intersection)&&intersection.distanceTo(world.player.position)<26&&intersection.distanceTo(world.player.position)>4&&world.groundHeight(intersection.x,intersection.z)<0)lake.setTarget(intersection.x,intersection.z);
-      act();
+      if(ray.ray.intersectPlane(plane,intersection)&&intersection.distanceTo(world.player.position)<26&&intersection.distanceTo(world.player.position)>4&&world.groundHeight(intersection.x,intersection.z)<0){
+        lake.setTarget(intersection.x,intersection.z);
+        const spot=world.spots.find(item=>item.id===s.spot);
+        if(spot)frameSpot(spot);
+        act();
+      }else{
+        ui.hint('Choose nearby water, or use Cast line.');
+      }
     }else if(s.phase==='bite'||s.phase==='reeling')reelStart();
   });
   canvas.addEventListener('pointerup',reelEnd);canvas.addEventListener('pointercancel',reelEnd);canvas.addEventListener('lostpointercapture',reelEnd);
-  canvas.addEventListener('wheel',event=>{event.preventDefault();desiredZoom=THREE.MathUtils.clamp(desiredZoom+event.deltaY*.00035,.72,1.3);},{passive:false});
+  const minZoom=()=>environment.photoMode ? .72 : .88;
+  canvas.addEventListener('wheel',event=>{event.preventDefault();desiredZoom=THREE.MathUtils.clamp(desiredZoom+event.deltaY*.00035,minZoom(),1.3);},{passive:false});
   window.addEventListener('keydown',event=>{
     if(event.target instanceof Element&&event.target.matches('input,select,textarea'))return;
     if(event.code==='Escape'&&environment.photoMode){setPhoto(false);return;}
@@ -191,7 +233,7 @@ function setupInput(canvas){
     if(event.code==='Space'){event.preventDefault();if(event.repeat)return;const state=game.getState();if(state.phase==='bite'||state.phase==='reeling')reelStart();else act();}
     if(event.code==='KeyP'&&!event.repeat)setPhoto();
     if(event.code==='KeyM'&&!event.repeat){environment.sound=!environment.sound;audio.setEnabled(environment.sound);wakeAudio();saveSettings();}
-    if(event.code==='Equal')desiredZoom=Math.max(.72,desiredZoom-.08);
+    if(event.code==='Equal')desiredZoom=Math.max(minZoom(),desiredZoom-.08);
     if(event.code==='Minus')desiredZoom=Math.min(1.3,desiredZoom+.08);
   });
   window.addEventListener('keyup',event=>{if(event.code==='Space')reelEnd();});

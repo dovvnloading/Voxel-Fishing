@@ -48,3 +48,12 @@ All 18 Node tests pass. The suite covers the fishing cycle, hold/release control
 This is a complete static browser game. Rendering speed depends on the browser and GPU. The live test session covers the default fishing spot and core interaction loop; unlock rules are exercised by automated tests. Progress is local to each browser. There is no account, server save, multiplayer service, or downloaded asset dependency.
 
 An active-window frame-rate benchmark was not available in this environment: the connected test browser throttled animation callbacks to roughly one per second in the background across graphics settings, and the second browser had WebGL disabled. Those measurements do not establish foreground performance on a user's device. The simulation tests verify timing consistency at supplied frame intervals; they are not GPU benchmarks. No universal frame-rate guarantee is made. Quality controls are available in settings.
+
+
+## Scene-first interface follow-up
+
+PR #4 passed the production build, unit tests, targeted browser review, and 17-case environment review, then merged. A subsequent inspection of its actual CI screenshots (1501 × 505, 1920 × 855, and 390 × 844) found that the scene was unobstructed but the angler remained very small, the desktop desk was overly sparse, and idle-only layout checks did not exercise changing fishing controls.
+
+The follow-up separates the close fishing composition from the original wide scenic camera, anchors the main action through phase changes, compacts the dock for short windows, and keeps the fishing state synchronized on input. Nearby water taps aim and cast; sky and land taps no longer unexpectedly start a cast. Menus restore keyboard focus and disable travel/upgrades when the current fishing phase prevents them.
+
+Added checks project the player and float across 54 spot/viewport/zoom combinations and exercise a complete first catch in the production browser, including dock bounds and control collisions at desktop, landscape phone, and two portrait sizes, click-to-hook, hold/release, result resolution, focus return, and a viewport-relative cast. The new CI checks must pass before deployment; the previous screenshots are not evidence that this follow-up is visually verified.

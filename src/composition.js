@@ -19,3 +19,16 @@ export function framingForSpot(spot,width,height){
   if(spot.id==='willow')position[0]=31;
   return {target,position,fov:58};
 }
+
+// Gameplay framing prioritizes the angler and float; scenic mode uses the
+// original wide landscape camera. Adapt to the actual scene, not the window.
+export function framingForPlay(spot,width,height,cast=spot.cast){
+  const aspect=Math.max(.2,width/Math.max(1,height));
+  const p=spot.position,dx=cast.x-p.x,dz=cast.z-p.z;
+  const vx=spot.camera.position[0]-p.x,vz=spot.camera.position[2]-p.z;
+  const length=Math.hypot(vx,vz),ux=vx/length,uz=vz/length;
+  const span=Math.abs(dx*uz-dz*ux),depth=Math.abs(dx*ux+dz*uz);
+  const distance=Math.max(29,20/aspect,span/(.70*aspect)+depth*.55);
+  const target=[p.x+dx*.5,6,p.z+dz*.5];
+  return {target,position:[target[0]+ux*distance,target[1]+distance*.37,target[2]+uz*distance],fov:59};
+}

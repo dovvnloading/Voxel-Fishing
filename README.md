@@ -19,11 +19,11 @@ A peaceful voxel fishing game on an alpine lake. The fishing view stays clear of
 - Three fishing spots: Willow Pier, Pinehaven (5 catches), and Moonfall Cove (12 catches).
 - Rod, line, and lure upgrades, a fish journal, personal records, and browser-local saves.
 - Locally synthesized water, wind, birds, and gentle fishing effects. Audio begins after a user gesture.
-- Mouse, keyboard, and touch controls; quality, reduced-motion, and scenic-view options.
+- Mouse, keyboard, and touch controls; quality, reduced-motion, and scenic-view options. The fishing camera keeps the angler and float visible; scenic mode uses a wide landscape view.
 
 ## How to play
 
-1. Click **Cast line**, tap the lake, or press **Space**.
+1. Click **Cast line** or press **Space** to use the current aim, or tap nearby fishable water to aim and cast. Land and sky clicks do not cast.
 2. Wait for the float to dip and the **Fish biting!** cue.
 3. Click or press **Space** to hook the fish.
 4. **Hold** to reel. **Release** when tension rises. Resting never loses progress.
