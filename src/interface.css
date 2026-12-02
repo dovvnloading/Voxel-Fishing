@@ -202,7 +202,7 @@
 #game .catch-skill {color:var(--accent);}
 #game .catch-tackle {color:var(--soft);}
 @media (max-width:899px) and (orientation:portrait), (max-width:559px) {
-  #game {--dock-size:min(58dvh,clamp(322px,43dvh,370px));}
+  #game:not(.photo-mode) {--dock-size:min(58dvh,clamp(322px,43dvh,370px));}
   #game:has(.game-dialog[open]) {--dock-size:min(66dvh,540px);}
   #game.photo-mode {--dock-size:0px;}
   #game .hud {gap:5px;}
