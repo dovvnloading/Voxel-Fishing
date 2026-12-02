@@ -13,7 +13,8 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','
 let browser;
 const report=[];
 const errors=[];
-const cases=[
+const allCases=[
+  ['willow','summer',17.5,'high',1501,505],
   ['willow','spring',6.5,'high',1440,810],
   ['willow','summer',12,'balanced',1440,810],
   ['willow','summer',17.5,'high',1920,855],
@@ -31,6 +32,7 @@ const cases=[
   ['moonfall','autumn',23,'balanced',390,844],
   ['willow','autumn',17.5,'high',1920,720],
 ];
+const cases=process.env.STILLWATER_QUICK_REVIEW==='1'?allCases.filter((c,i)=>[0,2,3,13].includes(i)):allCases;
 const state=page=>page.evaluate(()=>window.stillwaterDiagnostics());
 const ready=page=>page.waitForFunction(()=>window.stillwaterDiagnostics?.().renderedFrames>=3,{},{timeout:90000});
 async function nextFrame(page,check){
