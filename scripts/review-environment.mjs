@@ -46,14 +46,19 @@ async function nextFrame(page,check){
 async function assertDock(page,{photo=false,panel=false}={}){
   await page.waitForFunction(()=>{
     const d=window.stillwaterDiagnostics?.();
-    return d&&d.viewport[0]>0&&d.viewport[1]>0&&Math.abs(d.cameraAspect-d.viewport[0]/d.viewport[1])<.001;
+    const rect=document.querySelector('#world').getBoundingClientRect();
+    return d&&d.viewport[0]>0&&d.viewport[1]>0&&Math.abs(d.cameraAspect-d.viewport[0]/d.viewport[1])<.001
+      &&Math.abs(rect.width-d.viewport[0])<=1&&Math.abs(rect.height-d.viewport[1])<=1;
   });
   const b=await page.evaluate(()=>{
     const box=selector=>{
       const el=document.querySelector(selector),r=el.getBoundingClientRect();
       return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,visible:getComputedStyle(el).display!=='none'&&r.width>0&&r.height>0};
     };
-    return {scene:box('#scene-viewport'),canvas:box('#world'),desk:box('#ui'),hud:box('.hud'),action:box('#action-zone'),dialog:box('#game-dialog'),width:innerWidth,height:innerHeight,diagnostics:window.stillwaterDiagnostics()};
+    return {scene:box('#scene-viewport'),canvas:box('#world'),desk:box('#ui'),hud:box('.hud'),action:box('#action-zone'),catchCard:box('#catch-card'),dialog:box('#game-dialog'),width:innerWidth,height:innerHeight,diagnostics:window.stillwaterDiagnostics(),
+      controls:[...document.querySelectorAll('.hud button')].filter(e=>e.getClientRects().length).map(e=>{
+        const r=e.getBoundingClientRect();return {label:e.getAttribute('aria-label')||e.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom};
+      })};
   });
   const overlap=(a,c)=>Math.max(0,Math.min(a.right,c.right)-Math.max(a.left,c.left))*Math.max(0,Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top));
   assert.ok(b.scene.width>0&&b.scene.height>0,'scene collapsed');
@@ -66,9 +71,75 @@ async function assertDock(page,{photo=false,panel=false}={}){
   }else if(panel){
     assert.ok(b.dialog.visible&&overlap(b.scene,b.dialog)<1,'open panel covers the scene');
   }else{
-    assert.ok(b.action.visible&&overlap(b.scene,b.action)<1,'fishing controls cover the scene');
+    const active=b.catchCard.visible?b.catchCard:b.action;
+    assert.ok(active.visible&&overlap(b.scene,active)<1,'fishing controls cover the scene');
     assert.ok(b.desk.width>0&&b.desk.height>0,'control desk collapsed');
+    for(const c of b.controls)assert.ok(c.left>=b.desk.left-1&&c.right<=b.desk.right+1&&c.top>=b.hud.top-1&&c.bottom<=b.hud.bottom+1,'control clipped: '+c.label+' '+JSON.stringify(c));
+    for(let i=0;i<b.controls.length;i++)for(let j=i+1;j<b.controls.length;j++)assert.ok(overlap(b.controls[i],b.controls[j])<1,'overlapping controls: '+b.controls[i].label+' / '+b.controls[j].label);
+    for(const p of [b.diagnostics.anglerFeet,b.diagnostics.anglerHead,b.diagnostics.floatScreen])assert.ok(Math.abs(p[0])<.95&&Math.abs(p[1])<.95,'play framing clips a fishing landmark '+p);
   }
+}
+// Exercise the actual production controls, not a mocked fishing state.
+async function reviewFishing(page,name){
+  const waitPhase=phase=>page.waitForFunction(p=>window.stillwaterDiagnostics?.().phase===p,phase,{timeout:90000});
+  const button=page.locator('#action-button');
+  const box=async()=>{const b=await button.boundingBox();assert.ok(b,'primary action absent');return b;};
+  const stationary=(a,b)=>assert.ok(Math.abs(a.x-b.x)<2&&Math.abs(a.y-b.y)<2&&Math.abs(a.width-b.width)<2&&Math.abs(a.height-b.height)<2,'primary control moved: '+JSON.stringify({a,b}));
+  const initial=await box();
+  // A click above the horizon must not cast into the default spot.
+  const scene=await page.locator('#world').boundingBox();
+  await page.mouse.click(scene.x+scene.width/2,scene.y+1);
+  assert.equal((await state(page)).phase,'idle','sky tap started a cast');
+  await button.click();
+  await waitPhase('bite');
+  stationary(initial,await box());
+  await button.click();
+  await waitPhase('reeling');
+  assert.equal((await state(page)).holding,false,'click-to-hook left the reel held');
+  stationary(initial,await box());
+  await assertDock(page);
+  const layouts=[{width:1501,height:505},{width:844,height:390},{width:320,height:568},{width:390,height:844}];
+  const reelingBoxes=[];
+  for(const viewport of layouts){
+    await page.setViewportSize(viewport);
+    await assertDock(page);
+    reelingBoxes.push(await box());
+    await page.screenshot({path:output+'/'+name+'-reeling-'+viewport.width+'x'+viewport.height+'.png',animations:'disabled',timeout:90000});
+  }
+  // Hold and release at safe tension, with the same on-screen button used by players.
+  for(let i=0;i<5&&(await state(page)).phase==='reeling';i++){
+    const b=await box();
+    await page.mouse.move(b.x+b.width/2,b.y+b.height/2);
+    await page.mouse.down();
+    await page.waitForFunction(()=>{const d=window.stillwaterDiagnostics();return d.holding||d.phase==='caught';},{},{timeout:90000});
+    await page.waitForFunction(()=>{const d=window.stillwaterDiagnostics();return d.phase!=='reeling'||d.tension>=.65;},{},{timeout:90000});
+    await page.mouse.up();
+    assert.equal((await state(page)).holding,false,'pointer release left the reel held');
+    assert.notEqual((await state(page)).phase,'escaped','controlled first catch escaped');
+    if((await state(page)).phase==='reeling')await page.waitForFunction(()=>window.stillwaterDiagnostics().tension<=.18,{},{timeout:90000});
+  }
+  await waitPhase('caught');
+  assert.equal((await state(page)).totalCatches,1);
+  for(const viewport of layouts){
+    await page.setViewportSize(viewport);
+    await assertDock(page);
+    await page.screenshot({path:output+'/'+name+'-caught-'+viewport.width+'x'+viewport.height+'.png',animations:'disabled',timeout:90000});
+  }
+  await page.getByRole('button',{name:'Release',exact:true}).click();
+  await waitPhase('idle');
+  await assertDock(page);
+  stationary(reelingBoxes[reelingBoxes.length-1],await box());
+  const settings=page.getByRole('button',{name:'Open settings'});
+  await settings.click();
+  await assertDock(page,{panel:true});
+  await page.keyboard.press('Escape');
+  await assertDock(page);
+  assert.equal(await settings.evaluate(e=>document.activeElement===e),true,'Escape did not restore focus to the opener');
+  // Confirm a real viewport-relative water tap can start the next cast.
+  const d=await state(page),r=await page.locator('#world').boundingBox();
+  await page.mouse.click(r.x+(d.floatScreen[0]+1)*r.width/2,r.y+(1-d.floatScreen[1])*r.height/2);
+  await page.waitForFunction(()=>['casting','waiting','bite'].includes(window.stillwaterDiagnostics().phase),{},{timeout:90000});
+  assert.ok(Math.hypot((await state(page)).castTarget[0]-d.castTarget[0],(await state(page)).castTarget[2]-d.castTarget[2])<3,'cast did not aim at the clicked water');
 }
 async function screenshot(page,name){
   const png=await page.screenshot({path:output+'/'+name+'.png',animations:'disabled',timeout:90000});
@@ -102,10 +173,11 @@ try{
     const sceneErrors=[];
     page.on('pageerror',e=>sceneErrors.push(String(e)));
     page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|stillwater could not initialize|GL_INVALID/i.test(m.text()))sceneErrors.push(m.text());});
-    await context.addInitScript(({spot,season,hour,quality})=>{
+    const fishingReview=spot==='willow'&&season==='summer'&&hour===17.5&&width===1920&&height===855;
+    await context.addInitScript(({spot,season,hour,quality,fishingReview})=>{
       localStorage.setItem('stillwater.settings.v1',JSON.stringify({hour,autoTime:false,season,sound:false,quality,reducedMotion:true}));
-      localStorage.setItem('stillwater.save.v1',JSON.stringify({version:1,totalCatches:12,spot,coins:0,collection:{},gear:{rod:0,line:0,lure:0}}));
-    },{spot,season,hour,quality});
+      localStorage.setItem('stillwater.save.v1',JSON.stringify({version:1,totalCatches:fishingReview?0:12,spot,coins:0,collection:{},gear:{rod:0,line:0,lure:0}}));
+    },{spot,season,hour,quality,fishingReview});
     try{
       await page.goto(url+'?diagnostics',{waitUntil:'domcontentloaded',timeout:60000});
       await ready(page);
@@ -117,8 +189,8 @@ try{
       assert.ok(snap.camera.every(Number.isFinite)&&snap.cameraRemaining<.1);
       assert.equal(await page.locator('.render-error').count(),0);
       await assertDock(page);
+      await page.screenshot({path:output+'/'+name+'-interface.png',animations:'disabled',timeout:90000});
       if(spot==='willow'&&season==='summer'&&hour===17.5){
-        await page.screenshot({path:output+'/'+name+'-interface.png',animations:'disabled',timeout:90000});
         await page.getByRole('button',{name:'Open settings'}).click();
         await assertDock(page,{panel:true});
         await page.screenshot({path:output+'/'+name+'-settings.png',animations:'disabled',timeout:90000});
@@ -130,7 +202,7 @@ try{
       await assertDock(page,{photo:true});
       const metrics=await screenshot(page,name);
       // Exercise public controls on one full-quality desktop scene.
-      if(spot==='willow'&&season==='summer'&&hour===17.5&&width===1920&&height===855){
+      if(fishingReview){
         await page.keyboard.press('Escape');
         await nextFrame(page,s=>assert.equal(s.photoMode,false));
         await assertDock(page);
@@ -143,8 +215,7 @@ try{
         await page.locator('[data-time="night"]').click();
         await page.locator('[data-action="close"]').click();
         await nextFrame(page,s=>{assert.equal(s.season,'winter');assert.equal(s.hour,23);});
-        await page.locator('#action-button').click();
-        await nextFrame(page,s=>assert.ok(['casting','waiting','bite'].includes(s.phase)));
+        await reviewFishing(page,name);
       }
       assert.deepEqual(sceneErrors,[]);
       report.push({name,status:'pass',snapshot:snap,metrics});
