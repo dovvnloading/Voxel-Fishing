@@ -1,0 +1,32 @@
+{
+  "music": {
+    "docklight": {"title":"Docklight","genre":"Fingerstyle chamber folk","source":"Alpine Stillness.wav","take":1},
+    "cutbank-waltz": {"title":"Cutbank Waltz","genre":"Chamber waltz","source":"G Dorian Waltz.wav","take":2},
+    "porch-radio": {"title":"Porch Radio","genre":"Late-night jazz trio","source":"Bb Sixth.wav","take":1},
+    "under-blue-ice": {"title":"Under Blue Ice","genre":"Tape ambient","source":"Frozen Alpine Cove.wav","take":1},
+    "the-narrows": {"title":"The Narrows","genre":"Instrumental dub","source":"A–E–B Rise.wav","take":1}
+  },
+  "beds": {
+    "willow-lap": {"group":"DPLr2pTePUahQwz0rY6t","prefix":"Willow_Pier,_alpine_","takes":[1]},
+    "pine-wind": {"group":"Gw65YLXnFMZthwnHUR1t","prefix":"Pinehaven_forest_air","takes":[1]},
+    "cove-ice": {"group":"8fe97juwCjPmeGrwj8PQ","prefix":"Moonfall_Cove,_shelt","takes":[1]},
+    "cove-water": {"group":"87S3LxXLB8Lsbh9CHr44","prefix":"Moonfall_open_water_","takes":[1]}
+  },
+  "foley": {
+    "cast": {"group":"9bPeJGKhJEdtO815HfpK","prefix":"One_close_fly-fishin","takes":[1],"peak":-5},
+    "splash": {"group":"2vpV4PiXAtC73vgjzQ9E","prefix":"Single_small_balsa_f","takes":[1],"peak":-6},
+    "nibble": {"group":"0Tc7quOuE9x0ho7ADuI6","prefix":"A_single_very_small_","takes":[1],"peak":-8},
+    "bite": {"group":"JJVx6DK8hHRhKPVBBx48","prefix":"A_fish_positively_ta","takes":[1],"peak":-3},
+    "hook": {"group":"6CbMucxrYAdDvXC2IrDb","prefix":"Single_quick_upward_","takes":[1],"peak":-5},
+    "reel": {"group":"9FgFnV16VxI5sfRAq9QG","prefix":"One_individual_pawl_","takes":[1,2,3],"peak":-7,"attackRms":-22},
+    "rush": {"group":"71ldpG76fMUop3um7zYA","prefix":"One_trout_bursts_sid","takes":[1,2],"peak":-5},
+    "catch": {"group":"b2Cf4ggyfS80QZF5JmNJ","prefix":"One_trout_scooped_in","takes":[1,2],"peak":-4},
+    "release": {"group":"EXji8hbudyYUqyba143M","prefix":"A_hand_opens_underwa","takes":[1,2],"peak":-5,"attackRms":-16.5},
+    "journal": {"group":"30yU6EAbxdEphuzare1B","prefix":"Open_one_small_fishi","takes":[1],"peak":-7},
+    "tackle": {"group":"0zsp3F8UnYvBoWg0dA7U","prefix":"One_small_worn_tackl","takes":[1],"peak":-6,"attackRms":-16},
+    "keep": {"group":"URgJ54A3laoBNtCay7QR","prefix":"One_soft_field_stamp","takes":[1],"peak":-6},
+    "escape": {"group":"FI44DEsQCvsBEF7FBmiQ","prefix":"Fishing_line_goes_sl","takes":[1],"peak":-6},
+    "songbird": {"group":"BbIPXFzqHVLLtUOOuQRX","prefix":"One_solitary_mountai","takes":[1],"peak":-9},
+    "night-owl": {"group":"YyOxzzmwfOyyzHvISJBN","prefix":"One_far_boreal_owl_c","takes":[1],"peak":-8,"attackRms":-14}
+  }
+}
