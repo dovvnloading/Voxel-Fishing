@@ -5,17 +5,17 @@ export function createLake(scene, mobile = false) {
   const n=256, bytes=new Uint8Array(n*n*4);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const a=x/n*Math.PI*2,b=y/n*Math.PI*2;
-    const nx=Math.cos(a*9+b*4)*.18+Math.sin(a*13-b*7)*.1+Math.sin(a*23+b*11)*.045;
-    const ny=Math.cos(a*3+b*11)*.16+Math.sin(a*7-b*15)*.09+Math.cos(a*17+b*23)*.045;
+    const nx=Math.cos(a*9+b*4)*.075+Math.sin(a*13-b*7)*.045+Math.sin(a*23+b*11)*.02;
+    const ny=Math.cos(a*3+b*11)*.07+Math.sin(a*7-b*15)*.04+Math.cos(a*17+b*23)*.02;
     const inv=1/Math.sqrt(nx*nx+ny*ny+1),i=(y*n+x)*4;
     bytes[i]=(nx*inv*.5+.5)*255;bytes[i+1]=(ny*inv*.5+.5)*255;bytes[i+2]=(inv*.5+.5)*255;bytes[i+3]=255;
   }
   const normals=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);
   normals.wrapS=normals.wrapT=THREE.RepeatWrapping;normals.magFilter=THREE.LinearFilter;normals.minFilter=THREE.LinearMipmapLinearFilter;normals.generateMipmaps=true;normals.needsUpdate=true;
-  const water=new Water(new THREE.PlaneGeometry(900,900),{textureWidth:mobile?512:1024,textureHeight:mobile?512:1024,waterNormals:normals,sunDirection:new THREE.Vector3(-.6,.7,-.4),sunColor:'#ffdb9a',waterColor:'#246e6b',distortionScale:2.7,fog:true,alpha:1});
+  const water=new Water(new THREE.PlaneGeometry(900,900),{textureWidth:mobile?512:1024,textureHeight:mobile?512:1024,waterNormals:normals,sunDirection:new THREE.Vector3(-.6,.7,-.4),sunColor:'#ffdb9a',waterColor:'#246e6b',distortionScale:.8,fog:true,alpha:1});
   water.rotation.x=-Math.PI/2;water.receiveShadow=true;water.material.uniforms.size.value=2.3;
   water.material.uniforms.uDaylight={value:1};
-  water.material.fragmentShader=water.material.fragmentShader.replace('uniform float alpha;','uniform float alpha; uniform float uDaylight;').replace('float rf0 = 0.02;','float rf0 = 0.16;').replace('vec3 outgoingLight = albedo;',`float caustic=pow(max(0.,sin(worldPosition.x*.83+worldPosition.z*.71+time*.42)*sin(worldPosition.z*1.23-worldPosition.x*.27-time*.32)),12.); float nearWater=1.-smoothstep(45.,130.,distance); vec3 outgoingLight=albedo+waterColor*caustic*.055*nearWater*uDaylight;`);
+  water.material.fragmentShader=water.material.fragmentShader.replace('uniform float alpha;','uniform float alpha; uniform float uDaylight;').replace('float rf0 = 0.02;','float rf0 = 0.11;').replace('100.0, 2.0, 0.5','220.0, 0.65, 0.5').replace('vec3 outgoingLight = albedo;',`float caustic=pow(max(0.,sin(worldPosition.x*.83+worldPosition.z*.71+time*.42)*sin(worldPosition.z*1.23-worldPosition.x*.27-time*.32)),12.); float nearWater=1.-smoothstep(45.,130.,distance); vec3 outgoingLight=albedo+waterColor*caustic*.055*nearWater*uDaylight;`);
   scene.add(water);
   const rings=[];
   const ringGeo=new THREE.RingGeometry(.92,1,64);ringGeo.rotateX(-Math.PI/2);

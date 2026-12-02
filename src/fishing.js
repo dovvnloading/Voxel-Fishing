@@ -249,7 +249,13 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   const api = {
     action() {
       if (phase === 'idle' || phase === 'escaped') return cast();
-      if (phase === 'bite') return hook();
+      if (phase === 'bite') {
+        const hooked = hook();
+        // A click arrives after pointerup. It hooks the fish but must not leave
+        // the line held; pointer/Space holds use setReeling(true) instead.
+        holding = false;
+        return hooked;
+      }
       if (phase === 'reeling') { holding = true; return true; }
       return false;
     },

@@ -5,8 +5,8 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const color = (s) => new THREE.Color(s);
 const palette = {
   dawn: { zenith: '#779eb2', horizon: '#edc9ab', fog: '#aabfc0', sun: '#ffb573', water: '#1c6868' },
-  day: { zenith: '#6baebe', horizon: '#d6e4cb', fog: '#adc8bf', sun: '#fff1ce', water: '#187875' },
-  golden: { zenith: '#82adb4', horizon: '#f3d1a5', fog: '#b6c0ad', sun: '#ffb86f', water: '#246e6b' },
+  day: { zenith: '#6baebe', horizon: '#d6e4cb', fog: '#adc8bf', sun: '#fff1ce', water: '#14877c' },
+  golden: { zenith: '#82adb4', horizon: '#f3d1a5', fog: '#b6c0ad', sun: '#ffb86f', water: '#1d7770' },
   night: { zenith: '#071326', horizon: '#24465b', fog: '#233e4e', sun: '#a9c7ff', water: '#0d3446' },
 };
 
@@ -17,17 +17,15 @@ export function getPeriod(hour) {
 export function lightingAt(hour, season = 'summer') {
   const daylight = smooth(4.7, 7.5, hour) * (1 - smooth(17.8, 20.3, hour));
   const night = 1 - daylight;
-  let a, b, f;
-  if (hour < 5) { a = 'night'; b = 'dawn'; f = smooth(3.7, 6.5, hour); }
-  else if (hour < 8) { a = 'dawn'; b = 'day'; f = smooth(6.4, 8.5, hour); }
-  else if (hour < 16) { a = 'day'; b = 'golden'; f = smooth(14, 17, hour); }
-  else if (hour < 20.5) { a = 'golden'; b = 'night'; f = smooth(17.8, 20.5, hour); }
-  else { a = b = 'night'; f = 0; }
+  const anchors = [[0,'night'],[4.2,'night'],[6.5,'dawn'],[9,'day'],[14,'day'],[17,'golden'],[20.5,'night'],[24,'night']];
+  const index = Math.max(0, anchors.findIndex((entry, i) => i < anchors.length - 1 && hour >= entry[0] && hour <= anchors[i + 1][0]));
+  const [start, a] = anchors[index], [end, b] = anchors[index + 1];
+  const f = smooth(start, end, hour);
   const p = {};
   for (const key of Object.keys(palette.day)) p[key] = color(palette[a][key]).lerp(color(palette[b][key]), f);
   const angle = ((hour - 6) / 12) * Math.PI;
-  const sunDirection = new THREE.Vector3(-Math.cos(angle) * 0.75 - 0.35, Math.max(0.12, Math.sin(angle)), -0.7).normalize();
-  if (night > 0.5) sunDirection.set(-0.35, 0.55, -0.65).normalize();
+  const sunDirection = new THREE.Vector3(-Math.cos(angle) * 0.6 - 0.8, Math.max(0.12, Math.sin(angle)), -0.7).normalize();
+  sunDirection.lerp(new THREE.Vector3(-0.35, 0.55, -0.65).normalize(), smooth(.15, .88, night)).normalize();
   if (season === 'winter') { p.fog.lerp(color('#c4dce3'), daylight * 0.14); p.water.lerp(color('#3d7180'), 0.25); }
   return { ...p, daylight, night, sunDirection, period: getPeriod(hour), season, hour, wind: 0.35 };
 }
@@ -59,9 +57,9 @@ export function createAtmosphere(scene) {
         vec2 q=d.xz/(max(d.y,.015)+.22)*2.;
         q.x+=uTime*.003;
         float n=fbm(q*1.3);
-        float cloud=smoothstep(.49,.68,n)*smoothstep(.01,.18,d.y)*(1.-smoothstep(.68,1.,d.y));
+        float cloud=smoothstep(.49,.68,n)*smoothstep(-.03,.09,d.y)*(1.-smoothstep(.68,1.,d.y));
         vec3 cloudColor=mix(uHorizon,vec3(.99,.95,.84),.63)*(.6+uDaylight*.4);
-        col=mix(col,cloudColor,cloud*.47*(1.-uNight*.82));
+        col=mix(col,cloudColor,cloud*.64*(1.-uNight*.82));
         vec2 uv=vec2(atan(d.x,d.z)/6.283185+.5,asin(d.y)/3.141592+.5);
         vec2 grid=uv*vec2(840.,420.); vec2 cell=floor(grid), p=fract(grid)-.5;
         float starSeed=hash(cell);
@@ -70,14 +68,14 @@ export function createAtmosphere(scene) {
         float star2=pow(max(0.,1.-length(fract(uv*vec2(330.,165.))-.5)*4.),6.)*step(.995,hash(floor(uv*vec2(330.,165.))));
         col+=vec3(.69,.83,1.)*(star*2.+star2*3.5)*uNight*smoothstep(.02,.12,d.y);
         float az=atan(d.x,d.z);
-        float curtain=.16+sin(az*2.6+uTime*.025)*.055+sin(az*5.9-uTime*.018)*.025;
+        float curtain=.045+sin(az*2.6+uTime*.025)*.025+sin(az*5.9-uTime*.018)*.012;
         float y=d.y-curtain;
         float ribbon=exp(-max(0.,y)*14.)*smoothstep(-.015,.012,y);
         float streak=noise(vec2(az*140.+uTime*.2,0.))*0.55+noise(vec2(az*31.,uTime*.04))*.45;
-        float aurora=ribbon*streak*smoothstep(-.07,.12,d.y)*(1.-smoothstep(.52,.67,d.y));
+        float aurora=ribbon*streak*smoothstep(-.04,.055,d.y)*(1.-smoothstep(.52,.67,d.y));
         vec3 auroraColor=mix(vec3(.12,.85,.57),vec3(.33,.21,.7),smoothstep(.035,.23,y));
-        col+=auroraColor*aurora*.55*uNight*uNight;
-        float moon=dot(d,normalize(vec3(-.42,.46,-.71)));
+        col+=auroraColor*aurora*.72*uNight*uNight;
+        float moon=dot(d,normalize(vec3(-.28,.14,-.95)));
         col+=vec3(.65,.8,1.)*pow(max(0.,moon),55.)*.06*uNight;
         col+=vec3(.74,.84,1.)*smoothstep(.9995,.9997,moon)*1.5*uNight;
         gl_FragColor=vec4(col,1.);
@@ -136,10 +134,10 @@ export function createAtmosphere(scene) {
       uniforms.uDaylight.value=env.daylight;
       uniforms.uZenith.value.copy(env.zenith); uniforms.uHorizon.value.copy(env.horizon);
       uniforms.uSun.value.copy(env.sun); uniforms.uSunDirection.value.copy(env.sunDirection);
-      sun.color.copy(env.sun); sun.intensity=.42+env.daylight*3.0;
+      sun.color.copy(env.sun); sun.intensity=.38+env.daylight*3.4;
       sun.position.copy(env.sunDirection).multiplyScalar(130).add(sun.target.position);
       ambient.color.copy(env.horizon).lerp(color('#b6d9e2'),.35);
-      ambient.groundColor.set(env.night>.5?'#263b4a':'#5b6447'); ambient.intensity=.7+env.daylight*1.25;
+      ambient.groundColor.set(env.night>.5?'#263b4a':'#405a41'); ambient.intensity=.6+env.daylight*.95;
       fill.intensity=.24+env.daylight*.35;
       scene.fog.color.copy(env.fog);
       fireflies.material.uniforms.uOpacity.value=env.night*.92;

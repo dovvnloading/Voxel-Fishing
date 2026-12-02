@@ -274,6 +274,34 @@ export function buildWorld(scene) {
   box('woodDark', -6.8, 1.03, 13, .06, .07, 2.6);
   rope([[-6.8, 1.02, 11.7], [-7.25, 1.02, 11.18], [-6.8, 1.02, 10.72], [-6.35, 1.02, 11.18], [-6.8, 1.02, 11.7]], .045);
 
+  // A little clinker-built rowboat sits just clear of the cottage bank.
+  const boatX = -11.5, boatZ = 16;
+  const hullWidths = [.43, .92, 1.43, 1.74, 1.81, 1.78, 1.58, 1.26];
+  for (let i = 0; i < hullWidths.length; i++) {
+    const z = boatZ - 2.15 + i * .57;
+    const width = hullWidths[i];
+    box(i % 2 ? 'wood' : 'woodLight', boatX, .13, z, width, .14, .55, .91);
+    for (const side of [-1, 1]) {
+      box('woodDark', boatX + side * (width / 2 - .06), .32, z, .15, .39, .59, .95);
+      box('wood', boatX + side * (width / 2 + .005), .51, z, .14, .27, .59, .98);
+      box('woodLight', boatX + side * (width / 2 + .025), .69, z, .2, .1, .61, 1.03);
+      if (i % 2 === 0) box('metal', boatX + side * (width / 2 + .03), .749, z, .055, .018, .055);
+    }
+  }
+  box('woodDark', boatX, .39, boatZ - 2.44, .43, .53, .16);
+  box('woodLight', boatX, .7, boatZ - 2.44, .5, .1, .23);
+  box('wood', boatX, .42, boatZ + 2.14, 1.3, .55, .16, .94);
+  box('woodLight', boatX, .7, boatZ + 2.14, 1.37, .11, .22);
+  for (const seatZ of [-.95, .9]) {
+    box('woodDark', boatX, .37, boatZ + seatZ, 1.32, .17, .35);
+    box('woodLight', boatX, .55, boatZ + seatZ, 1.55, .14, .47, .98);
+  }
+  box('roof', boatX + .1, .69, boatZ + .94, .52, .16, .42, 1.06);
+  box('woodDark', boatX - .1, .8, boatZ + .2, .085, .08, 3.5, 1, .55);
+  box('woodLight', boatX - .92, .8, boatZ - 1.15, .36, .065, .92, 1.06, .55);
+  box('woodLight', boatX + .76, .8, boatZ + 1.62, .24, .1, .11, 1, .55);
+  rope([[boatX + .68, .64, boatZ - .9], [-10.2, .35, 15.45], [-9.9, 1.48, 15.7]], .028);
+
   // The cabin shares the same timber and palette as the docks.
   const cabinX = -20, cabinZ = 22, cabinY = groundHeight(cabinX, cabinZ) + .3;
   box('stoneDark', cabinX, cabinY + .15, cabinZ, 9.8, .7, 8.4);
@@ -281,6 +309,7 @@ export function buildWorld(scene) {
   for (let i = 0; i < 10; i++) {
     const mat = i % 3 === 0 ? 'woodLight' : 'wood';
     box(mat, cabinX, cabinY + .65 + i * .48, cabinZ - 3.77, 8.8 + (i % 2) * .3, .43, .35, .92);
+    box(mat, cabinX, cabinY + .65 + i * .48, cabinZ + 3.77, 8.8 + (i % 2) * .3, .43, .35, .93);
     box(mat, cabinX - 4.35, cabinY + .65 + i * .48, cabinZ, .36, .43, 7.7 + (i % 2) * .25, .86);
     box(mat, cabinX + 4.35, cabinY + .65 + i * .48, cabinZ, .36, .43, 7.7 + (i % 2) * .25, .9);
   }
@@ -301,6 +330,28 @@ export function buildWorld(scene) {
     box('leaf', wx, cabinY + 1.88, front - .27, 1.8, .24, .42);
     for (let j = 0; j < 4; j++) box('petal', wx - .6 + j * .4, cabinY + 2.05, front - .29, .18, .13, .22);
   }
+  // Cross-framed windows on the camera-facing walls keep the cottage inviting.
+  for (const side of [-1, 1]) {
+    const wx = cabinX + side * 2.45, wz = cabinZ + 4;
+    box('woodDark', wx, cabinY + 2.7, wz + .05, 1.98, 2.16, .2);
+    box('window', wx, cabinY + 2.7, wz + .17, 1.57, 1.8, .08);
+    box('woodDark', wx, cabinY + 2.7, wz + .24, .105, 1.88, .1);
+    box('woodDark', wx, cabinY + 2.7, wz + .24, 1.65, .115, .1);
+    box('woodLight', wx, cabinY + 1.65, wz + .18, 2.13, .18, .42);
+    box('woodDark', wx - 1.14, cabinY + 2.7, wz + .03, .29, 1.97, .14);
+    box('woodDark', wx + 1.14, cabinY + 2.7, wz + .03, .29, 1.97, .14);
+  }
+  for (const side of [-1, 1]) {
+    const wx = cabinX + 4.55, wz = cabinZ + side * 1.95;
+    box('woodDark', wx, cabinY + 2.7, wz, .2, 2.12, 1.8);
+    box('window', wx + .12, cabinY + 2.7, wz, .08, 1.76, 1.43);
+    box('woodDark', wx + .19, cabinY + 2.7, wz, .1, 1.86, .105);
+    box('woodDark', wx + .19, cabinY + 2.7, wz, .1, .115, 1.52);
+    box('woodLight', wx + .14, cabinY + 1.66, wz, .43, .18, 1.98);
+  }
+  const cabinGlow = new THREE.PointLight('#ffbd73', 5, 13, 2);
+  cabinGlow.position.set(cabinX + 3.5, cabinY + 2.8, cabinZ + 4.6);
+  group.add(cabinGlow);
   for (let i = 0; i < 7; i++) box('woodLight', cabinX - 4.4 + i * 1.46, cabinY + .55, front - 1.05, 1.39, .25, 2.3, .93 + i * .015);
   for (let i = 0; i < 3; i++) box('wood', cabinX, cabinY + .25 - i * .22, front - 2.35 - i * .4, 2.2, .25, .7);
   box('stoneDark', cabinX + 2.7, cabinY + 8.4, cabinZ + 1.9, 1.22, 3.1, 1.15);
@@ -326,6 +377,22 @@ export function buildWorld(scene) {
     if (groundHeight(x, z) > 0) continue;
     box('lily', x, .045 + i * .001, z, .45 + rand(i, 76) * .35, .035, .43 + rand(i, 77) * .3, .88 + rand(i, 78) * .2, rand(i, 80) * .5);
     if (i % 5 === 0) box('petal', x + .05, .12, z, .17, .12, .17, 1.1);
+  }
+  for (let i = 0; i < 92; i++) {
+    const x = -33 + rand(i, 303) * 34, z = 14 + rand(i, 307) * 21;
+    if ((Math.abs(x + 20) < 6 && Math.abs(z - 22) < 5.6) || (Math.abs(x + 8) < 2.8 && z < 32)) continue;
+    const hx = -124 + Math.round((x + 124) / CELL) * CELL;
+    const hz = -112 + Math.round((z + 112) / CELL) * CELL;
+    const h = groundHeight(hx, hz);
+    if (h < 0) continue;
+    const height = .24 + rand(i, 311) * .38;
+    box('grassLight', x, h + .32 + height / 2, z, .075, height, .11, .95);
+    box('grass', x + .11, h + .31 + height * .37, z + .05, .09, height * .74, .065, 1.04);
+    box('grassLight', x - .12, h + .31 + height * .3, z - .03, .075, height * .6, .085, 1.05);
+    if (i % 3 === 0) {
+      box(i % 2 ? 'petal' : 'flower', x, h + .34 + height, z, .23, .09, .23, 1.02);
+      box('flower', x, h + .4 + height, z, .08, .05, .08, 1.1);
+    }
   }
 
   // Static scenery is uploaded once. Seasonal recoloring never rebuilds it.
@@ -404,9 +471,9 @@ export function buildWorld(scene) {
   littleBox(player, materials.metal, .48, 1.13, -.44, .16, .18, .13);
   const rodTip = new THREE.Vector3().copy(localRodTip).add(player.position);
 
-  const smokeCount = 14;
+  const smokeCount = 7;
   const smokeGeometry = new THREE.BoxGeometry(1, 1, 1);
-  const smokeMaterial = new THREE.MeshBasicMaterial({ color: '#dae0d5', transparent: true, opacity: .16, depthWrite: false });
+  const smokeMaterial = new THREE.MeshBasicMaterial({ color: '#dae0d5', transparent: true, opacity: .055, depthWrite: false });
   const smoke = new THREE.InstancedMesh(smokeGeometry, smokeMaterial, smokeCount);
   smoke.frustumCulled = false;
   group.add(smoke);
@@ -480,20 +547,22 @@ export function buildWorld(scene) {
     for (const light of lanterns) light.intensity = 5 + glow * 30 + Math.sin(t * 3.7 + light.position.x) * .6;
     materials.lantern.emissiveIntensity = 1.8 + glow * 2;
     materials.window.emissiveIntensity = .6 + glow * 2.5;
+    cabinGlow.intensity = 1.2 + glow * 18;
     player.position.y = currentSpot.position.y + Math.sin(t * 1.6) * .012;
     player.updateMatrixWorld(true);
     rodTip.copy(localRodTip).applyMatrix4(player.matrixWorld);
     for (let i = 0; i < smokeCount; i++) {
-      const p = ((t * .07 + i / smokeCount) % 1);
-      const s = .3 + p * 1.55;
-      smokeDummy.position.set(cabinX + 2.7 + p * 3.8 + Math.sin(t * .4 + i) * .15, cabinY + 10.2 + p * 8.2, cabinZ + 1.9 + p * .9);
-      smokeDummy.scale.set(s, s * .65, s);
+      const p = ((t * .042 + i / smokeCount) % 1);
+      const fade = Math.sin(Math.PI * p) ** .7;
+      const s = (.4 + p * 1.8) * fade;
+      smokeDummy.position.set(cabinX + 2.7 + p * 8 + Math.sin(t * .32 + i) * p * .65, cabinY + 10.2 + p * 6.5, cabinZ + 1.9 + p * 2 + Math.cos(t * .23 + i) * p * .35);
+      smokeDummy.scale.set(s * 1.25, s * .34, s);
       smokeDummy.rotation.y = p * .8;
       smokeDummy.updateMatrix();
       smoke.setMatrixAt(i, smokeDummy.matrix);
     }
     smoke.instanceMatrix.needsUpdate = true;
-    smokeMaterial.opacity = .16 * (1 - night * .6);
+    smokeMaterial.opacity = .055 * (1 - night * .6);
     fireflyMaterial.opacity = glow * (currentSeason === 'winter' ? .1 : .8);
     for (let i = 0; i < fireflyCount; i++) {
       const f = fireflySeeds[i];

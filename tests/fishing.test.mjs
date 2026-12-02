@@ -82,7 +82,7 @@ test('resting reduces tension without undoing progress; holding through danger l
   const game = createFishingGame({ storage: memoryStorage(progressedSave()), random: () => .5 });
   game.action();
   until(game, 'bite');
-  game.action();
+  game.setReeling(true);
   tick(game, 3);
   const before = game.getState();
   game.setReeling(false);
@@ -150,7 +150,7 @@ test('upgrades enforce costs and levels, and affect the simulation', () => {
   assert.equal(better.purchase('missing'), false);
   for (const item of UPGRADES) assert.equal(better.purchase(item.id), true);
   assert.equal(better.getState().coins, 890);
-  for (const game of [basic, better]) { game.action(); until(game, 'bite'); game.action(); tick(game, 1); }
+  for (const game of [basic, better]) { game.action(); until(game, 'bite'); game.setReeling(true); tick(game, 1); }
   assert.ok(better.getState().progress > basic.getState().progress);
   assert.ok(better.getState().tension < basic.getState().tension);
   assert.ok(better.getState().waitDuration < basic.getState().waitDuration);
@@ -189,4 +189,25 @@ test('audio is safe without browser support and does not start itself', async ()
   assert.equal(audio.enabled, false);
   assert.equal(audio.volume, .3);
   await audio.dispose();
+});
+
+test('a click hooks without getting stuck held; a pointer or keyboard hold hooks and reels', () => {
+  const clicked = createFishingGame({ storage: null, random: () => .4 });
+  clicked.action();
+  until(clicked, 'bite');
+  clicked.action();
+  assert.equal(clicked.getState().phase, 'reeling');
+  assert.equal(clicked.getState().holding, false);
+  const progress = clicked.getState().progress;
+  tick(clicked, 1);
+  assert.equal(clicked.getState().progress, progress);
+  const held = createFishingGame({ storage: null, random: () => .4 });
+  held.action();
+  until(held, 'bite');
+  held.setReeling(true);
+  assert.equal(held.getState().holding, true);
+  tick(held, 1);
+  assert.ok(held.getState().progress > progress);
+  held.setReeling(false);
+  assert.equal(held.getState().holding, false);
 });

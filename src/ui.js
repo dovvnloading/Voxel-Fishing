@@ -180,6 +180,7 @@ export function createUI(callbacks = {}) {
     dom['catch-card'].innerHTML = `<p class="catch-kicker">${result.newSpecies?'A NEW LITTLE DISCOVERY':result.personalBest?'A PERSONAL BEST':'LOOK WHAT FOUND YOU'}</p><div class="catch-art">${fishIllustration(fish)}</div><h2 class="catch-name">${esc(fish.name || result.name)}</h2><span class="catch-rarity rarity-${esc(fish.rarity)}">${esc(fish.rarity)} catch</span><div class="catch-stats"><div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} <small style="display:inline;font-size:10px;letter-spacing:0">kg</small></strong><small>Weight</small></div><div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} <small style="display:inline;font-size:10px;letter-spacing:0">cm</small></strong><small>Length</small></div><div class="catch-stat"><strong style="color:var(--gold)">+${result.reward||0}</strong><small>Tokens</small></div></div><p class="catch-note">${esc(note)}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('waves')}Let it swim</button><button class="primary-button" data-action="keep">${icon('check')}Keep the catch</button></div>`;
     dom['catch-card'].classList.add('visible');
     dom['action-zone'].style.display = 'none';
+    dom['catch-card'].querySelector('[data-action="keep"]')?.focus({preventScroll:true});
   }
 
   function updateAction() {
@@ -204,8 +205,10 @@ export function createUI(callbacks = {}) {
     dom['action-label'] = $('action-label');
     dom['reel-panel'].classList.toggle('active',phase==='reeling');
     if (phase !== 'caught') {
+      const returnFocus = dom['catch-card'].contains(document.activeElement);
       dom['catch-card'].classList.remove('visible');
       dom['action-zone'].style.display = '';
+      if (returnFocus) dom['action-button'].focus({preventScroll:true});
       lastCatchId = null;
     }
   }
