@@ -1,4 +1,5 @@
 /** Stillwater's deterministic fishing simulation. No rendering or browser dependency. */
+import { castZone, habitatWeight, hookRating, createFight, stepFight, fightSnapshot, fightMessage } from './fight.js';
 export const SAVE_KEY = 'stillwater.save.v1';
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const PERIODS = ['dawn', 'day', 'dusk', 'night'];
@@ -46,7 +47,6 @@ export const UPGRADES = Object.freeze([
 
 const RARITY_WEIGHT = { common: 1, uncommon: .5, rare: .12, legendary: .025 };
 const RARITY_REWARD = { common: 9, uncommon: 17, rare: 33, legendary: 70 };
-const DIFFICULTY = { common: .8, uncommon: 1, rare: 1.2, legendary: 1.38 };
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 const integer = (v, fallback = 0, max = 1000000) => typeof v === 'number' && Number.isFinite(v) ? clamp(Math.floor(v), 0, max) : fallback;
 const round = (n, places = 2) => Number(n.toFixed(places));
@@ -112,7 +112,10 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   let biteDuration = 4.6;
   let nibbleCount = 0;
   let rush = false;
-  let rushSeed = 0;
+  let fight = null;
+  let size = 0;
+  let zone = null;
+  let escapeReason = null;
   let lastMessage = 'A little time, a little patience.';
 
   const emit = (type, data = {}) => onEvent({ type, ...data });
@@ -131,7 +134,8 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     const weights = candidates.map(item => {
       const rarityBonus = item.rarity === 'common' ? 1 : 1 + saved.gear.lure * .42;
       const discoveryBonus = saved.collection[item.id] ? 1 : 1.16;
-      return RARITY_WEIGHT[item.rarity] * rarityBonus * discoveryBonus;
+      const habitat = saved.totalCatches < 2 ? 1 : habitatWeight(item.id, zone);
+      return RARITY_WEIGHT[item.rarity] * rarityBonus * discoveryBonus * habitat;
     });
     let pick = rnd() * weights.reduce((total, value) => total + value, 0);
     for (let i = 0; i < candidates.length; i++) {
@@ -141,32 +145,38 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     return candidates[candidates.length - 1];
   }
 
-  function cast() {
+  function cast(options = {}) {
     if (phase !== 'idle' && phase !== 'escaped') return false;
     tension = 0;
     progress = 0;
     holding = false;
     catchResult = null;
+    fight = null;
+    escapeReason = null;
+    zone = castZone(options?.distance);
     fish = selectFish();
     waitDuration = (saved.totalCatches === 0 ? 2.8 : 3.4 + rnd() * 3.6) * (1 - saved.gear.lure * .065);
     biteDuration = saved.totalCatches < 3 ? 5.2 : 4.6;
     nibbleCount = 0;
-    rushSeed = rnd() * 10;
+    // A fish's size is fixed before the fight and affects its strength.
+    size = (rnd() + rnd()) / 2;
     rush = false;
     lastMessage = 'A small cast. A quiet moment.';
     transition('casting');
-    emit('cast', { spot: saved.spot });
+    emit('cast', { spot: saved.spot, zone });
     return true;
   }
 
   function hook() {
     if (phase !== 'bite') return false;
-    tension = .16;
-    progress = .06;
+    const rating = hookRating(phaseTime, biteDuration);
+    fight = createFight({ fish, size, gear: saved.gear, catches: saved.totalCatches, rating, random: rnd });
+    tension = fight.tension;
+    progress = fight.progress;
     holding = true;
-    lastMessage = 'Hold to reel. Let go when the line gets warm.';
+    lastMessage = rating === 'clean' ? 'Clean hook. Keep a steady pull.' : 'Fish on. Keep a steady pull.';
     transition('reeling');
-    emit('hook', { fish });
+    emit('hook', { fish, rating });
     return true;
   }
 
@@ -174,7 +184,8 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     holding = false;
     rush = false;
     saved.streak = 0;
-    lastMessage = reason === 'tension' ? 'A little too eager. There’s always another fish.' : 'It swam on. The lake has plenty of time.';
+    escapeReason = reason;
+    lastMessage = ({ tension:'The line gave way. Release sooner on the next run.', slack:'The hook slipped free. Keep a little tension next time.', missed:'The bite passed. Watch the float for the next one.', cancelled:'The fish swam free. Ready when you are.' })[reason];
     transition('escaped');
     save();
     emit('escape', { reason, fish });
@@ -184,7 +195,6 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     if (phase !== 'reeling' || !fish) return;
     holding = false;
     rush = false;
-    const size = (rnd() + rnd()) / 2;
     const weight = round(fish.weight[0] + size * (fish.weight[1] - fish.weight[0]));
     const length = round(fish.length[0] + size * (fish.length[1] - fish.length[0]), 1);
     const record = saved.collection[fish.id];
@@ -192,7 +202,8 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     const personalBest = !record || weight > record.bestWeight;
     const discoveryBonus = newSpecies ? 5 : 0;
     const streakBonus = Math.min(6, Math.floor((saved.streak + 1) / 3));
-    const reward = RARITY_REWARD[fish.rarity] + Math.round(size * 6) + discoveryBonus + streakBonus;
+    const skillBonus = (fight?.rating === 'clean' ? 2 : 0) + (fight?.clean && !fight.tutorial ? 2 : 0);
+    const reward = RARITY_REWARD[fish.rarity] + Math.round(size * 6) + discoveryBonus + streakBonus + skillBonus;
     const now = new Date().toISOString();
     const unlockedBefore = SPOTS.filter(spot => spot.unlock <= saved.totalCatches).map(spot => spot.id);
     saved.totalCatches += 1;
@@ -208,7 +219,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       lastCaught: now,
     };
     const unlocked = SPOTS.filter(spot => spot.unlock <= saved.totalCatches && !unlockedBefore.includes(spot.id));
-    catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, unlocked: unlocked.map(spot => spot.id), resolved: false };
+    catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, skillBonus, hookRating: fight?.rating, cleanFight: fight?.clean ?? false, unlocked: unlocked.map(spot => spot.id), resolved: false };
     progress = 1;
     lastMessage = newSpecies ? 'A new page for your field journal.' : personalBest ? 'Your biggest one yet. What a lovely surprise.' : 'One more little story from the lake.';
     transition('caught');
@@ -226,6 +237,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     const result = { ...catchResult };
     lastMessage = released ? 'Back to the lake. The memory is yours to keep.' : 'Safely in your journal. Ready for one more?';
     fish = null;
+    fight = null;
     tension = 0;
     progress = 0;
     transition('idle');
@@ -237,18 +249,13 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   function message() {
     if (phase === 'waiting') return nibbleCount > 0 ? 'A little ripple. Something is curious…' : 'Breathe. Watch the ripples.';
     if (phase === 'bite') return 'A bite! Give your line a gentle pull.';
-    if (phase === 'reeling') {
-      if (tension > .76) return 'Easy now. Release to soften the line.';
-      if (rush) return 'A little dash! Give it some room.';
-      if (!holding) return 'Nice and easy. Hold to bring it closer.';
-      return 'That’s it. A little closer.';
-    }
+    if (phase === 'reeling' && fight) return fightMessage(fight, holding);
     return lastMessage;
   }
 
   const api = {
-    action() {
-      if (phase === 'idle' || phase === 'escaped') return cast();
+    action(options) {
+      if (phase === 'idle' || phase === 'escaped') return cast(options);
       if (phase === 'bite') {
         const hooked = hook();
         // A click arrives after pointerup. It hooks the fish but must not leave
@@ -256,10 +263,21 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         holding = false;
         return hooked;
       }
-      if (phase === 'reeling') { holding = true; return true; }
+      // A one-shot click must never latch the reel on. Holds use setReeling.
+      if (phase === 'reeling') return false;
       return false;
     },
     cast,
+    cancelCast() {
+      if (phase === 'reeling' || phase === 'bite') { escape('cancelled'); return true; }
+      if (phase !== 'casting' && phase !== 'waiting') return false;
+      fish = null; fight = null; holding = false; rush = false;
+      tension = 0; progress = 0; nibbleCount = 0;
+      transition('idle');
+      lastMessage = 'Line retrieved. Try another cast.';
+      emit('cancel');
+      return true;
+    },
     setReeling(value) {
       if (value && phase === 'bite') return hook();
       holding = phase === 'reeling' && Boolean(value);
@@ -280,24 +298,16 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       } else if (phase === 'bite' && phaseTime >= biteDuration) {
         escape('missed');
       } else if (phase === 'reeling') {
-        const difficulty = saved.totalCatches === 0 ? .63 : DIFFICULTY[fish.rarity];
-        const wave = Math.sin(phaseTime * 1.7 + rushSeed) * .5 + .5;
-        const wasRushing = rush;
-        rush = saved.totalCatches >= 2 && wave > .88 && phaseTime > 2;
-        if (rush && !wasRushing) emit('rush');
-        if (holding) {
-          tension += dt * ((.075 + difficulty * .055 + (rush ? .11 : 0)) * (1 - saved.gear.line * .15));
-          progress += dt * ((.085 + saved.gear.rod * .019) / difficulty) * (rush ? .78 : 1);
-        } else {
-          tension -= dt * (.30 + saved.gear.line * .035);
-          // No progress is lost while resting. Patience is always valid.
-        }
-        tension = clamp(tension, .04, 1);
-        progress = clamp(progress, 0, 1);
-        if (tension >= 1) escape('tension');
-        else if (progress >= 1) land();
+        const events = stepFight(fight, dt, holding);
+        tension = fight.tension;
+        progress = fight.progress;
+        rush = fight.move === 'run';
+        for (const type of events) emit(type, { style: fight.profile.label });
+        if (fight.outcome === 'land') land();
+        else if (fight.outcome) escape(fight.outcome);
       } else if (phase === 'escaped' && phaseTime >= 3.2) {
         fish = null;
+        fight = null;
         tension = 0;
         progress = 0;
         transition('idle');
@@ -315,6 +325,8 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       if (saved.spot === id) return true;
       saved.spot = id;
       fish = null;
+      fight = null;
+      zone = null;
       holding = false;
       tension = 0;
       progress = 0;
@@ -326,7 +338,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     },
     purchase(id) {
       const upgrade = UPGRADES.find(item => item.id === id);
-      if (!upgrade || phase === 'reeling' || phase === 'bite') return false;
+      if (!upgrade || !['idle', 'escaped', 'caught'].includes(phase)) return false;
       const level = saved.gear[id];
       const cost = upgrade.costs[level];
       if (level >= upgrade.maxLevel || cost === undefined || saved.coins < cost) return false;
@@ -353,7 +365,9 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         unlockedSpots: SPOTS.filter(item => item.unlock <= saved.totalCatches).map(item => item.id),
         speciesCount: Object.keys(saved.collection).length,
         level: 1 + Math.floor(saved.totalCatches / 5),
-        rush, biteRemaining: phase === 'bite' ? Math.max(0, biteDuration - phaseTime) : 0,
+        rush, castZone: zone, escapeReason,
+        fight: phase === 'reeling' && fight ? fightSnapshot(fight) : null,
+        biteRemaining: phase === 'bite' ? Math.max(0, biteDuration - phaseTime) : 0,
         biteDuration, waitDuration, nibbleCount, persistenceAvailable,
       };
     },

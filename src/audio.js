@@ -143,18 +143,22 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       if (typeof value.night === 'boolean') environment.night = value.night ? 1 : 0;
       if (typeof value.wind === 'number') environment.wind = Math.max(0, Math.min(1, value.wind));
     },
-    event(name) {
+    event(name, data = {}) {
       if (!context || !enabled || context.state !== 'running') return;
       if (name === 'cast') { splash(.34, .1, 1300); tone(410, .22, .016, 0, 200); }
       else if (name === 'splash' || name === 'release') { splash(.48, .24, 680); tone(220, .23, .05, 0, 65); tone(360, .16, .025, .11, 115); }
       else if (name === 'nibble') { tone(300, .12, .035, 0, 120); splash(.1, .065, 800); }
       else if (name === 'bite') { tone(659.25, .42, .07); tone(880, .55, .055, .16); splash(.2, .13, 900); }
-      else if (name === 'hook') { tone(440, .18, .045, 0, 660); splash(.26, .1, 700); }
+      else if (name === 'hook') { tone(440, .18, .045, 0, 660); if(data.rating==='clean')tone(880,.24,.028,.10); splash(.26, .1, 700); }
       else if (name === 'reel') {
-        if (context.currentTime - lastReel < .14) return;
+        const tension=Number.isFinite(data.tension)?Math.max(0,Math.min(1,data.tension)):0;
+        if (context.currentTime - lastReel < .16-tension*.065) return;
         lastReel = context.currentTime;
-        tone(135 + Math.random() * 20, .045, .024, 0, 90, 'triangle');
-      } else if (name === 'rush') splash(.32, .14, 520);
+        tone(135+tension*95+Math.random()*12,.045,.024+tension*.012,0,90+tension*40,'triangle');
+      } else if (name === 'tell') { tone(245,.12,.025,0,180); tone(310,.12,.025,.15,220); }
+      else if (name === 'rush') { splash(.40,.18,520); tone(160,.22,.025,0,100); }
+      else if (name === 'recover') tone(523.25,.25,.022,0,440);
+      else if (name === 'cancel') tone(330,.18,.022,0,220);
       else if (name === 'catch') {
         splash(.5, .18, 680);
         for (const [i, note] of [587.33, 739.99, 880, 1174.66].entries()) tone(note, .85, .045, i * .13);

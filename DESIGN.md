@@ -17,11 +17,11 @@ A complete, immediately playable browser fishing retreat. The lake is the hero: 
 
 1. Cast with a click, tap, or Space.
 2. Watch the float and listen for a bite.
-3. Hook the fish, then hold to reel and release to ease tension.
+3. Hook the fish during the bite window. Hold to reel in the safe band, read the fish's tell, release during the run, then reel on recovery.
 4. Record the catch, keep or release it, and earn gentle progression.
 5. Discover seasonal species, improve gear, and open new fishing spots.
 
-The loop is forgiving. There is no death, consumable bait, or currency loss for a missed bite. An illustrated journal, three locations, gear upgrades, and local saved progress give short sessions continuity.
+The first two catches teach the basic rhythm without sustained-slack penalties or runs. Later fights use five species archetypes, variable size, distance-based habitat preferences, and stamina. Sustained high tension can snap the line; prolonged slack can loosen a hook. A clean hook and controlled fight each grant two bonus tokens. Aborting before a bite is free; abandoning a bite or fight resets the catch streak but never costs tokens. Tackle is fixed for the active cast. There is no death, consumable bait, or currency loss for a missed bite. An illustrated journal, three locations, gear upgrades, and local saved progress give short sessions continuity.
 
 ## Implementation
 

@@ -107,6 +107,22 @@ try{
         await nextFrame(page,s=>{assert.equal(s.season,'winter');assert.equal(s.hour,23);});
         await page.locator('#action-button').click();
         await nextFrame(page,s=>assert.ok(['casting','waiting','bite'].includes(s.phase)));
+        // Exercise the real fishing HUD and physical input, not a debug mutation.
+        await page.waitForFunction(()=>window.stillwaterDiagnostics?.().phase==='bite',null,{timeout:120000});
+        await page.locator('#bite-window').waitFor({state:'visible',timeout:15000});
+        await page.keyboard.down('Space');
+        await page.waitForFunction(()=>{const f=window.stillwaterDiagnostics?.().fishing;return f?.phase==='reeling'&&f.holding&&f.progress>.1;},null,{timeout:30000});
+        await page.keyboard.up('Space');
+        await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
+        assert.ok(await page.locator('#stamina-meter').isVisible());
+        const before=(await state(page)).fishing.progress;
+        await page.locator('#action-button').hover();
+        await page.mouse.down();
+        await page.waitForFunction(p=>{const f=window.stillwaterDiagnostics?.().fishing;return f?.holding&&f.progress>p;},before,{timeout:30000});
+        await page.mouse.up();
+        await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
+        await page.locator('#cancel-cast').click();
+        await nextFrame(page,s=>{assert.equal(s.phase,'escaped');assert.equal(s.fishing.escapeReason,'cancelled');assert.equal(s.fishing.totalCatches,12);assert.equal(s.fishing.coins,0);});
       }
       assert.deepEqual(sceneErrors,[]);
       report.push({name,status:'pass',snapshot:snap,metrics});

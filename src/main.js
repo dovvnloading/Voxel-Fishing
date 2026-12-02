@@ -29,16 +29,18 @@ let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,shadowAccumulato
 let renderedFrames=0;
 const pointer=new THREE.Vector2(),cameraGoal=new THREE.Vector3(36,32,62),lookGoal=new THREE.Vector3(0,5,-18),cameraBase=cameraGoal.clone(),lookBase=lookGoal.clone();
 const game=createFishingGame({onEvent(event){
-  audio.event(event.type);
+  audio.event(event.type,event);
   if(event.type==='upgrade')ui?.toast(`${event.name} is ready for the next cast.`);
-  if(event.type==='escape')ui?.toast(event.reason==='tension'?'A little more slack next time. There’s always another fish.':'A missed bite. A perfectly good excuse to cast again.');
-  if(event.type==='release'&&lake)lake.splash(lake.target.x,lake.target.z,.7);
+  if(event.type==='escape')ui?.toast(({tension:'The line gave way. Release sooner on the next run.',slack:'The hook slipped free. Keep a little tension next time.',missed:'The bite passed. Watch the float for the next one.',cancelled:'The fish swam free.'})[event.reason]||'Ready for another cast.');
+  if(event.type==='release'&&lake)lake.splash(lake.bobber.position.x,lake.bobber.position.z,.7);
   if(event.type==='spot')moveToSpot(event.spot);
 }});
 function wakeAudio(){if(environment.sound)audio.unlock();}
-function act(){if(environment.photoMode)return;wakeAudio();game.action();}
-function reelStart(){if(environment.photoMode)return;wakeAudio();game.setReeling(true);}
-function reelEnd(){game.setReeling(false);}
+function syncFishingUI(){ui?.update(game.getState(),environment);}
+function act(){if(environment.photoMode)return;wakeAudio();const distance=lake&&world?Math.hypot(lake.target.x-world.player.position.x,lake.target.z-world.player.position.z):undefined;game.action({distance});syncFishingUI();}
+function reelStart(){if(environment.photoMode)return;wakeAudio();game.setReeling(true);syncFishingUI();}
+function reelEnd(){game.setReeling(false);syncFishingUI();}
+function cancelFishing(){if(environment.photoMode)return;game.cancelCast();syncFishingUI();}
 function setSeason(season){if(!SEASONS.includes(season))return;environment.season=season;world?.setSeason(season);if(renderer)renderer.shadowMap.needsUpdate=true;game.setEnvironment({season});saveSettings();}
 function setTime(period){if(presets[period]===undefined)return;environment.hour=presets[period];environment.autoTime=false;if(renderer)renderer.shadowMap.needsUpdate=true;saveSettings();}
 function setPhoto(enabled){environment.photoMode=enabled??!environment.photoMode;ui?.setPhotoMode(environment.photoMode);game.setReeling(false);}
@@ -46,7 +48,7 @@ function moveToSpot(id){
   if(!world)return;const aliases={pines:'pine',moonfall:'moon'};const spot=world.spots.find(s=>s.id===id)||world.spots.find(s=>s.id===aliases[id])||world.spots[0];
   world.movePlayer(spot.id);lake.setTarget(spot.cast.x,spot.cast.z);frameSpot(spot);desiredZoom=1;
 }
-ui=createUI({onAction:act,onReelStart:reelStart,onReelEnd:reelEnd,onKeep:()=>{game.keepCatch();},onRelease:()=>{game.releaseCatch();},onSeason:setSeason,onTime:setTime,onAutoTime:value=>{environment.autoTime=Boolean(value);saveSettings();},onSpot:id=>{if(!game.setSpot(id))ui.toast('Finish this cast before finding another spot.');},onUpgrade:id=>{if(!game.purchase(id))ui.toast('A few more catches will get you there.');},onSound:value=>{environment.sound=typeof value==='boolean'?value:!environment.sound;audio.setEnabled(environment.sound);if(environment.sound)audio.unlock();saveSettings();},onQuality:quality=>{environment.quality=quality;applyQuality();saveSettings();},onMotion:value=>{environment.reducedMotion=Boolean(value);saveSettings();},onPhoto:value=>setPhoto(value)});
+ui=createUI({onAction:act,onReelStart:reelStart,onReelEnd:reelEnd,onCancel:cancelFishing,onKeep:()=>{game.keepCatch();},onRelease:()=>{game.releaseCatch();},onSeason:setSeason,onTime:setTime,onAutoTime:value=>{environment.autoTime=Boolean(value);saveSettings();},onSpot:id=>{if(!game.setSpot(id))ui.toast('Finish this cast before finding another spot.');},onUpgrade:id=>{if(!game.purchase(id))ui.toast('A few more catches will get you there.');},onSound:value=>{environment.sound=typeof value==='boolean'?value:!environment.sound;audio.setEnabled(environment.sound);if(environment.sound)audio.unlock();saveSettings();},onQuality:quality=>{environment.quality=quality;applyQuality();saveSettings();},onMotion:value=>{environment.reducedMotion=Boolean(value);saveSettings();},onPhoto:value=>setPhoto(value)});
 ui.setLoading(12,'Finding a quiet place…');ui.update(game.getState(),environment);
 function applyQuality(){
   if(!renderer)return;const quality=environment.quality;
@@ -80,6 +82,7 @@ async function boot(){
     if(diagnostics)Object.defineProperty(window,'stillwaterDiagnostics',{configurable:true,value:()=>({
       renderedFrames,quality:environment.quality,season:environment.season,hour:environment.hour,
       spot:game.getState().spot,phase:game.getState().phase,photoMode:environment.photoMode,
+      fishing:game.getState(),
       contextLost:renderer.getContext().isContextLost(),
       camera:camera.position.toArray(),target:lookBase.toArray(),
       cameraRemaining:cameraBase.distanceTo(cameraGoal)+lookBase.distanceTo(lookGoal),
@@ -110,8 +113,8 @@ function tick(dt){
   if(lastPeriod!==environment.period){game.setEnvironment({period:environment.period});lastPeriod=environment.period;}
   visualTime+=dt*(environment.reducedMotion?.25:1);
   const light=lightingAt(environment.hour,environment.season),state=game.getState();
-  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light);lake.update(visualTime,dt,light,state,world.rodTip);
-  audio.setEnvironment({night:light.night,wind:.35});audio.update(elapsed);if(state.holding)audio.event('reel');
+  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,environment.reducedMotion);lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion);
+  audio.setEnvironment({night:light.night,wind:.35});audio.update(elapsed);if(state.holding&&!paused)audio.event('reel',{tension:state.tension});
   const blend=1-Math.exp(-dt*2.4);cameraBase.lerp(cameraGoal,blend);lookBase.lerp(lookGoal,blend);zoom=THREE.MathUtils.lerp(zoom,desiredZoom,blend);
   camera.position.copy(cameraBase).sub(lookBase).multiplyScalar(zoom).add(lookBase);
   if(!environment.reducedMotion){camera.position.x+=pointer.x*.48;camera.position.y+=pointer.y*.22;}
@@ -126,20 +129,21 @@ function setupInput(canvas){
   canvas.addEventListener('pointermove',event=>{pointer.set(event.clientX/innerWidth*2-1,1-event.clientY/innerHeight*2);});
   canvas.addEventListener('pointerleave',()=>pointer.set(0,0));
   canvas.addEventListener('pointerdown',event=>{
-    if(ui.isModalOpen()||environment.photoMode)return;canvas.setPointerCapture(event.pointerId);
+    if(ui.isModalOpen()||environment.photoMode||event.button!==0||event.isPrimary===false)return;canvas.setPointerCapture(event.pointerId);
     const s=game.getState();
     if(s.phase==='idle'||s.phase==='escaped'){
       ray.setFromCamera(new THREE.Vector2(event.clientX/innerWidth*2-1,1-event.clientY/innerHeight*2),camera);
-      if(ray.ray.intersectPlane(plane,intersection)&&intersection.distanceTo(world.player.position)<26&&intersection.distanceTo(world.player.position)>4&&world.groundHeight(intersection.x,intersection.z)<0)lake.setTarget(intersection.x,intersection.z);
-      act();
+      if(ray.ray.intersectPlane(plane,intersection)&&intersection.distanceTo(world.player.position)<26&&intersection.distanceTo(world.player.position)>4&&world.groundHeight(intersection.x,intersection.z)<0){lake.setTarget(intersection.x,intersection.z);act();}
+      else ui.toast('Choose water within reach, or use Cast your line.');
     }else if(s.phase==='bite'||s.phase==='reeling')reelStart();
   });
-  canvas.addEventListener('pointerup',reelEnd);canvas.addEventListener('pointercancel',reelEnd);
+  canvas.addEventListener('pointerup',reelEnd);canvas.addEventListener('pointercancel',reelEnd);canvas.addEventListener('lostpointercapture',reelEnd);
   canvas.addEventListener('wheel',event=>{event.preventDefault();desiredZoom=THREE.MathUtils.clamp(desiredZoom+event.deltaY*.00035,.72,1.3);},{passive:false});
   window.addEventListener('keydown',event=>{
     if(event.target instanceof Element&&event.target.matches('input,select,textarea'))return;
     if(event.code==='Escape'&&environment.photoMode){setPhoto(false);return;}
     if(ui.isModalOpen())return;
+    if(event.code==='Escape'&&!event.repeat){cancelFishing();return;}
     if(event.code==='Space'&&event.target instanceof Element&&event.target.closest('button')?.id!=='action-button'&&event.target.closest('button'))return;
     if(!event.repeat&&['KeyJ','KeyG','KeyT'].includes(event.code)){ui.openPanel({KeyJ:'journal',KeyG:'gear',KeyT:'environment'}[event.code]);return;}
     if(event.code==='Space'){event.preventDefault();if(event.repeat)return;const state=game.getState();if(state.phase==='bite'||state.phase==='reeling')reelStart();else act();}

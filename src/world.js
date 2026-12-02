@@ -454,10 +454,54 @@ export function buildWorld(scene) {
     new THREE.Vector3(.48, 1.08, -.35), new THREE.Vector3(.56, 1.8, -1.18),
     new THREE.Vector3(.62, 2.5, -2.05), localRodTip,
   ]);
-  const rod = new THREE.Mesh(new THREE.TubeGeometry(rodCurve, 18, .026, 5, false), materials.woodDark);
-  player.add(rod);
+  // The rod is rigged around the hand, with a continuous tip bend under load.
+  const rodHandle = new THREE.Vector3(.48,1.08,-.35);
+  const rodPivot = new THREE.Group();
+  rodPivot.position.copy(rodHandle);
+  player.add(rodPivot);
+  const rodGeometry = new THREE.TubeGeometry(rodCurve, 18, .026, 5, false);
+  rodGeometry.translate(-rodHandle.x,-rodHandle.y,-rodHandle.z);
+  const rod = new THREE.Mesh(rodGeometry, materials.woodDark);
+  rod.frustumCulled=false;
+  rodPivot.add(rod);
   littleBox(player, materials.metal, .48, 1.13, -.44, .16, .18, .13);
-  const rodTip = new THREE.Vector3().copy(localRodTip).add(player.position);
+  const rodTip = new THREE.Vector3();
+  const restTip = localRodTip.clone().sub(rodHandle);
+  const rodVertices = rodGeometry.attributes.position;
+  rodVertices.setUsage(THREE.DynamicDrawUsage);
+  const rodRest = rodVertices.array.slice();
+  let flex=0,sideFlex=0;
+  function updateRodTip(){
+    rodTip.copy(restTip);
+    rodTip.y-=flex*.48;
+    rodTip.x+=sideFlex*.36;
+    rodTip.applyMatrix4(rodPivot.matrixWorld);
+  }
+  function poseRod(dt,state,motion){
+    const reeling=state?.phase==='reeling';
+    const casting=state?.phase==='casting';
+    const phaseTime=state?.phaseTime||0;
+    const strength=motion?.5:1;
+    const castSwing=casting?Math.sin(Math.min(1,phaseTime/1.05)*Math.PI*2)*.40:0;
+    const hookLift=reeling?Math.max(0,1-phaseTime/.35)*.25:0;
+    const pitch=(castSwing+hookLift+(reeling&&state.holding?.10+state.tension*.18:0))*strength;
+    const desiredFlex=reeling?state.tension*strength:0;
+    const desiredSide=reeling?(state.fight?.sway||0)*state.tension*strength:0;
+    const blend=1-Math.exp(-dt*9);
+    rodPivot.rotation.x=THREE.MathUtils.lerp(rodPivot.rotation.x,pitch,blend);
+    const nextFlex=THREE.MathUtils.lerp(flex,desiredFlex,blend);
+    const nextSide=THREE.MathUtils.lerp(sideFlex,desiredSide,blend);
+    if(Math.abs(nextFlex-flex)+Math.abs(nextSide-sideFlex)>.0001){
+      flex=nextFlex;sideFlex=nextSide;
+      for(let i=0;i<rodRest.length;i+=3){
+        const bend=THREE.MathUtils.clamp(-rodRest[i+2]/2.5,0,1)**2;
+        rodVertices.array[i]=rodRest[i]+sideFlex*.36*bend;
+        rodVertices.array[i+1]=rodRest[i+1]-flex*.48*bend;
+      }
+      rodVertices.needsUpdate=true;
+      rodGeometry.computeVertexNormals();
+    }
+  }
 
   const smokeCount = 7;
   const smokeGeometry = new THREE.BoxGeometry(1, 1, 1);
@@ -519,12 +563,12 @@ export function buildWorld(scene) {
     player.position.set(spot.position.x, spot.position.y, spot.position.z);
     player.rotation.y = spot.facing || 0;
     player.updateMatrixWorld(true);
-    rodTip.copy(localRodTip).applyMatrix4(player.matrixWorld);
+    updateRodTip();
     return spot;
   }
 
   const smokeDummy = new THREE.Object3D();
-  function update(t, dt, env = {}) {
+  function update(t, dt, env = {}, fishingState = null, reducedMotion = false) {
     if (env.season && env.season !== currentSeason) setSeason(env.season);
     mountains.update(env);
     const night = env.night ?? (1 - (env.daylight ?? 1));
@@ -534,8 +578,9 @@ export function buildWorld(scene) {
     materials.window.emissiveIntensity = .6 + glow * 2.5;
     cabinGlow.intensity = 1.2 + glow * 18;
     player.position.y = currentSpot.position.y + Math.sin(t * 1.6) * .012;
+    poseRod(dt,fishingState,reducedMotion);
     player.updateMatrixWorld(true);
-    rodTip.copy(localRodTip).applyMatrix4(player.matrixWorld);
+    updateRodTip();
     for (let i = 0; i < smokeCount; i++) {
       const p = ((t * .042 + i / smokeCount) % 1);
       const fade = Math.sin(Math.PI * p) ** .7;

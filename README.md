@@ -15,7 +15,7 @@ A peaceful, full-screen voxel fishing game on an alpine lake. Cast a little. Sta
 - Reflective, animated water, terraced shores, dense voxel forests, a cabin, mountain silhouettes, and warm dock lanterns.
 - A drifting day/night cycle with dawn, daylight, golden-hour, and night presets; stars, northern lights, and fireflies after dark.
 - Four seasons with changing foliage, blossoms, falling leaves, and snow.
-- Twenty fish, including seasonal and nocturnal rarities.
+- Twenty fish, including seasonal and nocturnal rarities, with five fight archetypes, size-dependent resistance, telegraphed runs, stamina, hook timing, and cast-distance preferences.
 - Three fishing spots: Willow Pier, Pinehaven (5 catches), and Moonfall Cove (12 catches).
 - Rod, line, and lure upgrades, a fish journal, personal records, and browser-local saves.
 - Locally synthesized water, wind, birds, and gentle fishing effects. Audio begins after a user gesture.
@@ -26,13 +26,14 @@ A peaceful, full-screen voxel fishing game on an alpine lake. Cast a little. Sta
 1. Click **Cast your line**, tap the lake, or press **Space**.
 2. Wait for the float to dip and the **A little nibble!** cue.
 3. Click or press **Space** to hook the fish.
-4. **Hold** to reel. **Release** when tension rises. Resting never loses progress.
+4. Hook early in the bite window for a small skill bonus. **Hold** to reel in the safe band; **release** for a fish's run and reel during recovery. The first two catches are forgiving. Later, sustained red-line tension can break the line and prolonged slack can loosen the hook.
 5. Keep your catch or let it swim. Both choices earn the same tokens and journal discovery.
 
 | Control | Action |
 | --- | --- |
 | Space | Cast, hook, hold to reel |
-| Mouse / touch | Cast or hold the fishing button |
+| Mouse / touch | Aim a cast in reachable water, or hold the fishing button |
+| Escape (while fishing) | Retrieve the line / let the hooked fish go |
 | J | Field journal |
 | G | Tackle box |
 | T | Time and season |
@@ -61,6 +62,7 @@ Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, bu
 - `src/atmosphere.js` — sky, stars, aurora, sun/moon lighting, and particles.
 - `src/lake.js` — reflections, water normals, fishing line, bobber, ripples, splashes, and fish silhouettes.
 - `src/fishing.js` — fishing state, species rules, progression, and validated saves.
+- `src/fight.js` — deterministic fish behavior profiles, hook timing, stamina, tension, slack, and fight outcomes.
 - `src/timing.js` — frame-independent simulation and protection against long pauses.
 - `src/audio.js` — user-gesture-gated Web Audio synthesis.
 - `src/ui.js` / `src/style.css` — responsive interface and journal.

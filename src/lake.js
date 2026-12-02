@@ -42,6 +42,9 @@ export function createLake(scene, mobile = false) {
   const lineGeo=new THREE.BufferGeometry();lineGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(99),3));
   const line=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:'#f5e8bb',transparent:true,opacity:.63,depthWrite:false}));line.frustumCulled=false;line.renderOrder=4;scene.add(line);line.visible=false;
   const fishGeo=new THREE.BufferGeometry();fishGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-.65,0,0,-.25,0,.2,.5,0,0, -.65,0,0,.5,0,0,-.25,0,-.2, .4,0,0,.8,0,.18,.8,0,-.18]),3));fishGeo.computeVertexNormals();
+  const hookedShadow=new THREE.Mesh(fishGeo,new THREE.MeshBasicMaterial({color:'#102f35',side:THREE.DoubleSide,transparent:true,opacity:.35,depthWrite:false}));
+  hookedShadow.visible=false;hookedShadow.renderOrder=3;scene.add(hookedShadow);
+  const lineCalm=new THREE.Color('#f5e8bb'),lineStrained=new THREE.Color('#e7a17e');
   const fishCount=22;
   const fishMesh=new THREE.InstancedMesh(fishGeo,new THREE.MeshBasicMaterial({color:'#102f35',side:THREE.DoubleSide,transparent:true,opacity:.18,depthWrite:false}),fishCount);fishMesh.renderOrder=3;fishMesh.frustumCulled=false;scene.add(fishMesh);
   const fishSeeds=Array.from({length:fishCount},(_,i)=>({x:Math.sin(i*8.74)*37,z:-14+Math.cos(i*3.31)*29,phase:i*2.312,speed:.08+(i%5)*.015}));
@@ -49,24 +52,66 @@ export function createLake(scene, mobile = false) {
   const glintCount=85;
   const glints=new THREE.InstancedMesh(glintGeo,new THREE.MeshBasicMaterial({color:'#f8e9b2',transparent:true,opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}),glintCount);glints.frustumCulled=false;glints.renderOrder=4;scene.add(glints);
   const glintSeeds=Array.from({length:glintCount},(_,i)=>({x:Math.sin(i*9.72)*55,z:-15+Math.cos(i*5.18)*60,p:i*3.79}));
-  let lastAmbient=0,lastBobber=0,phase='idle';
+  let lastAmbient=0,lastBobber=0,phase='idle',lastNibble=0,lastMove='';
   const target=new THREE.Vector3(-4,0,-5),castOrigin=new THREE.Vector3();
   return {
     water,bobber,target,splash,ripple,
     setTarget(x,z){target.set(x,0,z);},
-    update(t,dt,env,state,rodTip){
+    update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false){
       water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;
-      if(state.phase!==phase){if(state.phase==='casting')castOrigin.copy(rodTip);if(state.phase==='waiting')splash(target.x,target.z,.65);if(state.phase==='bite')splash(target.x,target.z,.45);if(state.phase==='caught')splash(target.x,target.z,1.7);phase=state.phase;}
-      const active=['casting','waiting','bite','reeling'].includes(state.phase);bobber.visible=line.visible=active;
+      if(state.phase!==phase){
+        if(state.phase==='casting'){castOrigin.copy(rodTip);lastNibble=0;lastMove='';}
+        if(state.phase==='waiting')splash(target.x,target.z,.65);
+        if(state.phase==='bite')splash(target.x,target.z,.55);
+        if(state.phase==='caught')splash(bobber.position.x,bobber.position.z,1.35);
+        phase=state.phase;
+      }
+      const active=['casting','waiting','bite','reeling'].includes(state.phase);
+      bobber.visible=line.visible=active;
+      hookedShadow.visible=state.phase==='bite'||state.phase==='reeling';
       if(active){
-        const casting=state.phase==='casting';
-        if(casting){const f=Math.min(1,state.phaseTime/1);bobber.position.lerpVectors(castOrigin,target,f);bobber.position.y+=Math.sin(f*Math.PI)*5+.05;}
-        else{bobber.position.copy(target);bobber.position.y=.03+Math.sin(t*3.1)*.035;if(state.phase==='bite')bobber.position.y+=Math.sin(t*18)*.13-.05;if(state.phase==='reeling'){bobber.position.x+=Math.sin(t*3.4)*.45;bobber.position.z+=Math.cos(t*2.7)*.28;bobber.position.y+=Math.sin(t*15)*.05;}}
-        bobber.rotation.z=Math.sin(t*2)*.09+(state.phase==='bite'?Math.sin(t*16)*.2:0);
+        const casting=state.phase==='casting', reeling=state.phase==='reeling';
+        const motion=reducedMotion?.45:1;
+        const oldX=bobber.position.x,oldZ=bobber.position.z;
+        const dx=target.x-rodTip.x,dz=target.z-rodTip.z,distance=Math.max(.01,Math.hypot(dx,dz));
+        if(casting){
+          const f=Math.min(1,state.phaseTime/1.05);
+          bobber.position.lerpVectors(castOrigin,target,f);
+          bobber.position.y+=Math.sin(f*Math.PI)*THREE.MathUtils.clamp(distance*.29,2.5,6)+.05;
+        }else{
+          bobber.position.copy(target);
+          bobber.position.y=.03+Math.sin(t*3.1)*.035;
+          if(state.phase==='waiting'&&state.nibbleCount){
+            const since=state.phaseTime-state.waitDuration*(state.nibbleCount===1?.52:.82);
+            if(since<.6)bobber.position.y-=Math.sin(Math.max(0,since)/.6*Math.PI)*.12*motion;
+            if(state.nibbleCount!==lastNibble){ripple(target.x,target.z,.45+state.nibbleCount*.15,1.2);lastNibble=state.nibbleCount;}
+          }
+          if(state.phase==='bite')bobber.position.y+=Math.sin(state.phaseTime*15)*.085*motion-.12;
+          if(reeling){
+            const f=state.progress*Math.min(.86,Math.max(0,1-1.7/distance));
+            const sway=(state.fight?.sway||0)*Math.min(1.8,distance*.12)*(1-state.progress*.65)*motion;
+            const nx=target.x-dx*f-dz/distance*sway,nz=target.z-dz*f+dx/distance*sway;
+            if(!groundHeight||groundHeight(nx,nz)<0){bobber.position.x=nx;bobber.position.z=nz;}
+            else if(groundHeight(oldX,oldZ)<0){bobber.position.x=oldX;bobber.position.z=oldZ;}
+            bobber.position.y+=Math.sin(t*15)*.035*motion-state.tension*.09;
+            if(state.fight?.move==='run'&&lastMove!=='run')splash(bobber.position.x,bobber.position.z,.75*motion);
+            lastMove=state.fight?.move||'';
+          }
+        }
+        bobber.rotation.z=Math.sin(t*2)*.09*motion+(state.phase==='bite'?Math.sin(state.phaseTime*16)*.2*motion:0)+(reeling?(state.fight?.sway||0)*.25*motion:0);
+        if(hookedShadow.visible){
+          hookedShadow.position.set(bobber.position.x+dx/distance*.5,.025,bobber.position.z+dz/distance*.5);
+          hookedShadow.rotation.y=Math.atan2(-dz,dx);
+          hookedShadow.scale.setScalar(reeling?1.2+(state.fight?.pull||0)*.2:1);
+          hookedShadow.material.opacity=.18+env.daylight*.18;
+        }
         const pos=lineGeo.attributes.position.array;
-        for(let i=0;i<33;i++){const f=i/32,j=i*3;pos[j]=THREE.MathUtils.lerp(rodTip.x,bobber.position.x,f);pos[j+1]=THREE.MathUtils.lerp(rodTip.y,bobber.position.y+.32,f)-Math.sin(f*Math.PI)*(casting?.25:.45);pos[j+2]=THREE.MathUtils.lerp(rodTip.z,bobber.position.z,f);}
+        const sag=casting?.25:reeling?THREE.MathUtils.lerp(.85,.035,state.tension):.55;
+        for(let i=0;i<33;i++){const f=i/32,j=i*3;pos[j]=THREE.MathUtils.lerp(rodTip.x,bobber.position.x,f);pos[j+1]=THREE.MathUtils.lerp(rodTip.y,bobber.position.y+.32,f)-Math.sin(f*Math.PI)*sag;pos[j+2]=THREE.MathUtils.lerp(rodTip.z,bobber.position.z,f);}
         lineGeo.attributes.position.needsUpdate=true;
-        if(!casting&&t-lastBobber>(state.phase==='reeling'?.18:state.phase==='bite'?.22:1.35)){ripple(bobber.position.x,bobber.position.z,state.phase==='waiting'?.55:.9,1.7);lastBobber=t;}
+        line.material.color.lerpColors(lineCalm,lineStrained,reeling?THREE.MathUtils.smoothstep(state.tension,.72,1):0);
+        line.material.opacity=reeling?.75+state.tension*.15:.63;
+        if(!casting&&t-lastBobber>(reeling?(state.rush?.16:.42):state.phase==='bite'?.22:1.35)){ripple(bobber.position.x,bobber.position.z,state.phase==='waiting'?.55:state.rush?1.15:.8,1.7);lastBobber=t;}
       }
       if(t-lastAmbient>3.1){const f=fishSeeds[Math.floor((t*.73)%fishCount)];ripple(f.x,f.z,1.1,3.6);lastAmbient=t;}
       for(const r of rings){if(!r.mesh.visible)continue;r.age+=dt;const p=r.age/r.life;if(p>=1){r.mesh.visible=false;continue;}r.mesh.scale.setScalar((.12+p*r.size)*1.2);r.mesh.material.opacity=Math.sin(p*Math.PI)*(1-p)*(.28+env.daylight*.14);}
