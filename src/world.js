@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { SCENE_SPOTS } from './composition.js';
 import { createBankMesh } from './bank.js';
-import { createMountainBackdrop, emitConifer, emitBroadleaf } from './landscape.js';
+import { createMountainBackdrop, emitBroadleaf } from './landscape.js';
+import { createConiferForest } from './forest.js';
 
 // The lake is deliberately built as a place, rather than a floating diorama.
 // All of the little blocks below share a small set of instanced draw calls.
@@ -112,6 +113,7 @@ export function buildWorld(scene) {
   }
 
   const bank=createBankMesh(group,land,CELL,-124,-112);
+  const forest=createConiferForest(group);
 
   // Forest composition: irregular glades, mature stands, smaller recruits,
   // and broadleaf accents along the shoreline. Keep the playable docks and
@@ -138,7 +140,10 @@ export function buildWorld(scene) {
         h < 14 && z > -74 && rand(x, z, 194) > .90;
       const emit = distant ? farBox : box;
       if (broadleaf) emitBroadleaf(emit, rand, ox, h + .2, oz, scale);
-      else emitConifer(emit, rand, ox, h + .2, oz, scale, rand(x, z, 47), distant);
+      else {
+        const height=forest.plant(ox,h+.2,oz,scale,salt=>rand(ox,oz,salt),distant);
+        emit('bark',ox,h+.2+height*.14,oz,.36*scale,height*.28,.36*scale,.88);
+      }
     }
     if (nearWater && r < .62) {
       for (let j = 0; j < 4; j++) {
@@ -151,6 +156,7 @@ export function buildWorld(scene) {
     }
   }
 
+  forest.finalize();
   const mountains = createMountainBackdrop(group);
   // Keep distant ridgelines free of isolated, bright miniature trees.
 
@@ -498,7 +504,7 @@ export function buildWorld(scene) {
     if (!palettes[season]) season = 'summer';
     currentSeason = season;
     for (const [key, value] of Object.entries(palettes[season])) materials[key].color.set(value);
-    bank.setSeason(season);
+    bank.setSeason(season);forest.setSeason(season);
     for(const [key,far] of Object.entries(farKeys)) materials[far].color.copy(materials[key].color).multiplyScalar(key==='snow'?1:.60);
     if (staticMeshes.snow) staticMeshes.snow.visible = season === 'winter';
     if (staticMeshes.far_snow) staticMeshes.far_snow.visible = season === 'winter';

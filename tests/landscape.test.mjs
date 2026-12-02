@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RIDGES, ridgeHeight, buildRidgeData, emitConifer, emitBroadleaf } from '../src/landscape.js';
+import { RIDGES, ridgeHeight, buildRidgeData, emitBroadleaf } from '../src/landscape.js';
 
 const rand=(x,z=0,s=0)=>{
   const n=Math.sin(x*127.1+z*311.7+s*74.7)*43758.5453123;
@@ -45,33 +45,6 @@ test('all exposed ridge faces are non-degenerate and point outward',()=>{
   }
 });
 
-test('forest silhouettes vary reproducibly, and distant crowns stay cheaper',()=>{
-  const allowed=new Set(['bark','pine','pineLight','pineDark','leaf','leafLight','snow']);
-  const signatures=new Set();
-  for(let i=0;i<120;i++){
-    const args=[rand,i+1,3,i*.73,.72+(i%5)*.12,.4];
-    const collect=(fn,...params)=>{
-      const boxes=[];
-      fn((key,...v)=>{
-        assert.ok(allowed.has(key));
-        assert.ok(v.every(Number.isFinite));
-        assert.ok(v.slice(3,6).every(x=>x>0));
-        boxes.push([key,...v]);
-      },...params);
-      return boxes;
-    };
-    const close=collect(emitConifer,...args,false);
-    const far=collect(emitConifer,...args,true);
-    assert.deepEqual(collect(emitConifer,...args,false),close);
-    assert.ok(far.length<close.length);
-    assert.ok(close.length<=45);
-    assert.ok(far.length<=18);
-    assert.ok(collect(emitBroadleaf,...args).length<=16);
-    signatures.add(close.length);
-  }
-  assert.ok(signatures.size>=3);
-});
-
 test('the foothills cannot occupy the playable basin and snow remains localized',()=>{
   const foothill=RIDGES[2];
   for(let x=-115;x<=115;x+=2.5) for(let z=-102;z<=30;z+=2.5){
@@ -91,22 +64,12 @@ test('the foothills cannot occupy the playable basin and snow remains localized'
   }
 });
 
-test('conifer tips and snow shelves have supporting geometry',()=>{
-  // Conservative support check for the vertical tips; use the full set of
-  // shapes across hundreds of deterministic seeds and size ranges.
-  for(let i=0;i<400;i++)for(const distant of [false,true]){
-    const boxes=[];
-    emitConifer((key,...v)=>boxes.push([key,...v]),rand,i*.41,2,i*.67,.5+i%9*.12,.4,distant);
-    const [tip]=boxes.slice(-1);
-    assert.equal(tip[0],'pineLight');
-    const bottom=tip[2]-tip[5]/2;
-    assert.ok(boxes.slice(0,-1).some(b=>b[0].startsWith('pine')&&b[2]+b[5]/2>=bottom&&b[2]<tip[2]&&Math.hypot(b[1]-tip[1],b[3]-tip[3])<.5));
-    for(const cap of boxes.filter(b=>b[0]==='snow')){
-      const parent=boxes.find(b=>b[0].startsWith('pine')&&
-        Math.abs(b[1]-cap[1])<1e-6&&Math.abs(b[3]-cap[3])<1e-6&&
-        Math.abs((b[2]+b[5]/2)-(cap[2]-cap[5]/2))<1e-6&&
-        b[4]>=cap[4]&&b[6]>=cap[6]&&b[8]===cap[8]);
-      assert.ok(parent,'snow shelf is missing its supporting branch');
-    }
-  }
+test('broadleaf crowns remain finite and deterministic',()=>{
+ for(let i=0;i<200;i++){
+  const a=[],b=[],args=[rand,i*.41,2,i*.67,.5+i%9*.12];
+  emitBroadleaf((key,...v)=>a.push([key,...v]),...args);
+  emitBroadleaf((key,...v)=>b.push([key,...v]),...args);
+  assert.deepEqual(a,b);assert.ok(a.length<=16);
+  for(const [key,...v] of a){assert.ok(v.every(Number.isFinite));assert.ok(v.slice(3,6).every(x=>x>0));}
+ }
 });

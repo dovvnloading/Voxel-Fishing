@@ -107,8 +107,8 @@ export function createAtmosphere(scene) {
       sun.color.copy(env.sun); sun.intensity=.28+env.daylight*2.2;
       sun.position.copy(env.sunDirection).multiplyScalar(130).add(sun.target.position);
       ambient.color.copy(env.zenith).lerp(color('#c8e4f5'),.63);
-      ambient.groundColor.set(env.night>.5?'#263b4a':'#3c5244'); ambient.intensity=.73+env.daylight*.68;
-      fill.color.copy(env.sun).lerp(color('#d5e7ff'),.42);fill.intensity=.35+env.daylight*(.90+env.twilight*.52);
+      ambient.groundColor.set(env.night>.5?'#263b4a':'#3c5244'); ambient.intensity=.86+env.daylight*.82;
+      fill.color.copy(env.sun).lerp(color('#d5e7ff'),.42);fill.intensity=.46+env.daylight*(1.32+env.twilight*.48);
       scene.fog.color.copy(env.fog);
       const fireflyOpacity=env.night*(env.season==='winter'?.08:.92);
       fireflies.material.uniforms.uOpacity.value=fireflyOpacity;

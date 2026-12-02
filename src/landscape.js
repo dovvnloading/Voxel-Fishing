@@ -169,36 +169,6 @@ export function createMountainBackdrop(group) {
   };
 }
 
-// Compact, continuous evergreen silhouettes; sparse branch accents are
-// reserved for the near trees. No exposed trunk gaps between crown tiers.
-export function emitConifer(box,rand,x,y,z,scale=1,shade=0,distant=false){
-  const r=s=>rand(x,z,s),species=r(250),fir=species<.34,old=species>.78;
-  const h=(fir?10.6:old?8.3:9.5)*(.83+r(70)*.32)*scale;
-  const w=h*(fir?.38:old?.58:.47),yaw=(r(254)-.5)*.34;
-  const cs=Math.cos(yaw),sn=Math.sin(yaw),tint=.82+r(75)*.24;
-  const emit=(mat,lx,ly,lz,sx,sy,sz,t=1,ry=0)=>box(mat,x+lx*cs+lz*sn,y+ly,z-lx*sn+lz*cs,sx,sy,sz,t,yaw+ry);
-  const trunk=.40*scale*(old?1.35:1);
-  emit('bark',0,h*.41,0,trunk,h*.82,trunk,tint*.87);
-  const count=distant?5:fir?9:old?7:8,start=old?.28:.19,top=.94;
-  const pitch=h*(top-start)/(count-1);
-  const leanX=(r(277)-.5)*h*.045,leanZ=(r(278)-.5)*h*.045;
-  for(let i=0;i<count;i++){
-    const f=i/(count-1),cy=h*(start+f*(top-start));
-    const width=w*(.12+.88*Math.pow(1-f,old?.76:1.02))*(.94+r(260+i)*.12);
-    const cx=leanX*f,cz=leanZ*f,depth=pitch*1.31;
-    const mat=i<2||shade>.8?'pineDark':i===count-1?'pineLight':'pine';
-    emit(mat,cx,cy,cz,width,depth,width*.87,tint*(.90+f*.10));
-    if(!distant&&i>0&&i<count-2&&i%2===0){
-      const sign=r(289+i)>.5?1:-1,ox=width*.30*sign;
-      emit('pine',cx+ox,cy-.10*depth,cz+width*.12,width*.61,depth*.68,width*.69,tint*.94,.07*sign);
-      if(i%4===0)emit('pineLight',cx-ox*.66,cy+depth*.27,cz-width*.15,width*.51,depth*.50,width*.52,tint*.99,-.09*sign);
-    }
-    if(i%2===0&&i<count-1)emit('snow',cx,cy+depth*.5+.06*scale,cz,width*.76,.12*scale,width*.66,.96);
-  }
-  const capH=pitch*.95;
-  emit('pineLight',leanX,h*top+pitch*.32,leanZ,w*.085,capH,w*.078,tint);
-}
-
 export function emitBroadleaf(box,rand,x,y,z,scale=1) {
   const r=s=>rand(x,z,s),h=(3.5+r(94)*2.3)*scale;
   const wide=r(541)>.47, yaw=(r(542)-.5)*.6;
