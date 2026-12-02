@@ -1,0 +1,73 @@
+import * as THREE from 'three';
+import { Water } from 'three/addons/objects/Water.js';
+
+export function createLake(scene, mobile = false) {
+  const n=256, bytes=new Uint8Array(n*n*4);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const a=x/n*Math.PI*2,b=y/n*Math.PI*2;
+    const nx=Math.cos(a*9+b*4)*.18+Math.sin(a*13-b*7)*.1+Math.sin(a*23+b*11)*.045;
+    const ny=Math.cos(a*3+b*11)*.16+Math.sin(a*7-b*15)*.09+Math.cos(a*17+b*23)*.045;
+    const inv=1/Math.sqrt(nx*nx+ny*ny+1),i=(y*n+x)*4;
+    bytes[i]=(nx*inv*.5+.5)*255;bytes[i+1]=(ny*inv*.5+.5)*255;bytes[i+2]=(inv*.5+.5)*255;bytes[i+3]=255;
+  }
+  const normals=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);
+  normals.wrapS=normals.wrapT=THREE.RepeatWrapping;normals.magFilter=THREE.LinearFilter;normals.minFilter=THREE.LinearMipmapLinearFilter;normals.generateMipmaps=true;normals.needsUpdate=true;
+  const water=new Water(new THREE.PlaneGeometry(900,900),{textureWidth:mobile?512:1024,textureHeight:mobile?512:1024,waterNormals:normals,sunDirection:new THREE.Vector3(-.6,.7,-.4),sunColor:'#ffdb9a',waterColor:'#246e6b',distortionScale:2.7,fog:true,alpha:1});
+  water.rotation.x=-Math.PI/2;water.receiveShadow=true;water.material.uniforms.size.value=2.3;
+  water.material.uniforms.uDaylight={value:1};
+  water.material.fragmentShader=water.material.fragmentShader.replace('uniform float alpha;','uniform float alpha; uniform float uDaylight;').replace('float rf0 = 0.02;','float rf0 = 0.16;').replace('vec3 outgoingLight = albedo;',`float caustic=pow(max(0.,sin(worldPosition.x*.83+worldPosition.z*.71+time*.42)*sin(worldPosition.z*1.23-worldPosition.x*.27-time*.32)),12.); float nearWater=1.-smoothstep(45.,130.,distance); vec3 outgoingLight=albedo+waterColor*caustic*.055*nearWater*uDaylight;`);
+  scene.add(water);
+  const rings=[];
+  const ringGeo=new THREE.RingGeometry(.92,1,64);ringGeo.rotateX(-Math.PI/2);
+  for(let i=0;i<28;i++){
+    const mesh=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color:'#c3e5da',transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));mesh.visible=false;mesh.renderOrder=5;scene.add(mesh);rings.push({mesh,age:10,life:1,size:1});
+  }
+  const splashCount=100;
+  const splashMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(.065,.085,.065),new THREE.MeshBasicMaterial({color:'#d4f7ed',transparent:true,opacity:.8}),splashCount);
+  splashMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);splashMesh.frustumCulled=false;scene.add(splashMesh);
+  const drops=Array.from({length:splashCount},()=>({active:false,x:0,y:-20,z:0,vx:0,vy:0,vz:0,age:0,life:1}));
+  const dummy=new THREE.Object3D();let nextDrop=0,nextRing=0;
+  function ripple(x,z,size=1,life=2){const r=rings[nextRing++%rings.length];r.age=0;r.life=life;r.size=size;r.mesh.position.set(x,.035+Math.random()*.004,z);r.mesh.visible=true;}
+  function splash(x,z,strength=1){ripple(x,z,strength*1.8,2.3);ripple(x,z,strength*.85,1.6);for(let i=0;i<Math.min(26,Math.round(15*strength));i++){const d=drops[nextDrop++%drops.length],a=Math.random()*Math.PI*2,s=(.4+Math.random()*1.2)*strength;Object.assign(d,{active:true,x,y:.05,z,vx:Math.cos(a)*s,vy:(1.7+Math.random()*2.4)*strength,vz:Math.sin(a)*s,age:0,life:1.6});}}
+  const bobber=new THREE.Group();
+  const block=(w,h,d,c,y)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.45}));m.position.y=y;m.castShadow=true;bobber.add(m);return m;};
+  block(.21,.12,.21,'#fff1c8',.075);block(.19,.16,.19,'#e65e3d',.21);block(.025,.32,.025,'#384942',.42);
+  const tip=block(.06,.065,.06,'#ffdd86',.6);tip.material.emissive.set('#ffc46b');tip.material.emissiveIntensity=.65;
+  scene.add(bobber);bobber.visible=false;
+  const lineGeo=new THREE.BufferGeometry();lineGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(99),3));
+  const line=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:'#f5e8bb',transparent:true,opacity:.63,depthWrite:false}));line.frustumCulled=false;line.renderOrder=4;scene.add(line);line.visible=false;
+  const fishGeo=new THREE.BufferGeometry();fishGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-.65,0,0,-.25,0,.2,.5,0,0, -.65,0,0,.5,0,0,-.25,0,-.2, .4,0,0,.8,0,.18,.8,0,-.18]),3));fishGeo.computeVertexNormals();
+  const fishCount=22;
+  const fishMesh=new THREE.InstancedMesh(fishGeo,new THREE.MeshBasicMaterial({color:'#102f35',side:THREE.DoubleSide,transparent:true,opacity:.18,depthWrite:false}),fishCount);fishMesh.renderOrder=3;fishMesh.frustumCulled=false;scene.add(fishMesh);
+  const fishSeeds=Array.from({length:fishCount},(_,i)=>({x:Math.sin(i*8.74)*37,z:-14+Math.cos(i*3.31)*29,phase:i*2.312,speed:.08+(i%5)*.015}));
+  const glintGeo=new THREE.PlaneGeometry(.18,.022);glintGeo.rotateX(-Math.PI/2);
+  const glintCount=85;
+  const glints=new THREE.InstancedMesh(glintGeo,new THREE.MeshBasicMaterial({color:'#f8e9b2',transparent:true,opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}),glintCount);glints.frustumCulled=false;glints.renderOrder=4;scene.add(glints);
+  const glintSeeds=Array.from({length:glintCount},(_,i)=>({x:Math.sin(i*9.72)*55,z:-15+Math.cos(i*5.18)*60,p:i*3.79}));
+  let lastAmbient=0,lastBobber=0,phase='idle';
+  const target=new THREE.Vector3(-4,0,-5),castOrigin=new THREE.Vector3();
+  return {
+    water,bobber,target,splash,ripple,
+    setTarget(x,z){target.set(x,0,z);},
+    update(t,dt,env,state,rodTip){
+      water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;
+      if(state.phase!==phase){if(state.phase==='casting')castOrigin.copy(rodTip);if(state.phase==='waiting')splash(target.x,target.z,.65);if(state.phase==='bite')splash(target.x,target.z,.45);if(state.phase==='caught')splash(target.x,target.z,1.7);phase=state.phase;}
+      const active=['casting','waiting','bite','reeling'].includes(state.phase);bobber.visible=line.visible=active;
+      if(active){
+        const casting=state.phase==='casting';
+        if(casting){const f=Math.min(1,state.phaseTime/1);bobber.position.lerpVectors(castOrigin,target,f);bobber.position.y+=Math.sin(f*Math.PI)*5+.05;}
+        else{bobber.position.copy(target);bobber.position.y=.03+Math.sin(t*3.1)*.035;if(state.phase==='bite')bobber.position.y+=Math.sin(t*18)*.13-.05;if(state.phase==='reeling'){bobber.position.x+=Math.sin(t*3.4)*.45;bobber.position.z+=Math.cos(t*2.7)*.28;bobber.position.y+=Math.sin(t*15)*.05;}}
+        bobber.rotation.z=Math.sin(t*2)*.09+(state.phase==='bite'?Math.sin(t*16)*.2:0);
+        const pos=lineGeo.attributes.position.array;
+        for(let i=0;i<33;i++){const f=i/32,j=i*3;pos[j]=THREE.MathUtils.lerp(rodTip.x,bobber.position.x,f);pos[j+1]=THREE.MathUtils.lerp(rodTip.y,bobber.position.y+.32,f)-Math.sin(f*Math.PI)*(casting?.25:.45);pos[j+2]=THREE.MathUtils.lerp(rodTip.z,bobber.position.z,f);}
+        lineGeo.attributes.position.needsUpdate=true;
+        if(!casting&&t-lastBobber>(state.phase==='reeling'?.18:state.phase==='bite'?.22:1.35)){ripple(bobber.position.x,bobber.position.z,state.phase==='waiting'?.55:.9,1.7);lastBobber=t;}
+      }
+      if(t-lastAmbient>3.1){const f=fishSeeds[Math.floor((t*.73)%fishCount)];ripple(f.x,f.z,1.1,3.6);lastAmbient=t;}
+      for(const r of rings){if(!r.mesh.visible)continue;r.age+=dt;const p=r.age/r.life;if(p>=1){r.mesh.visible=false;continue;}r.mesh.scale.setScalar((.12+p*r.size)*1.2);r.mesh.material.opacity=Math.sin(p*Math.PI)*(1-p)*(.28+env.daylight*.14);}
+      for(let i=0;i<drops.length;i++){const d=drops[i];if(d.active){d.age+=dt;d.vy-=8*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;if(d.y<0||d.age>d.life)d.active=false;}dummy.position.set(d.x,d.active?d.y:-30,d.z);dummy.scale.setScalar(d.active?1-d.age/d.life:0);dummy.rotation.set(d.age*2,i,d.age);dummy.updateMatrix();splashMesh.setMatrixAt(i,dummy.matrix);}splashMesh.instanceMatrix.needsUpdate=true;
+      for(let i=0;i<fishCount;i++){const f=fishSeeds[i],a=t*f.speed+f.phase;dummy.position.set(f.x+Math.sin(a)*4,.018,f.z+Math.cos(a)*2);dummy.rotation.set(0,-a+.5,0);dummy.scale.setScalar(.6+(i%4)*.13);dummy.updateMatrix();fishMesh.setMatrixAt(i,dummy.matrix);}fishMesh.instanceMatrix.needsUpdate=true;fishMesh.material.opacity=.055+env.daylight*.11;
+      for(let i=0;i<glintCount;i++){const s=glintSeeds[i],pulse=Math.pow(Math.max(0,Math.sin(t*.8+s.p)),15);dummy.position.set(s.x,.048,s.z);dummy.rotation.set(0,.25,0);dummy.scale.set(1+pulse*2.1,1,pulse);dummy.updateMatrix();glints.setMatrixAt(i,dummy.matrix);}glints.instanceMatrix.needsUpdate=true;glints.material.opacity=.08+env.daylight*.3;
+    },
+  };
+}

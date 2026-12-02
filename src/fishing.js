@@ -1,0 +1,356 @@
+/** Stillwater's deterministic fishing simulation. No rendering or browser dependency. */
+export const SAVE_KEY = 'stillwater.save.v1';
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+const PERIODS = ['dawn', 'day', 'dusk', 'night'];
+const ALL = SEASONS;
+const ANYTIME = PERIODS;
+
+export const SPOTS = Object.freeze([
+  Object.freeze({ id: 'willow', name: 'Willow Pier', subtitle: 'A familiar place to begin.', unlock: 0, description: 'Sun-warmed shallows, reeds, and the occasional surprise.' }),
+  Object.freeze({ id: 'pines', name: 'Pinehaven', subtitle: 'Where the forest meets the water.', unlock: 5, description: 'Cool, clear water shelters trout beneath the pines.' }),
+  Object.freeze({ id: 'moonfall', name: 'Moonfall Cove', subtitle: 'A secret worth staying up for.', unlock: 12, description: 'Deep water, quiet stars, and the lake’s rarest residents.' }),
+]);
+
+function species(id, name, rarity, color, accent, weight, length, seasons, periods, spots, lore) {
+  return Object.freeze({ id, name, rarity, color, accent, weight: Object.freeze(weight), length: Object.freeze(length), seasons: Object.freeze([...seasons]), periods: Object.freeze([...periods]), spots: Object.freeze(spots), lore });
+}
+
+export const FISH = Object.freeze([
+  species('reed-minnow', 'Reed Minnow', 'common', '#a5c8ab', '#e4e6b0', [.08, .32], [8, 16], ALL, ANYTIME, ['willow', 'pines', 'moonfall'], 'A tiny flash of silver between the reeds. Every adventure starts somewhere.'),
+  species('yellow-perch', 'Yellow Perch', 'common', '#d7ad53', '#617c46', [.25, 1.15], [16, 34], ALL, ['dawn', 'day', 'dusk'], ['willow', 'pines'], 'Always curious. Often hungry. A very good friend to a patient angler.'),
+  species('bluegill', 'Bluegill', 'common', '#6fadae', '#e6ba69', [.18, .75], [12, 27], ['spring', 'summer', 'autumn'], ANYTIME, ['willow'], 'Its blue cheeks catch the light like a little piece of the sky.'),
+  species('silver-bream', 'Silver Bream', 'common', '#b4c7cb', '#e9d7b7', [.35, 1.8], [18, 38], ALL, ANYTIME, ['willow', 'pines', 'moonfall'], 'Moves through the lake in unhurried silver clouds.'),
+  species('brook-trout', 'Brook Trout', 'uncommon', '#6e9d8a', '#d68a78', [.4, 2.1], [20, 44], ['spring', 'autumn', 'winter'], ['dawn', 'day', 'dusk'], ['pines', 'moonfall'], 'Cool water and quiet mornings are its favorite things, too.'),
+  species('rainbow-trout', 'Rainbow Trout', 'uncommon', '#8aafbc', '#d99b9f', [.55, 2.7], [23, 51], ['spring', 'summer', 'autumn'], ANYTIME, ['willow', 'pines'], 'A soft pink ribbon runs along its side, like the last light of sunset.'),
+  species('mirror-carp', 'Mirror Carp', 'uncommon', '#b99357', '#e7c88c', [1.2, 5.6], [32, 67], ['spring', 'summer', 'autumn'], ANYTIME, ['willow', 'moonfall'], 'An old soul with polished scales and absolutely nowhere to be.'),
+  species('smallmouth-bass', 'Smallmouth Bass', 'uncommon', '#8c9d58', '#d2c77c', [.65, 3.2], [25, 49], ['summer', 'autumn'], ['dawn', 'day', 'dusk'], ['willow', 'pines'], 'A spirited little resident of the rocky shallows.'),
+  species('lake-whitefish', 'Lake Whitefish', 'common', '#b9d5d4', '#819da7', [.5, 2.4], [23, 47], ['autumn', 'winter', 'spring'], ANYTIME, ['pines', 'moonfall'], 'Pale as winter sunlight, with a fondness for the lake’s quieter corners.'),
+  species('golden-tench', 'Golden Tench', 'rare', '#d7ae4b', '#f4db88', [1.1, 4.8], [31, 62], ['spring', 'summer'], ['dawn', 'dusk'], ['willow', 'pines'], 'They say a glimpse of its golden scales brings a week of good weather.'),
+  species('petal-koi', 'Petal Koi', 'rare', '#e3a2a1', '#f3e5cc', [1.3, 4.3], [29, 59], ['spring'], ANYTIME, ['willow', 'moonfall'], 'Soft blossoms seem to drift across its scales. Spring, made into a fish.'),
+  species('ember-salmon', 'Ember Salmon', 'rare', '#ce7c57', '#e5ba84', [1.6, 5.8], [38, 76], ['autumn'], ['dawn', 'day', 'dusk'], ['pines', 'moonfall'], 'Returns with the red leaves, carrying the colors of the whole forest.'),
+  species('arctic-char', 'Arctic Char', 'uncommon', '#91b9bd', '#e8a48b', [.7, 3.5], [26, 55], ['winter'], ANYTIME, ['pines', 'moonfall'], 'The colder the morning, the brighter its little copper belly.'),
+  species('starlight-dace', 'Starlight Dace', 'uncommon', '#8fa8d7', '#d9e6f3', [.2, .9], [14, 28], ALL, ['dusk', 'night'], ['willow', 'pines', 'moonfall'], 'Look closely. Those little specks could almost be constellations.'),
+  species('moon-jellyfin', 'Moon Jellyfin', 'rare', '#a9b2e4', '#eee0fa', [.5, 2.2], [21, 45], ['summer', 'autumn', 'winter'], ['night'], ['moonfall'], 'A shy, luminous creature that only swims beneath an open night sky.'),
+  species('ghost-koi', 'Ghost Koi', 'rare', '#d7ded5', '#a5d9ca', [1.8, 6.4], [36, 72], ['autumn', 'winter'], ['dusk', 'night'], ['willow', 'moonfall'], 'A white shape below the surface. A ripple. Then nothing at all.'),
+  species('sunscale-pike', 'Sunscale Pike', 'rare', '#b6b25b', '#f1da87', [2.1, 7.2], [47, 91], ['summer'], ['dawn', 'day'], ['pines', 'moonfall'], 'It keeps a little of the longest day tucked beneath every scale.'),
+  species('aurora-trout', 'Aurora Trout', 'legendary', '#70d9c4', '#b6a1ed', [1.5, 4.9], [34, 66], ['winter', 'spring'], ['night'], ['pines', 'moonfall'], 'Green and violet shimmer down its sides. The northern lights have come to visit.'),
+  species('crystal-sturgeon', 'Crystal Sturgeon', 'legendary', '#b9d9d5', '#d8ebf3', [4.5, 12.8], [70, 124], ALL, ['dawn', 'dusk', 'night'], ['moonfall'], 'Older than the pier, perhaps older than the pines. A rare, gentle giant.'),
+  species('heart-of-the-lake', 'Heart of the Lake', 'legendary', '#e8c271', '#91d6c1', [6.2, 15.4], [82, 145], ALL, ANYTIME, ['moonfall'], 'Some stories are best told with a full journal and a very quiet smile.'),
+]);
+
+export const UPGRADES = Object.freeze([
+  Object.freeze({ id: 'rod', name: 'Cedar Rod', description: 'A little more strength. A little less effort.', effect: 'Reel fish in faster', costs: Object.freeze([35, 90, 180]), maxLevel: 3, levels: Object.freeze(['Birch', 'Cedar', 'Willow', 'Heartwood']) }),
+  Object.freeze({ id: 'line', name: 'Silk Line', description: 'A softer touch when a fish makes a dash.', effect: 'Tension builds more slowly', costs: Object.freeze([30, 80, 165]), maxLevel: 3, levels: Object.freeze(['Cotton', 'Silk', 'Braided', 'Moonthread']) }),
+  Object.freeze({ id: 'lure', name: 'Lucky Lure', description: 'For the curious fish you haven’t met yet.', effect: 'More unusual fish, shorter waits', costs: Object.freeze([45, 110, 210]), maxLevel: 3, levels: Object.freeze(['Feather', 'Copper', 'Pearl', 'Starlight']) }),
+]);
+
+const RARITY_WEIGHT = { common: 1, uncommon: .5, rare: .12, legendary: .025 };
+const RARITY_REWARD = { common: 9, uncommon: 17, rare: 33, legendary: 70 };
+const DIFFICULTY = { common: .8, uncommon: 1, rare: 1.2, legendary: 1.38 };
+const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+const integer = (v, fallback = 0, max = 1000000) => typeof v === 'number' && Number.isFinite(v) ? clamp(Math.floor(v), 0, max) : fallback;
+const round = (n, places = 2) => Number(n.toFixed(places));
+
+export function describePeriod(period) {
+  return { dawn: 'Early light', day: 'Sunlit hours', dusk: 'Golden hour', night: 'Under the stars' }[period] || 'Sunlit hours';
+}
+
+export function availableFish({ season = 'summer', period = 'day', spot = 'willow' } = {}) {
+  return FISH.filter(fish => fish.seasons.includes(season) && fish.periods.includes(period) && fish.spots.includes(spot));
+}
+
+function browserStorage() {
+  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
+}
+
+function blankSave() {
+  return { version: 1, coins: 0, totalCatches: 0, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow' };
+}
+
+function validatedSave(value) {
+  const clean = blankSave();
+  if (!value || typeof value !== 'object' || value.version !== 1) return clean;
+  clean.coins = integer(value.coins, 0, 1000000000);
+  clean.totalCatches = integer(value.totalCatches);
+  clean.released = integer(value.released, 0, clean.totalCatches);
+  clean.streak = integer(value.streak, 0, clean.totalCatches);
+  clean.bestStreak = Math.max(clean.streak, integer(value.bestStreak, 0, clean.totalCatches));
+  for (const key of ['rod', 'line', 'lure']) clean.gear[key] = integer(value.gear?.[key], 0, 3);
+  for (const fish of FISH) {
+    const item = value.collection?.[fish.id];
+    if (!item || typeof item !== 'object') continue;
+    const count = integer(item.count);
+    if (!count) continue;
+    clean.collection[fish.id] = {
+      fishId: fish.id, count,
+      bestWeight: typeof item.bestWeight === 'number' && Number.isFinite(item.bestWeight) ? clamp(item.bestWeight, fish.weight[0], fish.weight[1]) : fish.weight[0],
+      bestLength: typeof item.bestLength === 'number' && Number.isFinite(item.bestLength) ? clamp(item.bestLength, fish.length[0], fish.length[1]) : fish.length[0],
+      firstCaught: typeof item.firstCaught === 'string' ? item.firstCaught.slice(0, 32) : '',
+      lastCaught: typeof item.lastCaught === 'string' ? item.lastCaught.slice(0, 32) : '',
+    };
+  }
+  if (SPOTS.some(spot => spot.id === value.spot && spot.unlock <= clean.totalCatches)) clean.spot = value.spot;
+  return clean;
+}
+
+export function createFishingGame({ onEvent = () => {}, random = Math.random, storage = browserStorage() } = {}) {
+  let saved = blankSave();
+  let persistenceAvailable = Boolean(storage);
+  try { const raw = storage?.getItem(SAVE_KEY); if (raw) saved = validatedSave(JSON.parse(raw)); }
+  catch { /* A blocked or damaged save must never prevent a trip to the lake. */ }
+
+  let phase = 'idle';
+  let phaseTime = 0;
+  let tension = 0;
+  let progress = 0;
+  let holding = false;
+  let fish = null;
+  let catchResult = null;
+  let season = 'summer';
+  let period = 'day';
+  let waitDuration = 4;
+  let biteDuration = 4.6;
+  let nibbleCount = 0;
+  let rush = false;
+  let rushSeed = 0;
+  let lastMessage = 'A little time, a little patience.';
+
+  const emit = (type, data = {}) => onEvent({ type, ...data });
+  const rnd = () => clamp(Number(random()) || 0, 0, .999999999);
+  const save = () => {
+    if (!storage) return;
+    try { storage.setItem(SAVE_KEY, JSON.stringify(saved)); persistenceAvailable = true; }
+    catch { persistenceAvailable = false; }
+  };
+  const transition = (next) => { phase = next; phaseTime = 0; };
+
+  function selectFish() {
+    let candidates = availableFish({ season, period, spot: saved.spot });
+    if (saved.totalCatches < 2) candidates = candidates.filter(item => item.rarity === 'common');
+    if (!candidates.length) candidates = [FISH[0]];
+    const weights = candidates.map(item => {
+      const rarityBonus = item.rarity === 'common' ? 1 : 1 + saved.gear.lure * .42;
+      const discoveryBonus = saved.collection[item.id] ? 1 : 1.16;
+      return RARITY_WEIGHT[item.rarity] * rarityBonus * discoveryBonus;
+    });
+    let pick = rnd() * weights.reduce((total, value) => total + value, 0);
+    for (let i = 0; i < candidates.length; i++) {
+      pick -= weights[i];
+      if (pick <= 0) return candidates[i];
+    }
+    return candidates[candidates.length - 1];
+  }
+
+  function cast() {
+    if (phase !== 'idle' && phase !== 'escaped') return false;
+    tension = 0;
+    progress = 0;
+    holding = false;
+    catchResult = null;
+    fish = selectFish();
+    waitDuration = (saved.totalCatches === 0 ? 2.8 : 3.4 + rnd() * 3.6) * (1 - saved.gear.lure * .065);
+    biteDuration = saved.totalCatches < 3 ? 5.2 : 4.6;
+    nibbleCount = 0;
+    rushSeed = rnd() * 10;
+    rush = false;
+    lastMessage = 'A small cast. A quiet moment.';
+    transition('casting');
+    emit('cast', { spot: saved.spot });
+    return true;
+  }
+
+  function hook() {
+    if (phase !== 'bite') return false;
+    tension = .16;
+    progress = .06;
+    holding = true;
+    lastMessage = 'Hold to reel. Let go when the line gets warm.';
+    transition('reeling');
+    emit('hook', { fish });
+    return true;
+  }
+
+  function escape(reason) {
+    holding = false;
+    rush = false;
+    saved.streak = 0;
+    lastMessage = reason === 'tension' ? 'A little too eager. There’s always another fish.' : 'It swam on. The lake has plenty of time.';
+    transition('escaped');
+    save();
+    emit('escape', { reason, fish });
+  }
+
+  function land() {
+    if (phase !== 'reeling' || !fish) return;
+    holding = false;
+    rush = false;
+    const size = (rnd() + rnd()) / 2;
+    const weight = round(fish.weight[0] + size * (fish.weight[1] - fish.weight[0]));
+    const length = round(fish.length[0] + size * (fish.length[1] - fish.length[0]), 1);
+    const record = saved.collection[fish.id];
+    const newSpecies = !record;
+    const personalBest = !record || weight > record.bestWeight;
+    const discoveryBonus = newSpecies ? 5 : 0;
+    const streakBonus = Math.min(6, Math.floor((saved.streak + 1) / 3));
+    const reward = RARITY_REWARD[fish.rarity] + Math.round(size * 6) + discoveryBonus + streakBonus;
+    const now = new Date().toISOString();
+    const unlockedBefore = SPOTS.filter(spot => spot.unlock <= saved.totalCatches).map(spot => spot.id);
+    saved.totalCatches += 1;
+    saved.streak += 1;
+    saved.bestStreak = Math.max(saved.bestStreak, saved.streak);
+    saved.coins += reward;
+    saved.collection[fish.id] = {
+      fishId: fish.id,
+      count: (record?.count || 0) + 1,
+      bestWeight: Math.max(weight, record?.bestWeight || 0),
+      bestLength: Math.max(length, record?.bestLength || 0),
+      firstCaught: record?.firstCaught || now,
+      lastCaught: now,
+    };
+    const unlocked = SPOTS.filter(spot => spot.unlock <= saved.totalCatches && !unlockedBefore.includes(spot.id));
+    catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, unlocked: unlocked.map(spot => spot.id), resolved: false };
+    progress = 1;
+    lastMessage = newSpecies ? 'A new page for your field journal.' : personalBest ? 'Your biggest one yet. What a lovely surprise.' : 'One more little story from the lake.';
+    transition('caught');
+    save(); // Landed fish and rewards survive refresh while the result is open.
+    emit('catch', { ...catchResult, result: { ...catchResult } });
+    emit('reward', { amount: reward, coins: saved.coins });
+    for (const spot of unlocked) emit('unlock', { spot });
+  }
+
+  function resolveCatch(released) {
+    if (phase !== 'caught' || !catchResult || catchResult.resolved) return false;
+    catchResult.resolved = true;
+    catchResult.released = released;
+    if (released) saved.released += 1;
+    const result = { ...catchResult };
+    lastMessage = released ? 'Back to the lake. The memory is yours to keep.' : 'Safely in your journal. Ready for one more?';
+    fish = null;
+    tension = 0;
+    progress = 0;
+    transition('idle');
+    save();
+    emit(released ? 'release' : 'keep', { result });
+    return true;
+  }
+
+  function message() {
+    if (phase === 'waiting') return nibbleCount > 0 ? 'A little ripple. Something is curious…' : 'Breathe. Watch the ripples.';
+    if (phase === 'bite') return 'A bite! Give your line a gentle pull.';
+    if (phase === 'reeling') {
+      if (tension > .76) return 'Easy now. Release to soften the line.';
+      if (rush) return 'A little dash! Give it some room.';
+      if (!holding) return 'Nice and easy. Hold to bring it closer.';
+      return 'That’s it. A little closer.';
+    }
+    return lastMessage;
+  }
+
+  const api = {
+    action() {
+      if (phase === 'idle' || phase === 'escaped') return cast();
+      if (phase === 'bite') return hook();
+      if (phase === 'reeling') { holding = true; return true; }
+      return false;
+    },
+    cast,
+    setReeling(value) {
+      if (value && phase === 'bite') return hook();
+      holding = phase === 'reeling' && Boolean(value);
+      return phase === 'reeling';
+    },
+    update(delta) {
+      if (typeof delta !== 'number' || !Number.isFinite(delta) || delta <= 0) return;
+      // A background-tab pause advances by at most 100 ms, never losing a fish.
+      const dt = Math.min(delta, .1);
+      phaseTime += dt;
+      if (phase === 'casting' && phaseTime >= 1.05) {
+        transition('waiting');
+        emit('splash', { spot: saved.spot });
+      } else if (phase === 'waiting') {
+        if (nibbleCount === 0 && phaseTime >= waitDuration * .52) { nibbleCount = 1; emit('nibble', { strength: .4 }); }
+        if (nibbleCount === 1 && phaseTime >= waitDuration * .82) { nibbleCount = 2; emit('nibble', { strength: .7 }); }
+        if (phaseTime >= waitDuration) { transition('bite'); emit('bite'); }
+      } else if (phase === 'bite' && phaseTime >= biteDuration) {
+        escape('missed');
+      } else if (phase === 'reeling') {
+        const difficulty = saved.totalCatches === 0 ? .63 : DIFFICULTY[fish.rarity];
+        const wave = Math.sin(phaseTime * 1.7 + rushSeed) * .5 + .5;
+        const wasRushing = rush;
+        rush = saved.totalCatches >= 2 && wave > .88 && phaseTime > 2;
+        if (rush && !wasRushing) emit('rush');
+        if (holding) {
+          tension += dt * ((.075 + difficulty * .055 + (rush ? .11 : 0)) * (1 - saved.gear.line * .15));
+          progress += dt * ((.085 + saved.gear.rod * .019) / difficulty) * (rush ? .78 : 1);
+        } else {
+          tension -= dt * (.30 + saved.gear.line * .035);
+          // No progress is lost while resting. Patience is always valid.
+        }
+        tension = clamp(tension, .04, 1);
+        progress = clamp(progress, 0, 1);
+        if (tension >= 1) escape('tension');
+        else if (progress >= 1) land();
+      } else if (phase === 'escaped' && phaseTime >= 3.2) {
+        fish = null;
+        tension = 0;
+        progress = 0;
+        transition('idle');
+      }
+    },
+    setEnvironment(value = {}) {
+      if (SEASONS.includes(value.season)) season = value.season;
+      if (PERIODS.includes(value.period)) period = value.period;
+      if (value.spot && value.spot !== saved.spot) api.setSpot(value.spot);
+    },
+    setSpot(id) {
+      const next = SPOTS.find(spot => spot.id === id);
+      if (!next || next.unlock > saved.totalCatches) return false;
+      if (phase !== 'idle' && phase !== 'escaped') return false;
+      if (saved.spot === id) return true;
+      saved.spot = id;
+      fish = null;
+      holding = false;
+      tension = 0;
+      progress = 0;
+      transition('idle');
+      lastMessage = `A quiet moment at ${next.name}.`;
+      save();
+      emit('spot', { spot: id, location: next });
+      return true;
+    },
+    purchase(id) {
+      const upgrade = UPGRADES.find(item => item.id === id);
+      if (!upgrade || phase === 'reeling' || phase === 'bite') return false;
+      const level = saved.gear[id];
+      const cost = upgrade.costs[level];
+      if (level >= upgrade.maxLevel || cost === undefined || saved.coins < cost) return false;
+      saved.coins -= cost;
+      saved.gear[id] += 1;
+      save();
+      emit('upgrade', { id, level: saved.gear[id], cost, name: upgrade.levels[saved.gear[id]] });
+      return true;
+    },
+    getUpgradeCost(id) {
+      const upgrade = UPGRADES.find(item => item.id === id);
+      return upgrade?.costs[saved.gear[id]] ?? null;
+    },
+    keepCatch: () => resolveCatch(false),
+    releaseCatch: () => resolveCatch(true),
+    getState() {
+      return {
+        phase, phaseTime, tension, progress, holding, fish,
+        catchResult: catchResult ? { ...catchResult, unlocked: [...catchResult.unlocked] } : null,
+        coins: saved.coins, totalCatches: saved.totalCatches, released: saved.released,
+        collection: Object.fromEntries(Object.entries(saved.collection).map(([id, item]) => [id, { ...item }])),
+        gear: { ...saved.gear }, streak: saved.streak, bestStreak: saved.bestStreak,
+        season, period, spot: saved.spot, message: message(),
+        unlockedSpots: SPOTS.filter(item => item.unlock <= saved.totalCatches).map(item => item.id),
+        speciesCount: Object.keys(saved.collection).length,
+        level: 1 + Math.floor(saved.totalCatches / 5),
+        rush, biteRemaining: phase === 'bite' ? Math.max(0, biteDuration - phaseTime) : 0,
+        biteDuration, waitDuration, nibbleCount, persistenceAvailable,
+      };
+    },
+  };
+  return api;
+}

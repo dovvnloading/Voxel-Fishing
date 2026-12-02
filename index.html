@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#183c3c" />
+    <meta name="description" content="A little escape to Stillwater. A beautiful, peaceful voxel fishing game with changing seasons, golden evenings, and an endless lake to love." />
+    <title>Stillwater — a little escape</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23183c3c'/%3E%3Cpath d='M32 10 16 34h10l-8 10h28l-8-10h10Z' fill='%23e4dbb3'/%3E%3Cpath d='M12 51q10-5 20 0t20 0' stroke='%23e4dbb3' stroke-width='3' fill='none'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <main id="game" aria-label="Stillwater fishing game">
+      <canvas id="world" aria-label="A peaceful alpine lake. Use Space to cast, hook a fish, and hold to reel." tabindex="0"></canvas>
+      <div class="screen-shade" aria-hidden="true"></div>
+      <div id="ui"></div>
+      <div id="loading" class="loading-screen" role="status" aria-live="polite">
+        <svg class="loading-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M32 8 15 32h10L17 43h30l-8-11h10L32 8Z" stroke="currentColor" stroke-width="1.3"/><path d="M11 51q10-5 21 0t21 0M18 58q7-3 14 0t14 0" stroke="currentColor" stroke-width="1.3"/></svg>
+        <p class="loading-wordmark">STILLWATER</p><p class="loading-subtitle">A LITTLE ESCAPE</p>
+        <div class="loading-track"><span id="loading-progress"></span></div>
+        <p id="loading-message">Finding a quiet corner of the world…</p>
+      </div>
+      <noscript><div class="no-script">Stillwater needs JavaScript to bring the lake to life. Please enable it and visit again.</div></noscript>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
