@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildWorld } from './world.js';
+import { framingForSpot } from './composition.js';
 import { createAtmosphere, lightingAt, getPeriod } from './atmosphere.js';
 import { createLake } from './lake.js';
 import { createFishingGame } from './fishing.js';
@@ -25,6 +26,7 @@ const saveSettings=()=>{try{localStorage.setItem(SETTINGS_KEY,JSON.stringify({ho
 const audio=createAudio({enabled:environment.sound,volume:.46});
 let world,lake,renderer,composer,bloom,ui,scene,camera,atmosphere;
 let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,shadowAccumulator=0,lastPeriod='',running=true;
+let renderedFrames=0;
 const pointer=new THREE.Vector2(),cameraGoal=new THREE.Vector3(36,32,62),lookGoal=new THREE.Vector3(0,5,-18),cameraBase=cameraGoal.clone(),lookBase=lookGoal.clone();
 const game=createFishingGame({onEvent(event){
   audio.event(event.type);
@@ -49,13 +51,14 @@ ui.setLoading(12,'Finding a quiet place…');ui.update(game.getState(),environme
 function applyQuality(){
   if(!renderer)return;const quality=environment.quality;
   renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;if(lake)lake.water.userData.reflectionInterval=quality==='low'?4:2;if(bloom)bloom.enabled=quality!=='low';
-  if(atmosphere){atmosphere.sun.shadow.mapSize.setScalar(quality==='high'?2048:1024);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;atmosphere.sun.shadow.needsUpdate=true;}resize();
+  if(atmosphere){atmosphere.setQuality(quality);const size=quality==='high'?2048:1024;if(atmosphere.sun.shadow.mapSize.x!==size){atmosphere.sun.shadow.mapSize.setScalar(size);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;}atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
 function frameSpot(spot){
-  if(innerWidth<innerHeight){lookGoal.set(spot.position.x,5,spot.position.z-15);cameraGoal.copy(lookGoal).add(new THREE.Vector3(18,27,72));}
-  else{cameraGoal.fromArray(spot.camera.position);lookGoal.fromArray(spot.camera.target);lookGoal.y=12;cameraGoal.y=31;if(spot.id==='willow')cameraGoal.x=31;}
+  const view=framingForSpot(spot,innerWidth,innerHeight);
+  cameraGoal.fromArray(view.position);lookGoal.fromArray(view.target);
+  if(camera){camera.fov=view.fov;camera.updateProjectionMatrix();}
 }
-function resize(){if(!renderer)return;const w=innerWidth,h=innerHeight;const spot=world?.spots.find(s=>s.id===game.getState().spot);if(spot)frameSpot(spot);camera.aspect=w/h;camera.fov=w<h?52:50;camera.updateProjectionMatrix();renderer.setSize(w,h);composer?.setPixelRatio(renderer.getPixelRatio());composer?.setSize(w,h);}
+function resize(){if(!renderer)return;const w=innerWidth,h=innerHeight;const spot=world?.spots.find(s=>s.id===game.getState().spot);if(spot)frameSpot(spot);camera.aspect=w/h;camera.fov=w<h?60:58;camera.updateProjectionMatrix();renderer.setSize(w,h);composer?.setPixelRatio(renderer.getPixelRatio());composer?.setSize(w,h);}
 async function boot(){
   try{
     const canvas=document.getElementById('world');
@@ -72,7 +75,25 @@ async function boot(){
     const grading=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float v=1.-dot(vUv-.5,vUv-.5)*.18;float l=dot(c.rgb,vec3(.2126,.7152,.0722));c.rgb=mix(vec3(l),c.rgb,1.09)*v;gl_FragColor=c;}'});
     composer.addPass(grading);composer.addPass(new OutputPass());applyQuality();game.setEnvironment({season:environment.season,period:'dusk'});
     const light=lightingAt(environment.hour,environment.season);atmosphere.update(0,0,light);world.update(0,0,light);lake.update(0,0,light,game.getState(),world.rodTip);
-    ui.setLoading(90,'Your spot is ready.');composer.render();await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);
+    // The first rendered frame must use the actual selected spot camera.
+    camera.position.copy(cameraBase);camera.lookAt(lookBase);
+    if(diagnostics)Object.defineProperty(window,'stillwaterDiagnostics',{configurable:true,value:()=>({
+      renderedFrames,quality:environment.quality,season:environment.season,hour:environment.hour,
+      spot:game.getState().spot,phase:game.getState().phase,photoMode:environment.photoMode,
+      contextLost:renderer.getContext().isContextLost(),
+      camera:camera.position.toArray(),target:lookBase.toArray(),
+      cameraRemaining:cameraBase.distanceTo(cameraGoal)+lookBase.distanceTo(lookGoal),
+      reflectionInterval:lake.water.userData.reflectionInterval,
+      shadowMap:renderer.shadowMap.enabled,
+      skyDetail:atmosphere.sky.material.uniforms.uQuality.value,
+      programs:renderer.info.programs?.length??0,
+      sceneryTriangles:world.group.children.reduce((sum,mesh)=>{
+        if(!mesh.isMesh||!mesh.visible||!mesh.geometry)return sum;
+        const count=mesh.geometry.index?.count??mesh.geometry.attributes.position.count;
+        return sum+count/3*(mesh.isInstancedMesh?mesh.count:1);
+      },0),
+    })});
+    ui.setLoading(90,'Your spot is ready.');composer.render();renderedFrames++;await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);
     let previous=performance.now(),sampleStart=previous,frames=0,renderMilliseconds=0,maxFrame=0;
     renderer.setAnimationLoop(now=>{
       const rawDelta=(now-previous)/1000,dt=frameDelta(rawDelta);previous=now;
@@ -97,7 +118,7 @@ function tick(dt){
   camera.lookAt(lookBase);renderer.toneMappingExposure=1.08-light.night*.1;
   bloom.strength=.16+light.night*.15;
   shadowAccumulator+=dt;if(shadowAccumulator>.4){renderer.shadowMap.needsUpdate=true;shadowAccumulator=0;}
-  composer.render();
+  composer.render();renderedFrames++;
   uiAccumulator+=dt;if(uiAccumulator>.08){ui.update(state,environment);uiAccumulator=0;}
 }
 function setupInput(canvas){
