@@ -216,7 +216,9 @@ export function emitConifer(box,rand,x,y,z,scale=1,shade=0,distant=false) {
     box(mat,x+lx*cs+lz*sn,y+ly,z-lx*sn+lz*cs,sx,sy,sz,tint,yaw+ry);
   const tint=.83+r(75)*.28;
   const trunk=.35*scale*(old?1.45:1);
-  emit('bark',0,h*.43,0,trunk,h*.86,trunk,tint);
+  emit('bark',0,h*.415,0,trunk,h*.83,trunk,tint);
+  const crownLeanX=(r(277)-.5)*h*.065,crownLeanZ=(r(278)-.5)*h*.065;
+  emit('bark',crownLeanX*.65,h*.868,crownLeanZ*.65,trunk*.64,h*.216,trunk*.64,tint*.92);
   if(!distant&&old) {
     emit('bark',trunk*.6,.17*scale,0,trunk*2.5,.34*scale,trunk*.8,tint);
     emit('bark',0,.14*scale,-trunk*.65,trunk*.8,.28*scale,trunk*2.6,tint*.9);
@@ -227,7 +229,7 @@ export function emitConifer(box,rand,x,y,z,scale=1,shade=0,distant=false) {
     const f=i/(tiers-1);
     const cy=h*(start+f*(.94-start));
     const w=width*Math.pow(1-f*.91,old?.72:fir?1.1:.94)*(0.89+r(260+i)*.20);
-    const leanX=(r(277)-.5)*h*.065*f,leanZ=(r(278)-.5)*h*.065*f;
+    const leanX=crownLeanX*f,leanZ=crownLeanZ*f;
     const depth=h*(fir?.114:.137)*(1-f*.34);
     const core=shade>.72||i===0?'pineDark':'pine';
     emit(core,leanX,cy,leanZ,w*(distant?.83:.60),depth,w*(distant?.59:.60),tint*(.83+f*.24));

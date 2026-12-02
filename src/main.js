@@ -25,6 +25,7 @@ const saveSettings=()=>{try{localStorage.setItem(SETTINGS_KEY,JSON.stringify({ho
 const audio=createAudio({enabled:environment.sound,volume:.46});
 let world,lake,renderer,composer,bloom,ui,scene,camera,atmosphere;
 let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,shadowAccumulator=0,lastPeriod='',running=true;
+let renderedFrames=0;
 const pointer=new THREE.Vector2(),cameraGoal=new THREE.Vector3(36,32,62),lookGoal=new THREE.Vector3(0,5,-18),cameraBase=cameraGoal.clone(),lookBase=lookGoal.clone();
 const game=createFishingGame({onEvent(event){
   audio.event(event.type);
@@ -72,7 +73,25 @@ async function boot(){
     const grading=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float v=1.-dot(vUv-.5,vUv-.5)*.18;float l=dot(c.rgb,vec3(.2126,.7152,.0722));c.rgb=mix(vec3(l),c.rgb,1.09)*v;gl_FragColor=c;}'});
     composer.addPass(grading);composer.addPass(new OutputPass());applyQuality();game.setEnvironment({season:environment.season,period:'dusk'});
     const light=lightingAt(environment.hour,environment.season);atmosphere.update(0,0,light);world.update(0,0,light);lake.update(0,0,light,game.getState(),world.rodTip);
-    ui.setLoading(90,'Your spot is ready.');composer.render();await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);
+    // The first rendered frame must use the actual selected spot camera.
+    camera.position.copy(cameraBase);camera.lookAt(lookBase);
+    if(diagnostics)Object.defineProperty(window,'stillwaterDiagnostics',{configurable:true,value:()=>({
+      renderedFrames,quality:environment.quality,season:environment.season,hour:environment.hour,
+      spot:game.getState().spot,phase:game.getState().phase,photoMode:environment.photoMode,
+      contextLost:renderer.getContext().isContextLost(),
+      camera:camera.position.toArray(),target:lookBase.toArray(),
+      cameraRemaining:cameraBase.distanceTo(cameraGoal)+lookBase.distanceTo(lookGoal),
+      reflectionInterval:lake.water.userData.reflectionInterval,
+      shadowMap:renderer.shadowMap.enabled,
+      skyDetail:atmosphere.sky.material.uniforms.uQuality.value,
+      programs:renderer.info.programs?.length??0,
+      sceneryTriangles:world.group.children.reduce((sum,mesh)=>{
+        if(!mesh.isMesh||!mesh.visible||!mesh.geometry)return sum;
+        const count=mesh.geometry.index?.count??mesh.geometry.attributes.position.count;
+        return sum+count/3*(mesh.isInstancedMesh?mesh.count:1);
+      },0),
+    })});
+    ui.setLoading(90,'Your spot is ready.');composer.render();renderedFrames++;await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);
     let previous=performance.now(),sampleStart=previous,frames=0,renderMilliseconds=0,maxFrame=0;
     renderer.setAnimationLoop(now=>{
       const rawDelta=(now-previous)/1000,dt=frameDelta(rawDelta);previous=now;
@@ -97,7 +116,7 @@ function tick(dt){
   camera.lookAt(lookBase);renderer.toneMappingExposure=1.08-light.night*.1;
   bloom.strength=.16+light.night*.15;
   shadowAccumulator+=dt;if(shadowAccumulator>.4){renderer.shadowMap.needsUpdate=true;shadowAccumulator=0;}
-  composer.render();
+  composer.render();renderedFrames++;
   uiAccumulator+=dt;if(uiAccumulator>.08){ui.update(state,environment);uiAccumulator=0;}
 }
 function setupInput(canvas){

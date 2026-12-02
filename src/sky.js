@@ -25,8 +25,10 @@ export const SKY_FRAGMENT = `
     float n=valueNoise(p)*.54;
     p=rot*p*2.03+vec2(12.1,7.3);n+=valueNoise(p)*.27;
     p=rot*p*2.01+vec2(5.7,13.4);n+=valueNoise(p)*.135;
-    if(uQuality>.5){p=rot*p*2.02+8.7;n+=valueNoise(p)*.0675;}
-    return n;
+    // Normalize energy across graphics tiers: quality changes detail,
+    // not whether the sky appears overcast.
+    if(uQuality>.5){p=rot*p*2.02+8.7;n+=valueNoise(p)*.0675;return n/1.0125;}
+    return n/.945;
   }
   float cloudDensity(vec2 p){
     float warp=valueNoise(p*.51+17.4)-.5;
@@ -34,7 +36,7 @@ export const SKY_FRAGMENT = `
     float body=fbm(q);
     if(uQuality>.5){
       float curls=valueNoise(q*4.3+vec2(8.,17.));
-      body+= (curls-.5)*.045;
+      body+= (curls-.5)*.025;
     }
     return body;
   }
@@ -128,7 +130,7 @@ export const SKY_FRAGMENT = `
         vec2 cirrus=d.xz/(max(y,0.)+.24);
         cirrus=vec2(cirrus.x*.75+cirrus.y*.31,cirrus.y*2.35-cirrus.x*.4);
         float wisps=fbm(cirrus+vec2(uTime*.0015,-uTime*.0008));
-        float veil=smoothstep(.52,.72,wisps)*cloudHorizon*(1.-smoothstep(.72,.98,y));
+        float veil=smoothstep(.55,.76,wisps)*cloudHorizon*(1.-smoothstep(.72,.98,y));
         vec3 ice=mix(vec3(.57,.70,.81),uSun,.28+uTwilight*.34);
         ice=mix(ice,vec3(.065,.11,.17),night);
         col=mix(col,ice,veil*.34*(1.-night*.69));
@@ -137,8 +139,8 @@ export const SKY_FRAGMENT = `
       q+=vec2(uTime*.0030,uTime*.0011);
       float density=cloudDensity(q);
       // Convert density to optical depth instead of painting a flat mask.
-      float coverage=smoothstep(.39,.62,density);
-      float optical=1.-exp(-coverage*1.85);
+      float coverage=smoothstep(.465,.72,density);
+      float optical=1.-exp(-coverage*1.65);
       float cloud=optical*cloudHorizon*(1.-smoothstep(.68,.97,y));
       if(cloud>.002){
         vec2 lightDir=mix(uSolarDirection.xz,uMoonDirection.xz,night);
