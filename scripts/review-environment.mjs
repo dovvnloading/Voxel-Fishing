@@ -43,6 +43,48 @@ async function nextFrame(page,check){
   if(check)check(snapshot);
   return snapshot;
 }
+async function assertDock(page,{photo=false,panel=false}={}){
+  await page.waitForFunction(()=>{
+    const d=window.stillwaterDiagnostics?.();
+    return d&&d.viewport[0]>0&&d.viewport[1]>0&&Math.abs(d.cameraAspect-d.viewport[0]/d.viewport[1])<.001;
+  });
+  const b=await page.evaluate(()=>{
+    const box=selector=>{
+      const el=document.querySelector(selector),r=el.getBoundingClientRect();
+      return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,visible:getComputedStyle(el).display!=='none'&&r.width>0&&r.height>0};
+    };
+    return {scene:box('#scene-viewport'),canvas:box('#world'),desk:box('#ui'),hud:box('.hud'),action:box('#action-zone'),dialog:box('#game-dialog'),width:innerWidth,height:innerHeight,diagnostics:window.stillwaterDiagnostics()};
+  });
+  const overlap=(a,c)=>Math.max(0,Math.min(a.right,c.right)-Math.max(a.left,c.left))*Math.max(0,Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top));
+  assert.ok(b.scene.width>0&&b.scene.height>0,'scene collapsed');
+  assert.ok(Math.abs(b.canvas.width-b.scene.width)<1&&Math.abs(b.canvas.height-b.scene.height)<1,'canvas does not fill scene');
+  assert.ok(Math.abs(b.canvas.width-b.diagnostics.viewport[0])<=1&&Math.abs(b.canvas.height-b.diagnostics.viewport[1])<=1,'renderer viewport is stale');
+  assert.ok(overlap(b.scene,b.desk)<1,'desk overlaps scene');
+  if(photo){
+    assert.ok(Math.abs(b.scene.width-b.width)<1&&Math.abs(b.scene.height-b.height)<1,'scenic view not full screen');
+    assert.equal(b.hud.visible,false);
+  }else if(panel){
+    assert.ok(b.dialog.visible&&overlap(b.scene,b.dialog)<1,'open panel covers the scene');
+  }else{
+    assert.ok(b.action.visible&&overlap(b.scene,b.action)<1,'fishing controls cover the scene');
+    assert.ok(b.desk.width>0&&b.desk.height>0,'control desk collapsed');
+  }
+}
+async function assertDeskControls(page,selectors,{fullyVisible=false}={}){
+  const result=await page.evaluate(selectors=>{
+    const desk=document.querySelector('#ui').getBoundingClientRect(),scene=document.querySelector('#scene-viewport').getBoundingClientRect();
+    return selectors.map(selector=>{
+      const node=document.querySelector(selector),r=node?.getBoundingClientRect();
+      if(!r||!r.width||!r.height)return {selector,visible:false};
+      const overlap=Math.max(0,Math.min(scene.right,r.right)-Math.max(scene.left,r.left))*Math.max(0,Math.min(scene.bottom,r.bottom)-Math.max(scene.top,r.top));
+      return {selector,visible:getComputedStyle(node).visibility!=='hidden',overlap,contained:r.left>=desk.left-1&&r.right<=desk.right+1&&r.top>=desk.top-1&&r.bottom<=desk.bottom+1};
+    });
+  },selectors);
+  for(const item of result){
+    assert.ok(item.visible&&item.overlap<1,'control missing or overlaps scene: '+JSON.stringify(item));
+    if(fullyVisible)assert.ok(item.contained,'critical control is clipped: '+JSON.stringify(item));
+  }
+}
 async function screenshot(page,name){
   const png=await page.screenshot({path:output+'/'+name+'.png',animations:'disabled',timeout:90000});
   const metrics=await page.evaluate(async base64=>{
@@ -89,13 +131,24 @@ try{
       assert.equal(snap.shadowMap,quality!=='low');assert.equal(snap.reflectionInterval,quality==='low'?4:2);
       assert.ok(snap.camera.every(Number.isFinite)&&snap.cameraRemaining<.1);
       assert.equal(await page.locator('.render-error').count(),0);
+      await assertDock(page);
+      if(spot==='willow'&&season==='summer'&&hour===17.5){
+        await page.screenshot({path:output+'/'+name+'-interface.png',animations:'disabled',timeout:90000});
+        await page.getByRole('button',{name:'Open settings'}).click();
+        await assertDock(page,{panel:true});
+        await page.screenshot({path:output+'/'+name+'-settings.png',animations:'disabled',timeout:90000});
+        await page.locator('[data-action="close"]').click();
+        await assertDock(page);
+      }
       await page.keyboard.press('p');
       snap=await nextFrame(page,s=>assert.equal(s.photoMode,true));
+      await assertDock(page,{photo:true});
       const metrics=await screenshot(page,name);
       // Exercise public controls on one full-quality desktop scene.
       if(spot==='willow'&&season==='summer'&&hour===17.5&&width===1920&&height===855){
         await page.keyboard.press('Escape');
         await nextFrame(page,s=>assert.equal(s.photoMode,false));
+        await assertDock(page);
         await page.getByRole('button',{name:'Open settings'}).click();
         await page.locator('[data-quality="low"]').click();
         await page.locator('[data-action="close"]').click();
@@ -117,11 +170,14 @@ try{
         // Exercise the real fishing HUD and physical input, not a debug mutation.
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().phase==='bite',null,{timeout:120000});
         await page.locator('#bite-window').waitFor({state:'visible',timeout:15000});
+        await assertDeskControls(page,['#bite-window','#action-button']);
         await page.keyboard.down('Space');
         await page.waitForFunction(()=>{const f=window.stillwaterDiagnostics?.().fishing;return f?.phase==='reeling'&&f.holding&&f.progress>.1;},null,{timeout:30000});
         await page.keyboard.up('Space');
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
         assert.ok(await page.locator('#stamina-meter').isVisible());
+        await assertDeskControls(page,['#reel-panel','#stamina-meter','#action-button','#cancel-cast']);
+        await page.screenshot({path:output+'/'+name+'-fight.png',animations:'disabled',timeout:90000});
         const before=(await state(page)).fishing.progress;
         await page.locator('#action-button').hover();
         await page.mouse.down();
@@ -160,10 +216,33 @@ try{
         assert.equal(landed.phase,'caught');assert.equal(landed.totalCatches,13);
         assert.ok(landed.coins>0);assert.equal(landed.coins,landed.catchResult.reward);
         assert.equal(landed.collection[landed.catchResult.id].count,1);
+        await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]']);
+        await page.screenshot({path:output+'/'+name+'-catch.png',animations:'disabled',timeout:90000});
         await page.locator('[data-action="keep"]').click();
         await nextFrame(page,s=>{assert.equal(s.phase,'idle');assert.equal(s.fishing.coins,landed.coins);});
         const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('stillwater.save.v1')));
         assert.equal(persisted.totalCatches,13);assert.equal(persisted.coins,landed.coins);
+      }
+      // Actual phone-sized deck, including the expanded rig and fight HUD.
+      if(spot==='willow'&&season==='summer'&&hour===17.5&&width===390&&height===844){
+        await page.keyboard.press('Escape');
+        await nextFrame(page,s=>assert.equal(s.photoMode,false));
+        await assertDock(page);
+        await assertDeskControls(page,['#cast-planner','#action-button','[data-rig="spinner"]'],{fullyVisible:true});
+        await page.locator('[data-rig="bottom"]').click();
+        await page.locator('[data-range="near"]').click();
+        await page.locator('#action-button').click();
+        await page.locator('#bite-window').waitFor({state:'visible',timeout:120000});
+        await assertDeskControls(page,['#bite-window','#action-button'],{fullyVisible:true});
+        await page.locator('#action-button').hover();
+        await page.mouse.down();
+        await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===true,null,{timeout:15000});
+        await page.mouse.up();
+        await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
+        await assertDeskControls(page,['#reel-panel','#action-button','#cancel-cast'],{fullyVisible:true});
+        await page.screenshot({path:output+'/'+name+'-fight.png',animations:'disabled',timeout:90000});
+        await page.locator('#cancel-cast').click();
+        await nextFrame(page,s=>assert.equal(s.fishing.escapeReason,'cancelled'));
       }
       assert.deepEqual(sceneErrors,[]);
       report.push({name,status:'pass',snapshot:snap,metrics});

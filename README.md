@@ -2,7 +2,7 @@
 
 ### A little escape.
 
-A peaceful, full-screen voxel fishing game on an alpine lake. Cast a little. Stay a while.
+A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate field desk (bottom deck on phones) keep the water and angler clear of controls. Scenic view expands the lake to full screen.
 
 **[Play Stillwater](https://dovvnloading.github.io/Voxel-Fishing/)**
 
@@ -23,8 +23,8 @@ A peaceful, full-screen voxel fishing game on an alpine lake. Cast a little. Sta
 
 ## How to play
 
-1. Choose Near, Middle, or Far (keys 1–3), then click **Cast your line** or press **Space**. You can also tap reachable water to aim manually. After two catches, try the free Float, Spinner, and Bottom rigs.
-2. Wait for the float to dip and the **A little nibble!** cue. When using the Spinner, optionally twitch the lure in the marked green window to speed up the bite.
+1. Choose Near, Middle, or Far (keys 1–3), then click **Cast line** or press **Space**. You can also tap reachable water to aim manually. After two catches, try the free Float, Spinner, and Bottom rigs.
+2. Wait for the float to dip and the **Fish biting!** cue. When using the Spinner, optionally twitch the lure in the marked green window to speed up the bite.
 3. Click or press **Space** to hook the fish.
 4. Hook early in the bite window for a small skill bonus. **Hold** to reel in the safe band; **release** for a dash or deep dive, keep gentle tension during a head shake, and reel during recovery. Large rare and legendary fish make one telegraphed final surge near landing. The first two catches are forgiving. Later, sustained red-line tension can break the line and prolonged slack can loosen the hook.
 5. Keep your catch or let it swim. Both choices earn the same tokens and journal discovery.
@@ -70,8 +70,8 @@ Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, bu
 - `src/angling.js` — water-safe cast presets, rig affinities and optional timed lure presentation.
 - `src/timing.js` — frame-independent simulation and protection against long pauses.
 - `src/audio.js` — user-gesture-gated Web Audio synthesis.
-- `src/ui.js` / `src/style.css` — responsive interface and journal.
-- `src/main.js` — rendering, input, timing, settings, and integration.
+- `src/ui.js` / `src/interface.css` / `src/style.css` — responsive interface and journal.
+- `src/main.js` / `src/viewport.js` — rendering, viewport-relative aiming, timing, settings, and integration.
 
 Progress is saved only in the current browser. Clearing site data removes it; private browsing or blocked storage may limit persistence. Lower scenery detail is available for slower hardware.
 

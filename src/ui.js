@@ -67,12 +67,12 @@ export function createUI(callbacks = {}) {
   root.innerHTML = `
     <div class="hud">
       <header class="hud-top">
-        <button class="brand" data-panel="help" aria-label="Stillwater — how to play">${logo}<span><span class="brand-name">STILLWATER</span><span class="brand-tagline">A LITTLE ESCAPE</span></span></button>
-        <button class="location-button" data-panel="places" aria-label="Choose a fishing spot"><span class="location-top">${icon('pin')}<span id="location-name">WILLOW PIER</span>${icon('chevron','location-chevron')}</span><span class="location-bottom" id="location-subtitle">A good place to begin</span></button>
-        <button class="weather-button" data-panel="environment" aria-label="Change the time and season"><span id="weather-icon">${icon('sunset')}</span><span><span class="clock-time" id="clock">5:30 PM</span><span class="weather-detail" id="day-period"><span id="day-label">DAY 01</span><span class="period-label" id="period-label"> · GOLDEN HOUR</span></span></span><span class="weather-separator"></span><span class="season-label" id="season-label">Summer<span>A gentle breeze</span></span></button>
+        <button class="brand" data-panel="help" aria-label="Stillwater — how to play">${logo}<span><span class="brand-name">Stillwater</span><span class="brand-tagline">How to play</span></span></button>
+        <button class="location-button" data-panel="places" aria-label="Choose a fishing spot"><span class="location-top">${icon('pin')}<span id="location-name">Willow Pier</span>${icon('chevron','location-chevron')}</span><span class="location-bottom" id="location-subtitle">Fishing spot</span></button>
+        <button class="weather-button" data-panel="environment" aria-label="Change the time and season"><span id="weather-icon">${icon('sunset')}</span><span><span class="clock-time" id="clock">5:30 PM</span><span class="weather-detail" id="day-period"><span id="day-label">DAY 01</span><span class="period-label" id="period-label"> · GOLDEN HOUR</span></span></span><span class="weather-separator"></span><span class="season-label" id="season-label">Summer</span></button>
       </header>
       <section class="action-zone" id="action-zone" aria-label="Fishing controls">
-        <p class="phase-tag hidden" id="phase-tag"></p><h1 class="action-heading" id="action-heading">The lake is yours.</h1><p class="action-subtitle" id="action-subtitle">Cast a little. Stay a while.</p>
+        <div class="action-copy"><p class="phase-tag hidden" id="phase-tag"></p><h1 class="action-heading" id="action-heading">Ready to cast</h1><p class="action-subtitle" id="action-subtitle">Choose a range or tap the lake to aim.</p></div>
         <div class="cast-planner" id="cast-planner" hidden>
           <div class="cast-choice"><span class="cast-choice-label">Cast range</span><div class="cast-options" role="group" aria-label="Cast range">${CAST_RANGES.map((id,i)=>`<button type="button" data-range="${id}" aria-pressed="false" aria-label="${CAST_LABELS[id]} cast" title="${CAST_LABELS[id]} cast · ${i+1}">${CAST_LABELS[id]}</button>`).join('')}</div></div>
           <div class="cast-choice rig-choice" id="rig-choice" hidden><span class="cast-choice-label">Rig</span><div class="cast-options" role="group" aria-label="Fishing rig">${RIGS.map(rig=>`<button type="button" data-rig="${rig.id}" aria-pressed="false" title="${esc(rig.description)}">${esc(rig.name)}</button>`).join('')}</div></div>
@@ -90,29 +90,28 @@ export function createUI(callbacks = {}) {
           <div class="progress-track stamina-track" role="meter" aria-label="Fish stamina remaining" aria-valuemin="0" aria-valuemax="100" id="stamina-meter"><div class="progress-fill" id="stamina-fill"></div></div>
           <div class="fight-footer"><span id="hook-status">Hook secure</span><span id="strain-status">Line stable</span></div>
         </div>
-        <button class="action-button" id="action-button" aria-label="Cast your line">${icon('cast')}<span id="action-label">Cast your line</span><span class="key-hint" aria-hidden="true">SPACE</span></button>
+        <button class="action-button" id="action-button" aria-label="Cast line">${icon('cast')}<span id="action-label">Cast line</span><span class="key-hint" aria-hidden="true">SPACE</span></button>
         <button type="button" class="cancel-cast" id="cancel-cast" data-action="cancel-cast" hidden>Retrieve line · Esc</button>
       </section>
       <section class="catch-card" id="catch-card" aria-label="Your catch"></section>
-      <footer class="hud-bottom"><div class="bottom-left"><button class="journal-button" data-panel="journal" aria-label="Open your field journal">${icon('book')}<span><span class="journal-label">Field journal</span><span class="journal-count" id="journal-count">0 / ${FISH.length} species</span></span></button><button class="gear-button" data-panel="gear" aria-label="Open the tackle shop">${icon('coin')}<span class="coin-amount" id="coin-amount">0</span></button></div><div class="bottom-right"><button class="icon-button photo-button" data-action="photo" aria-label="Hide interface for a scenic view" title="Scenic view · P">${icon('camera')}</button><button class="icon-button sound-off" data-action="sound" id="sound-button" aria-label="Turn ambient sound on" title="Sound · M">${icon('muted')}</button><button class="icon-button" data-panel="settings" aria-label="Open settings" title="Settings">${icon('settings')}</button></div></footer>
-      <div class="quiet-note" id="quiet-note">No rush. No wrong way.</div>
+      <footer class="hud-bottom"><div class="bottom-left"><button class="journal-button" data-panel="journal" aria-label="Open your field journal">${icon('book')}<span><span class="journal-label">Journal</span><span class="journal-count" id="journal-count">0 / ${FISH.length}</span></span></button><button class="gear-button" data-panel="gear" aria-label="Open the tackle shop">${icon('coin')}<span class="tackle-copy"><span class="tackle-label">Tackle</span><span class="coin-amount" id="coin-amount">0</span></span></button></div><div class="bottom-right"><button class="icon-button photo-button" data-action="photo" aria-label="Hide interface for a scenic view" title="Scenic view · P">${icon('camera')}<span>Scenic</span></button><button class="icon-button sound-off" data-action="sound" id="sound-button" aria-label="Turn ambient sound on" title="Sound · M">${icon('muted')}<span>Sound</span></button><button class="icon-button" data-panel="settings" aria-label="Open settings" title="Settings">${icon('settings')}<span>Settings</span></button></div></footer>
     </div>
     <div class="toast-stack" id="toast-stack" role="status" aria-live="polite" aria-atomic="false"></div>
-    <button class="photo-exit" data-action="photo">Return to the lake · P / Esc</button>
+    <button class="photo-exit" data-action="photo">Return to controls · Esc</button>
     <dialog class="game-dialog" id="game-dialog" aria-labelledby="dialog-title"></dialog>`;
 
   const $ = (id) => document.getElementById(id);
-  const dom = Object.fromEntries(['location-name','location-subtitle','clock','day-period','day-label','period-label','season-label','weather-icon','action-zone','phase-tag','action-heading','action-subtitle','action-button','action-label','reel-panel','cast-planner','rig-choice','rig-hint','presentation-panel','presentation-cue','presentation-meter','presentation-needle','presentation-note','bite-window','bite-tip','bite-seconds','bite-meter','bite-fill','fight-style','fight-move','stamina-label','stamina-meter','stamina-fill','hook-status','strain-status','cancel-cast','progress-label','progress-fill','catch-progress','tension-tip','tension-needle','tension-meter','catch-card','journal-count','coin-amount','sound-button','quiet-note','toast-stack','game-dialog'].map(id=>[id,$(id)]));
+  const dom = Object.fromEntries(['location-name','location-subtitle','clock','day-period','day-label','period-label','season-label','weather-icon','action-zone','phase-tag','action-heading','action-subtitle','action-button','action-label','reel-panel','cast-planner','rig-choice','rig-hint','presentation-panel','presentation-cue','presentation-meter','presentation-needle','presentation-note','bite-window','bite-tip','bite-seconds','bite-meter','bite-fill','fight-style','fight-move','stamina-label','stamina-meter','stamina-fill','hook-status','strain-status','cancel-cast','progress-label','progress-fill','catch-progress','tension-tip','tension-needle','tension-meter','catch-card','journal-count','coin-amount','sound-button','toast-stack','game-dialog'].map(id=>[id,$(id)]));
   const dialog = dom['game-dialog'];
   const invoke = (name, ...args) => callbacks[name]?.(...args);
   const speciesCount = () => Object.keys(state.collection || {}).filter(id => (state.collection[id]?.count || 0) > 0).length;
   const modalTitles = {
-    journal: ['THE THINGS YOU FIND','Your field journal','Every fish is a little story. There are still so many to meet.'],
-    gear: ['A LITTLE BETTER, A LITTLE EASIER','The tackle box','Good company for a lifetime of quiet mornings.'],
-    places: ['FOLLOW YOUR CURIOSITY','Somewhere to settle','Three corners of the same beautiful lake. Each has its secrets.'],
-    environment: ['MAKE THE MOMENT YOURS','A change of scenery','Follow the sun, or stay a little longer in your favorite light.'],
-    settings: ['JUST THE WAY YOU LIKE IT','Settle in','A few small things to make yourself at home.'],
-    help: ['WELCOME TO STILLWATER','An unhurried kind of game','A lake, a fishing rod, and a little time to yourself.'],
+    journal: ['Field notes','Fish journal','Discover species and revisit your records.'],
+    gear: ['Equipment','Tackle box','Spend lake tokens on rod, line and lure upgrades.'],
+    places: ['Lake map','Fishing spots','Find new water as you record more catches.'],
+    environment: ['Conditions','Time & season','Choose the light and season, or let time pass naturally.'],
+    settings: ['Preferences','Settings','Adjust sound, rendering and motion.'],
+    help: ['Angler’s guide','How to fish','Cast, watch the float, hook and reel.'],
   };
 
   function journalContent() {
@@ -157,7 +156,7 @@ export function createUI(callbacks = {}) {
   }
 
   function helpContent() {
-    return `<div class="help-steps"><div class="help-step">${icon('cast')}<h3>Cast a little.</h3><p>Tap <strong>Cast your line</strong> or press <strong>Space</strong>. Pick Near, Middle or Far (keys 1–3), or tap water within reach. After two catches, try the free Spinner and Bottom rigs; use R to cycle.</p></div><div class="help-step">${icon('float')}<h3>Feel the bite.</h3><p>Watch for a splash and the <strong>A little nibble!</strong> prompt. The Spinner gives you an optional twitch window. Tap or press Space during the bite to hook your fish. A clean, early hook earns extra tokens, but late hooks still work.</p></div><div class="help-step">${icon('reel')}<h3>Find a rhythm.</h3><p>Hold to reel in the safe tension band. Give line on dashes and deep dives; keep a little tension during head shakes. Reel during recovery. Larger rare and legendary fish may have one final surge near the bank.</p></div></div><div class="help-controls"><div class="control-row"><kbd>SPACE</kbd><span>Cast · twitch · hook · hold to reel</span></div><div class="control-row"><kbd>1–3</kbd><span>Near · Middle · Far cast</span></div><div class="control-row"><kbd>R</kbd><span>Cycle fishing rig</span></div><div class="control-row"><kbd>ESC</kbd><span>Retrieve line / let fish go</span></div><div class="control-row"><kbd>J</kbd><span>Open your field journal</span></div><div class="control-row"><kbd>T</kbd><span>Change the light & season</span></div><div class="control-row"><kbd>G</kbd><span>Visit the tackle box</span></div><div class="control-row"><kbd>M</kbd><span>Sounds of the lake</span></div><div class="control-row"><kbd>P</kbd><span>Take in the view</span></div></div><p class="modal-footer-note">Discover ${FISH.length} species. Find your favorite spot. Upgrade when you feel like it.<br>Keep your catch or let it swim; both choices earn the same rewards.</p>`;
+    return `<div class="help-steps"><div class="help-step">${icon('cast')}<h3>Cast a little.</h3><p>Tap <strong>Cast line</strong> or press <strong>Space</strong>. Pick Near, Middle or Far (keys 1–3), or tap water within reach. After two catches, try the free Spinner and Bottom rigs; use R to cycle.</p></div><div class="help-step">${icon('float')}<h3>Feel the bite.</h3><p>Watch for a splash and the <strong>Fish biting!</strong> prompt. The Spinner gives you an optional twitch window. Tap or press Space during the bite to hook your fish. A clean, early hook earns extra tokens, but late hooks still work.</p></div><div class="help-step">${icon('reel')}<h3>Find a rhythm.</h3><p>Hold to reel in the safe tension band. Give line on dashes and deep dives; keep a little tension during head shakes. Reel during recovery. Larger rare and legendary fish may have one final surge near the bank.</p></div></div><div class="help-controls"><div class="control-row"><kbd>SPACE</kbd><span>Cast · twitch · hook · hold to reel</span></div><div class="control-row"><kbd>1–3</kbd><span>Near · Middle · Far cast</span></div><div class="control-row"><kbd>R</kbd><span>Cycle fishing rig</span></div><div class="control-row"><kbd>ESC</kbd><span>Retrieve line / let fish go</span></div><div class="control-row"><kbd>J</kbd><span>Open your field journal</span></div><div class="control-row"><kbd>T</kbd><span>Change the light & season</span></div><div class="control-row"><kbd>G</kbd><span>Visit the tackle box</span></div><div class="control-row"><kbd>M</kbd><span>Sounds of the lake</span></div><div class="control-row"><kbd>P</kbd><span>Take in the view</span></div></div><p class="modal-footer-note">Discover ${FISH.length} species. Find your favorite spot. Upgrade when you feel like it.<br>Keep your catch or let it swim; both choices earn the same rewards.</p>`;
   }
 
   function renderPanel() {
@@ -195,8 +194,8 @@ export function createUI(callbacks = {}) {
   function showCatch(result) {
     if (!result) return;
     const fish = result.fish || FISH.find(item=>item.id===result.id) || result;
-    const note = result.newSpecies ? 'A new page in your journal. A memory to keep.' : result.personalBest ? 'Your biggest one yet. A lovely little surprise.' : fish.lore || 'A little moment worth remembering.';
-    dom['catch-card'].innerHTML = `<p class="catch-kicker">${result.newSpecies?'A NEW LITTLE DISCOVERY':result.personalBest?'A PERSONAL BEST':'LOOK WHAT FOUND YOU'}</p><div class="catch-art">${fishIllustration(fish)}</div><h2 class="catch-name">${esc(fish.name || result.name)}</h2><span class="catch-rarity rarity-${esc(fish.rarity)}">${esc(fish.rarity)} catch</span><div class="catch-stats"><div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} <small style="display:inline;font-size:12px;letter-spacing:0">kg</small></strong><small>Weight</small></div><div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} <small style="display:inline;font-size:12px;letter-spacing:0">cm</small></strong><small>Length</small></div><div class="catch-stat"><strong style="color:var(--gold)">+${result.reward||0}</strong><small>Tokens</small></div></div>${result.skillBonus ? `<p class="catch-skill">${result.hookRating==='clean'?'Clean hook':''}${result.hookRating==='clean'&&result.skillBonus===4?' · ':''}${result.skillBonus===4||result.hookRating!=='clean'?'Controlled fight':''} · +${result.skillBonus} skill tokens (included)</p>` : ''}<p class="catch-tackle">${esc(getRig(result.rig).name)} rig${result.castZone?' · '+esc(CAST_LABELS[result.castZone])+' cast':''}${result.lureWorked?' · timed twitch':''}</p><p class="catch-note">${esc(note)}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('waves')}Let it swim</button><button class="primary-button" data-action="keep">${icon('check')}Keep the catch</button></div>`;
+    const note = result.newSpecies ? 'Added to your journal.' : result.personalBest ? 'New personal record.' : '';
+    dom['catch-card'].innerHTML = `<div class="catch-summary"><div class="catch-art">${fishIllustration(fish)}</div><div><p class="catch-kicker">${result.newSpecies?'New species':result.personalBest?'Personal best':'Catch recorded'}</p><h2 class="catch-name">${esc(fish.name || result.name)}</h2><span class="catch-rarity rarity-${esc(fish.rarity)}">${esc(fish.rarity)}</span></div></div><div class="catch-stats"><div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} kg</strong><small>Weight</small></div><div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} cm</strong><small>Length</small></div><div class="catch-stat"><strong>+${result.reward||0}</strong><small>Tokens</small></div></div>${result.skillBonus ? `<p class="catch-skill">${result.hookRating==='clean'?'Clean hook':''}${result.hookRating==='clean'&&result.skillBonus===4?' · ':''}${result.skillBonus===4||result.hookRating!=='clean'?'Controlled fight':''} · +${result.skillBonus} skill tokens (included)</p>` : ''}<p class="catch-tackle">${esc(getRig(result.rig).name)} rig${result.castZone?' · '+esc(CAST_LABELS[result.castZone])+' cast':''}${result.lureWorked?' · timed twitch':''}</p>${note?`<p class="catch-note">${esc(note)}</p>`:''}<div class="catch-actions"><button class="secondary-button" data-action="release">${icon('waves')}Release</button><button class="primary-button" data-action="keep">${icon('check')}Keep</button></div>`;
     dom['catch-card'].classList.add('visible');
     dom['action-zone'].style.display = 'none';
     dom['catch-card'].querySelector('[data-action="keep"]')?.focus({preventScroll:true});
@@ -205,14 +204,14 @@ export function createUI(callbacks = {}) {
   function updateAction() {
     const phase = state.phase;
     const config = {
-      idle: {heading:state.totalCatches?'One more quiet moment.':'The lake is yours.',sub:state.totalCatches?'There’s always another story beneath the surface.':'Cast a little. Stay a while.',button:'Cast your line',icon:'cast'},
-      casting: {heading:'A little hope, out on the water.',sub:'Let the ripples settle.',button:'Casting…',icon:'cast',disabled:true},
-      waiting: {heading:'Let the world slow down.',sub:'Watch your float. Something might be curious.',button:'Waiting for a bite',icon:'float',disabled:true,tag:'A MOMENT TO YOURSELF'},
-      bite: {heading:'A little nibble!',sub:'Your float is dancing. Give the line a gentle tug.',button:'Hook the fish',icon:'hook',tag:'SOMETHING FOUND YOU'},
-      reeling: {heading:'Easy does it.',sub:'Hold to reel. Let go when the line gets tight.',button:state.holding?'Reeling…':'Hold to reel',icon:'reel'},
-      escaped: {heading:'Until next time, little fish.',sub:state.message||'Some stories swim away. There’s always another cast.',button:'Cast again',icon:'cast'},
-      caught: {heading:'A lovely little catch.',sub:'',button:'Cast your line',icon:'cast'},
-    }[phase] || {heading:'The lake is yours.',sub:'Cast a little. Stay a while.',button:'Cast your line',icon:'cast'};
+      idle: {heading:'Ready to cast',sub:'Choose a range or tap the lake to aim.',button:'Cast line',icon:'cast'},
+      casting: {heading:'Casting',sub:'Let the float settle.',button:'Casting…',icon:'cast',disabled:true},
+      waiting: {heading:'Watch the float',sub:'Wait for a bite.',button:'Waiting…',icon:'float',disabled:true},
+      bite: {heading:'Fish biting!',sub:'Hook it now.',button:'Hook fish',icon:'hook'},
+      reeling: {heading:'Fish on the line',sub:'Hold to reel. Release when tight.',button:state.holding?'Reeling…':'Hold to reel',icon:'reel'},
+      escaped: {heading:'Fish got away',sub:state.message||'Try another cast.',button:'Cast again',icon:'cast'},
+      caught: {heading:'Catch recorded',sub:'',button:'Cast line',icon:'cast'},
+    }[phase] || {heading:'Ready to cast',sub:'Tap the lake to aim.',button:'Cast line',icon:'cast'};
     dom['action-zone'].className = `action-zone ${phase}`;
     dom['action-heading'].textContent = config.heading;
     dom['action-subtitle'].textContent = config.sub;
@@ -231,7 +230,7 @@ export function createUI(callbacks = {}) {
     dom['cancel-cast'].hidden = !canCancel;
     setText(dom['cancel-cast'],phase==='reeling'||phase==='bite'?'Let fish go · Esc':'Retrieve line · Esc');
     if (!canCancel && cancelFocused && phase!=='caught') dom['action-button'].focus({preventScroll:true});
-    dom['action-button'].classList.remove('is-held');
+    dom['action-button'].classList.toggle('is-held',phase==='reeling'&&!!state.holding);
     if (phase !== 'caught') {
       const returnFocus = dom['catch-card'].contains(document.activeElement);
       dom['catch-card'].classList.remove('visible');
@@ -254,12 +253,12 @@ export function createUI(callbacks = {}) {
       updateAction();
     }
     const count = speciesCount();
-    setText(dom['journal-count'],`${count} / ${FISH.length} species`);
+    setText(dom['journal-count'],`${count} / ${FISH.length}`);
     setText(dom['coin-amount'],state.coins || 0);
-    dom['coin-amount'].parentElement.setAttribute('aria-label',`Open the tackle shop, ${state.coins || 0} lake tokens`);
+    dom['coin-amount'].closest('button').setAttribute('aria-label',`Open the tackle shop, ${state.coins || 0} lake tokens`);
     const spot = SPOTS.find(item=>item.id===state.spot) || SPOTS[0];
-    setText(dom['location-name'],spot.name.toUpperCase());
-    setText(dom['location-subtitle'],spot.subtitle || 'A good place to begin');
+    setText(dom['location-name'],spot.name);
+    setText(dom['location-subtitle'],spot.subtitle || 'Fishing spot');
     const hour = ((Number(environment.hour) || 0)%24+24)%24;
     const hours = Math.floor(hour);
     const minutes = Math.floor((hour-hours)*60);
@@ -269,15 +268,14 @@ export function createUI(callbacks = {}) {
     setText(dom['day-label'],`DAY ${String(environment.day || 1).padStart(2,'0')}`);
     setText(dom['period-label'],` · ${periodName.toUpperCase()}`);
     const season = seasons.find(item=>item.id===environment.season) || seasons[1];
-    const seasonText = `${season.name}<span>${season.id==='winter'?'Still & softly snowing':season.id==='autumn'?'Leaves on the water':'A gentle breeze'}</span>`;
-    if (dom['season-label'].innerHTML !== seasonText) dom['season-label'].innerHTML = seasonText;
+    setText(dom['season-label'],season.name);
     const weatherIcon = periods.find(item=>item.id===period)?.icon || 'sun';
     if (dom['weather-icon'].dataset.icon !== weatherIcon) {
       dom['weather-icon'].innerHTML = icon(weatherIcon);
       dom['weather-icon'].dataset.icon = weatherIcon;
     }
     if (dom['sound-button'].dataset.enabled !== String(!!environment.sound)) {
-      dom['sound-button'].innerHTML = icon(environment.sound?'sound':'muted');
+      dom['sound-button'].innerHTML = icon(environment.sound?'sound':'muted')+'<span>Sound</span>';
       dom['sound-button'].classList.toggle('sound-off',!environment.sound);
       dom['sound-button'].dataset.enabled = String(!!environment.sound);
       dom['sound-button'].setAttribute('aria-label',`Turn ambient sound ${environment.sound?'off':'on'}`);
@@ -425,12 +423,13 @@ export function createUI(callbacks = {}) {
         invoke('onMotion',environment.reducedMotion);
         renderPanel();
         break;
-      case 'photo':
+      case 'photo': {
+        const next = !environment.photoMode;
         closePanel();
-        environment.photoMode = !environment.photoMode;
-        invoke('onPhoto',environment.photoMode);
-        setPhotoMode(environment.photoMode);
+        invoke('onPhoto',next);
+        setPhotoMode(next);
         break;
+      }
     }
   }
 
@@ -451,6 +450,7 @@ export function createUI(callbacks = {}) {
   dom['action-button'].addEventListener('pointerup',endReel,options);
   dom['action-button'].addEventListener('pointercancel',endReel,options);
   dom['action-button'].addEventListener('lostpointercapture',endReel,options);
+  dom['action-button'].addEventListener('blur',endReel,options);
   window.addEventListener('blur',endReel,options);
   dom['action-button'].addEventListener('click',event=>{
     if (state.phase === 'reeling') return;
@@ -490,14 +490,22 @@ export function createUI(callbacks = {}) {
     const item = document.createElement('div');
     item.className = 'toast';
     item.textContent = String(message);
-    dom['toast-stack'].append(item);
-    while (dom['toast-stack'].children.length > 3) dom['toast-stack'].firstElementChild.remove();
+    dom['toast-stack'].replaceChildren(item);
     delay(()=>{item.classList.add('leaving');delay(()=>item.remove(),320);},4200);
   }
 
+  let previousPhotoFocus=null;
   function setPhotoMode(enabled) {
+    const changed = gameElement.classList.contains('photo-mode') !== !!enabled;
+    if(changed&&enabled)previousPhotoFocus=document.activeElement;
     environment.photoMode = !!enabled;
     gameElement.classList.toggle('photo-mode',!!enabled);
+    if(changed){
+      const fallback=dom['action-button'].disabled?root.querySelector('.photo-button'):dom['action-button'];
+      const focus=enabled?root.querySelector('.photo-exit'):(previousPhotoFocus?.isConnected&&previousPhotoFocus.getClientRects().length&&!previousPhotoFocus.disabled?previousPhotoFocus:fallback);
+      focus?.focus({preventScroll:true});
+      if(!enabled)previousPhotoFocus=null;
+    }
   }
 
   update(state,environment);

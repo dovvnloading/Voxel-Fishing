@@ -11,7 +11,7 @@ A complete, immediately playable browser fishing retreat. The lake is the hero: 
 - Animated reflective lake, glancing highlights, shoreline ripples, fish shadows, bobber rings, splashes, drifting motes, and fireflies.
 - Continuous time with dawn, daylight, golden hour, and night presets. Clouds by day, stars and aurora after dark.
 - Spring blossoms, summer greens, autumn amber, and winter snow; lighting and weather adapt with the season.
-- A full screen scene from the first frame, responsive on desktop and mobile.
+- A dedicated uninterrupted scene beside a matte field desk on desktop and above a compact bottom deck on phones. The rig selector, spinner timing, fight meters and catch receipts stay inside the desk. Scenic view expands the canvas to full screen.
 
 ## Play loop
 
