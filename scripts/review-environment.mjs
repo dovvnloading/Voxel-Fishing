@@ -32,7 +32,12 @@ const allCases=[
   ['moonfall','autumn',23,'balanced',390,844],
   ['willow','autumn',17.5,'high',1920,720],
 ];
-const cases=process.env.STILLWATER_QUICK_REVIEW==='1'?allCases.filter((c,i)=>[0,2,3,13].includes(i)):allCases;
+const firstLookCases = new Set([0, 2, 3, 13]);
+const cases = allCases.filter((_, index) => {
+  if (process.env.STILLWATER_QUICK_REVIEW === '1') return firstLookCases.has(index);
+  if (process.env.STILLWATER_REMAINING_SCENES === '1') return !firstLookCases.has(index);
+  return true;
+});
 const state=page=>page.evaluate(()=>window.stillwaterDiagnostics());
 const ready=page=>page.waitForFunction(()=>window.stillwaterDiagnostics?.().renderedFrames>=3,{},{timeout:90000});
 async function nextFrame(page,check){

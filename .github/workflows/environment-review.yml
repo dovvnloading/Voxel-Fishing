@@ -2,6 +2,7 @@ name: Environment review
 on:
   pull_request:
     branches: [main]
+    paths: ['src/**','tests/**','scripts/**','public/**','index.html','package*.json','.github/workflows/environment-review.yml','.github/workflows/visual-correction.yml']
   workflow_dispatch:
 
 permissions:
@@ -13,7 +14,7 @@ concurrency:
 jobs:
   review:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 45 || 25 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,6 +29,8 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
       - name: Render production scenes
+        env:
+          STILLWATER_REMAINING_SCENES: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         run: node scripts/review-environment.mjs
       - uses: actions/upload-artifact@v4
         if: always()
