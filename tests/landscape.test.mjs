@@ -7,14 +7,14 @@ const rand=(x,z=0,s=0)=>{
   return n-Math.floor(n);
 };
 
-test('the three ridges have bounded, deterministic terraced relief and exposed geometry',()=>{
+test('the three ridges have bounded, deterministic faceted relief and exposed geometry',()=>{
   let totalTriangles=0;
   for(const ridge of RIDGES){
     assert.equal(ridgeHeight(ridge,ridge.profile[0][0]-1,0),0);
     assert.equal(ridgeHeight(ridge,ridge.profile.at(-1)[0]+1,0),0);
     const data=buildRidgeData(ridge);
     const n=data.positions.length/3;
-    assert.ok(data.cells>1000);
+    assert.ok(data.cells>500);
     assert.equal(data.normals.length,n*3);
     assert.equal(data.colors.length,n*3);
     assert.equal(data.snow.length,n*2);
@@ -81,7 +81,7 @@ test('the foothills cannot occupy the playable basin and snow remains localized'
     const d=buildRidgeData(ridge);
     let tops=0,permanent=0,winter=0;
     for(let i=0;i<d.normals.length/3;i++){
-      if(d.normals[i*3+1]!==1)continue;
+      if(d.normals[i*3+1]<.5)continue;
       tops++;if(d.snow[i*2]>.3)permanent++;if(d.snow[i*2+1]>.3)winter++;
     }
     assert.ok(winter>permanent);

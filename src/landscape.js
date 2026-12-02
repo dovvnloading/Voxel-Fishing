@@ -1,17 +1,14 @@
 import * as THREE from 'three';
 
-// Art-directed, asymmetric ridge lines. The side ridges turn toward the lake,
-// so the landscape has a horizon even on ultrawide displays.
+// A few large, asymmetric rock masses instead of repeated staircase peaks.
+// Near forests retain the voxel style; the distant mountains use facets.
 export const RIDGES = [
-  { name:'Glacial divide', cell:5.8, step:2.1, front:100, back:76, snowline:63,
-    haze:.22, blue:.62, base:'#536680', rock:'#71839c', light:'#a9b2c0',
-    profile:[[-510,-140,0],[-460,-164,43],[-393,-205,68],[-348,-240,52],[-294,-274,89],[-246,-290,68],[-204,-310,98],[-175,-300,85],[-137,-316,105],[-106,-311,78],[-62,-307,92],[-25,-295,68],[18,-305,87],[64,-295,59],[113,-280,94],[143,-270,75],[196,-250,85],[243,-234,58],[298,-210,73],[367,-174,42],[455,-125,0]] },
-  { name:'Slate escarpment', cell:4.2, step:1.65, front:67, back:54, snowline:54,
-    haze:.085, blue:.34, base:'#3d535b', rock:'#646f7e', light:'#9da3a5',
-    profile:[[-386,-88,0],[-336,-111,29],[-285,-143,48],[-235,-176,39],[-187,-201,61],[-151,-214,48],[-122,-217,70],[-92,-224,56],[-61,-207,45],[-28,-204,68],[5,-212,74],[39,-207,49],[77,-200,64],[105,-187,42],[145,-180,59],[186,-164,42],[232,-143,49],[286,-112,28],[348,-74,0]] },
-  { name:'Wooded foothills', cell:3.5, step:1.35, front:49, back:47, snowline:99,
-    haze:.015, blue:.10, base:'#254b43', rock:'#4b6561', light:'#71817c',
-    profile:[[-262,-38,0],[-226,-71,24],[-192,-93,31],[-165,-119,38],[-132,-139,31],[-103,-146,41],[-75,-142,28],[-45,-151,36],[-14,-144,25],[19,-147,32],[48,-151,40],[78,-144,29],[111,-130,34],[145,-112,37],[181,-88,26],[218,-58,16],[252,-35,0]] },
+  {name:'Glacial divide',cell:8,front:119,back:80,snowline:67,haze:.12,blue:.65,base:'#405777',rock:'#6e89ad',light:'#98a9c4',
+   profile:[[-510,-140,0],[-440,-185,34],[-361,-230,51],[-294,-267,62],[-250,-294,81],[-210,-317,106],[-182,-310,98],[-153,-299,69],[-103,-300,58],[-66,-311,84],[-34,-321,105],[-7,-317,100],[25,-305,68],[66,-291,52],[106,-286,85],[151,-271,73],[201,-247,47],[280,-204,42],[367,-173,26],[455,-125,0]]},
+  {name:'Slate escarpment',cell:7,front:74,back:60,snowline:65,haze:.04,blue:.35,base:'#304657',rock:'#526a80',light:'#798f9c',
+   profile:[[-386,-88,0],[-336,-116,24],[-282,-145,37],[-235,-179,56],[-187,-211,42],[-147,-228,67],[-116,-225,78],[-90,-218,57],[-48,-206,29],[-9,-214,40],[34,-212,64],[71,-206,53],[105,-190,36],[155,-178,47],[211,-151,30],[286,-112,24],[348,-74,0]]},
+  {name:'Wooded foothills',cell:5,front:55,back:48,snowline:99,haze:0,blue:.12,base:'#20463f',rock:'#31574e',light:'#526f62',
+   profile:[[-262,-38,0],[-226,-72,16],[-192,-96,22],[-165,-124,29],[-132,-140,25],[-103,-148,33],[-75,-143,22],[-45,-151,23],[-14,-144,18],[19,-147,23],[48,-151,29],[78,-144,20],[111,-130,24],[145,-112,26],[181,-88,16],[218,-58,9],[252,-35,0]]}
 ];
 
 const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b,x));
@@ -26,34 +23,22 @@ function noise(x,z,s=0) {
   return mix(mix(hash(i,j,s),hash(i+1,j,s),u),mix(hash(i,j+1,s),hash(i+1,j+1,s),u),v);
 }
 
-// Height field: long continuous spines, offset shoulders, erosion gullies,
-// and much finer terraces than the old stack of independent square cones.
-export function ridgeHeight(ridge,x,z) {
+// Large shoulders, directional gullies, and a clean summit line.
+export function ridgeHeight(ridge,x,z){
   const p=ridge.profile;
-  if(x<=p[0][0] || x>=p[p.length-1][0]) return 0;
-  let i=0;
-  while(x>p[i+1][0]) i++;
+  if(x<=p[0][0]||x>=p.at(-1)[0])return 0;
+  let i=0;while(x>p[i+1][0])i++;
   const a=p[i],b=p[i+1],t=(x-a[0])/(b[0]-a[0]);
   const height=mix(a[2],b[2],t);
-  const center=mix(a[1],b[1],t)+(noise(x*.037,4,17)-.5)*13;
-  const slope=z>center?ridge.front:ridge.back;
-  const d=Math.abs(z-center)/slope;
-  if(d>=1) return 0;
-  const cross=Math.pow(1-d,1.16);
-  const relief=(noise(x*.049,z*.043,5)-.5)*10+(noise(x*.14,z*.12,8)-.5)*3.6;
-  // Gullies follow the fall line instead of sprinkling white/noisy cubes.
-  const cut=Math.pow(1-Math.abs(noise(x*.092+(z-center)*.018,z*.026,21)*2-1),3);
-  const shoulder=noise(x*.022+7,z*.025-2,31);
-  const gully=cut*(5.0+shoulder*6.5)*cross*Math.sin(d*Math.PI);
-  const buttress=Math.pow(noise(x*.075+(z-center)*.012,z*.032,34),2)*4.5*cross;
-  let h=(height+relief)*cross-gully+buttress;
-  // Feather the nearest ridge under the playable terrain's back/side edge.
-  // Never introduce a new visual obstacle in the fishable basin.
-  if(ridge.name==='Wooded foothills'){
-    const beyond=Math.max(Math.abs(x)-116,-z-103);
-    h*=smooth(beyond/13);
-  }
-  return Math.max(0,Math.floor(h/ridge.step)*ridge.step);
+  const center=mix(a[1],b[1],t)+(noise(x*.021,4,17)-.5)*17;
+  const d=Math.abs(z-center)/(z>center?ridge.front:ridge.back);
+  if(d>=1)return 0;
+  const cross=Math.pow(1-d,.88);
+  const gully=Math.pow(1-Math.abs(noise(x*.037+(z-center)*.019,z*.009,21)*2-1),5);
+  const detail=(noise(x*.055,z*.038,8)-.5)*3.5;
+  let h=(height+detail)*cross-gully*height*.27*Math.sin(d*Math.PI);
+  if(ridge.name==='Wooded foothills')h*=smooth(Math.max(Math.abs(x)-116,-z-103)/16);
+  return Math.max(0,h);
 }
 
 const linear = n => n<=.04045 ? n/12.92 : ((n+.055)/1.055)**2.4;
@@ -63,62 +48,43 @@ function rgb(hex) {
 }
 const blend = (a,b,f) => a.map((v,i)=>mix(v,b[i],f));
 
-// Generate only the exposed tops and cliff faces. No buried boxes or interior
-// faces, no extra draw calls for snow. Flat normals preserve the voxel style.
-export function buildRidgeData(ridge) {
+// Adjacent triangles use identical sampled vertices: no stacked blocks or
+// internal faces. Vary grid diagonals so the silhouette does not look tiled.
+export function buildRidgeData(ridge){
   const s=ridge.cell,p=ridge.profile;
   const minX=Math.floor(p[0][0]/s)*s,maxX=Math.ceil(p.at(-1)[0]/s)*s;
-  const minZ=Math.floor((Math.min(...p.map(v=>v[1]))-ridge.back-9)/s)*s;
-  const maxZ=Math.ceil((Math.max(...p.map(v=>v[1]))+ridge.front+9)/s)*s;
+  const minZ=Math.floor((Math.min(...p.map(v=>v[1]))-ridge.back-14)/s)*s;
+  const maxZ=Math.ceil((Math.max(...p.map(v=>v[1]))+ridge.front+14)/s)*s;
   const nx=Math.round((maxX-minX)/s),nz=Math.round((maxZ-minZ)/s);
-  const heights=new Float32Array(nx*nz);
-  let cells=0;
-  for(let i=0;i<nx;i++) for(let j=0;j<nz;j++){
-    const h=ridgeHeight(ridge,minX+(i+.5)*s,minZ+(j+.5)*s);
-    heights[i*nz+j]=h;if(h>0)cells++;
+  const vertices=[];
+  for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++){
+    const x=minX+i*s+(hash(i,j,12)-.5)*s*.46,z=minZ+j*s+(hash(i,j,13)-.5)*s*.46;
+    vertices.push([x,ridgeHeight(ridge,x,z)-.7,z]);
   }
-  const get=(i,j)=>i<0||i>=nx||j<0||j>=nz?0:heights[i*nz+j];
+  const get=(i,j)=>vertices[i*(nz+1)+j];
   const positions=[],normals=[],colors=[],snow=[],indices=[];
   const base=rgb(ridge.base),rock=rgb(ridge.rock),light=rgb(ridge.light);
-  function quad(verts,n,x,z,h,top,steep,occlusion,exposure){
-    const index=positions.length/3;
-    // Broad fields keep the geology coherent across neighboring voxels.
-    const grain=noise(x*.035,z*.039,13);
-    const fractured=noise(x*.072,z*.063,19);
-    const exposed=smooth((h-10)/47)*(.59+grain*.41);
-    let tint=blend(base,rock,exposed);
-    tint=blend(tint,light,smooth((fractured-.36)/.48)*.22+steep*.15);
-    const variation=.88+noise(x*.19,z*.17,9)*.17;
-    const drift=(noise(x*.042,z*.037,24)-.5)*26+(noise(x*.13,z*.12,27)-.5)*7;
-    for(const v of verts){
-      positions.push(...v);normals.push(...n);
-      const foot=top?1:mix(.68,1,clamp((v[1]-(h-7))/7));
-      // Cavity shading reads at long range and is stable in reflections.
-      const cavity=1-occlusion*(top?.26:.12);
-      const strata=top?1:.91+.09*Math.sin((v[1]+x*.05+z*.027)*.42);
-      colors.push(...tint.map(c=>clamp(c*variation*foot*cavity*strata)));
-      // Windward shelves shed snow; sheltered gullies and summits retain it.
-      // Smooth altitude fields are sampled consistently at each face.
-      const snowAltitude=v[1]-ridge.snowline+drift+occlusion*8-exposure*3;
-      const winterAltitude=v[1]-9+drift*.55+occlusion*7;
-      const adhesion=top?mix(.99,.58,steep):mix(.10,.43,occlusion)*(1-exposure*.30);
-      snow.push(smooth(snowAltitude/10)*adhesion,smooth(winterAltitude/15)*adhesion);
+  let cells=0;
+  function tri(a,b,c){
+    const u=b.map((v,i)=>v-a[i]),v=c.map((w,i)=>w-a[i]);
+    let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    const len=Math.hypot(...n);n=n.map(v=>v/len);
+    const x=(a[0]+b[0]+c[0])/3,z=(a[2]+b[2]+c[2])/3,h=(a[1]+b[1]+c[1])/3;
+    const stratum=noise(x*.018+h*.012,z*.022,19),exposed=smooth((h-11)/52);
+    const tint=blend(blend(base,rock,exposed*(.48+.52*stratum)),light,Math.max(0,.50-n[1])*.15);
+    const variation=.94+noise(x*.046,z*.038,16)*.12;
+    for(const point of [a,b,c]){
+      indices.push(positions.length/3);positions.push(...point);normals.push(...n);
+      colors.push(...tint.map(c=>clamp(c*variation)));
+      const drift=(noise(point[0]*.035,point[2]*.032,24)-.5)*22,adhesion=smooth((n[1]-.25)/.60);
+      snow.push(smooth((point[1]-ridge.snowline+drift)/12)*adhesion,smooth((point[1]-7+drift*.45)/20)*adhesion);
     }
-    indices.push(index,index+1,index+2,index,index+2,index+3);
   }
-  for(let i=0;i<nx;i++) for(let j=0;j<nz;j++){
-    const h=get(i,j);if(h<=0)continue;
-    const x0=minX+i*s,x1=x0+s,z0=minZ+j*s,z1=z0+s,x=x0+s/2,z=z0+s/2;
-    const neighbors=[get(i-1,j),get(i+1,j),get(i,j-1),get(i,j+1)];
-    const steep=clamp(Math.max(...neighbors.map(y=>Math.abs(h-y)))/(s*2.3));
-    const occlusion=clamp(neighbors.reduce((a,y)=>a+Math.max(0,y-h),0)/(s*2.8));
-    const exposure=clamp((h-neighbors[0])/s*.5+.5);
-    quad([[x0,h,z0],[x0,h,z1],[x1,h,z1],[x1,h,z0]],[0,1,0],x,z,h,true,steep,occlusion,exposure);
-    const [west,east,north,south]=neighbors.map(y=>y>0?y:-1);
-    if(west<h)quad([[x0,west,z1],[x0,h,z1],[x0,h,z0],[x0,west,z0]],[-1,0,0],x,z,h,false,steep,occlusion,1);
-    if(east<h)quad([[x1,east,z0],[x1,h,z0],[x1,h,z1],[x1,east,z1]],[1,0,0],x,z,h,false,steep,occlusion,0);
-    if(north<h)quad([[x0,north,z0],[x0,h,z0],[x1,h,z0],[x1,north,z0]],[0,0,-1],x,z,h,false,steep,occlusion,.7);
-    if(south<h)quad([[x1,south,z1],[x1,h,z1],[x0,h,z1],[x0,south,z1]],[0,0,1],x,z,h,false,steep,occlusion,.2);
+  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
+    const a=get(i,j),b=get(i,j+1),c=get(i+1,j+1),d=get(i+1,j);
+    if(Math.max(a[1],b[1],c[1],d[1])<=-.69)continue;
+    cells++;
+    if(hash(i,j,31)>.5){tri(a,b,c);tri(a,c,d);}else{tri(a,b,d);tri(b,c,d);}
   }
   return {positions,normals,colors,snow,indices,cells};
 }
@@ -163,16 +129,17 @@ export function createMountainBackdrop(group) {
           float layer=vWorld.y*.46+vWorld.x*.022-vWorld.z*.014;
           float seam=sin(layer)*.7+sin(layer*2.13+.8)*.3;
           float detail=(1.-smoothstep(.17,.70,fwidth(layer)))*(1.-abs(n.y));
-          vec3 rock=vTint*(1.+seam*.09*detail);
+          vec3 rock=vTint*(1.+seam*.025*detail);
           vec3 base=mix(rock,vec3(.78,.84,.89),snow);
-          float direct=max(0.,dot(n,uSunDirection));
+          vec3 key=normalize(mix(vec3(-.8,.62,.45),uSunDirection,.35));
+          float direct=max(0.,dot(n,key));
           float skyFill=.56+.44*max(n.y,0.);
-          vec3 ambient=mix(vec3(.24,.32,.49),vec3(.67,.78,.91),uDaylight);
-          vec3 c=base*(ambient*skyFill+uSun*direct*(.16+1.12*uDaylight));
+          vec3 ambient=mix(vec3(.28,.39,.60),vec3(.69,.79,.97),uDaylight);
+          vec3 c=base*(ambient*skyFill+uSun*direct*(.23+1.28*uDaylight));
           // Lower ravines hold more haze, with clean air at the summits.
           float heightAir=.62+.38*exp(-max(vWorld.y,0.)*.030);
-          float haze=1.-exp(-d*d*.0000026*heightAir);
-          haze=clamp(haze+uLayerHaze*(1.-haze),0.,.86);
+          float haze=1.-exp(-d*d*.0000030*heightAir);
+          haze=clamp(haze+uLayerHaze*(1.-haze),0.,.72);
           vec3 view=normalize(vWorld-cameraPosition);
           float forward=pow(max(0.,dot(view,uSunDirection)),5.);
           vec3 aerial=mix(uHaze,uHorizon,forward*uTwilight*.30);
@@ -202,68 +169,34 @@ export function createMountainBackdrop(group) {
   };
 }
 
-// Three silhouettes share the existing seasonal materials and instance batches.
-// Branch pads are offset, with different widths, heights and sun-facing tips.
-export function emitConifer(box,rand,x,y,z,scale=1,shade=0,distant=false) {
-  const r=s=>rand(x,z,s);
-  const species=r(250);
-  const old=species>.78, fir=species<.32;
-  const h=(fir?9.1:old?7.4:8.1)*(0.82+r(70)*.4)*scale;
-  const width=h*(fir?.39:old?.61:.49);
-  const yaw=(r(254)-.5)*.36;
-  const cs=Math.cos(yaw),sn=Math.sin(yaw);
-  const emit=(mat,lx,ly,lz,sx,sy,sz,tint=1,ry=0)=>
-    box(mat,x+lx*cs+lz*sn,y+ly,z-lx*sn+lz*cs,sx,sy,sz,tint,yaw+ry);
-  const tint=.83+r(75)*.28;
-  const trunk=.35*scale*(old?1.45:1);
-  emit('bark',0,h*.415,0,trunk,h*.83,trunk,tint);
-  const crownLeanX=(r(277)-.5)*h*.065,crownLeanZ=(r(278)-.5)*h*.065;
-  emit('bark',crownLeanX*.65,h*.868,crownLeanZ*.65,trunk*.64,h*.216,trunk*.64,tint*.92);
-  if(!distant&&old) {
-    emit('bark',trunk*.6,.17*scale,0,trunk*2.5,.34*scale,trunk*.8,tint);
-    emit('bark',0,.14*scale,-trunk*.65,trunk*.8,.28*scale,trunk*2.6,tint*.9);
+// Compact, continuous evergreen silhouettes; sparse branch accents are
+// reserved for the near trees. No exposed trunk gaps between crown tiers.
+export function emitConifer(box,rand,x,y,z,scale=1,shade=0,distant=false){
+  const r=s=>rand(x,z,s),species=r(250),fir=species<.34,old=species>.78;
+  const h=(fir?10.6:old?8.3:9.5)*(.83+r(70)*.32)*scale;
+  const w=h*(fir?.38:old?.58:.47),yaw=(r(254)-.5)*.34;
+  const cs=Math.cos(yaw),sn=Math.sin(yaw),tint=.82+r(75)*.24;
+  const emit=(mat,lx,ly,lz,sx,sy,sz,t=1,ry=0)=>box(mat,x+lx*cs+lz*sn,y+ly,z-lx*sn+lz*cs,sx,sy,sz,t,yaw+ry);
+  const trunk=.40*scale*(old?1.35:1);
+  emit('bark',0,h*.41,0,trunk,h*.82,trunk,tint*.87);
+  const count=distant?5:fir?9:old?7:8,start=old?.28:.19,top=.94;
+  const pitch=h*(top-start)/(count-1);
+  const leanX=(r(277)-.5)*h*.045,leanZ=(r(278)-.5)*h*.045;
+  for(let i=0;i<count;i++){
+    const f=i/(count-1),cy=h*(start+f*(top-start));
+    const width=w*(.12+.88*Math.pow(1-f,old?.76:1.02))*(.94+r(260+i)*.12);
+    const cx=leanX*f,cz=leanZ*f,depth=pitch*1.31;
+    const mat=i<2||shade>.8?'pineDark':i===count-1?'pineLight':'pine';
+    emit(mat,cx,cy,cz,width,depth,width*.87,tint*(.90+f*.10));
+    if(!distant&&i>0&&i<count-2&&i%2===0){
+      const sign=r(289+i)>.5?1:-1,ox=width*.30*sign;
+      emit('pine',cx+ox,cy-.10*depth,cz+width*.12,width*.61,depth*.68,width*.69,tint*.94,.07*sign);
+      if(i%4===0)emit('pineLight',cx-ox*.66,cy+depth*.27,cz-width*.15,width*.51,depth*.50,width*.52,tint*.99,-.09*sign);
+    }
+    if(i%2===0&&i<count-1)emit('snow',cx,cy+depth*.5+.06*scale,cz,width*.76,.12*scale,width*.66,.96);
   }
-  const tiers=distant?4:fir?7:6;
-  const start=old?.36:fir?.22:.27;
-  for(let i=0;i<tiers;i++){
-    const f=i/(tiers-1);
-    const cy=h*(start+f*(.94-start));
-    const w=width*Math.pow(1-f*.91,old?.72:fir?1.1:.94)*(0.89+r(260+i)*.20);
-    const leanX=crownLeanX*f,leanZ=crownLeanZ*f;
-    const depth=h*(fir?.114:.137)*(1-f*.34);
-    const core=shade>.72||i===0?'pineDark':'pine';
-    emit(core,leanX,cy,leanZ,w*(distant?.83:.60),depth,w*(distant?.59:.60),tint*(.83+f*.24));
-    if(distant){
-      emit(i===0?'pineDark':'pine',leanX,cy+depth*.10,leanZ,w*.57,depth*.86,w*.84,tint*(.90+f*.15));
-    }
-    const count=distant?1:3;
-    const axis=Math.floor(r(289+i)*4);
-    for(let k=0;k<count;k++){
-      const a=((axis+k+(i%2))%4)*Math.PI/2;
-      const radius=w*(.22+r(310+i*5+k)*.095);
-      const lx=leanX+Math.cos(a)*radius,lz=leanZ+Math.sin(a)*radius;
-      const lift=depth*(.04+k*.105);
-      const sx=w*(.48+r(355+i*5+k)*.09),sz=w*(.31+r(400+i*5+k)*.13);
-      const sy=depth*(.63+r(445+i*5+k)*.24);
-      const mat=k===0&&i>0&&shade<.83?'pineLight':k===count-1?'pineDark':'pine';
-      emit(mat,lx,cy+lift,lz,sx,sy,sz,tint*(.86+r(490+i*5+k)*.18),-a);
-      // Close crowns have a second, smaller stepped needle pad that breaks
-      // the solid slab silhouette and catches warm light above dark branches.
-      const tip=!distant&&i<tiers-1&&k===0&&(i%2===0||old);
-      const tx=lx+Math.cos(a)*sx*.13,tz=lz+Math.sin(a)*sx*.13;
-      const ty=cy+lift+sy*.49;
-      if(tip)emit('pineLight',tx,ty,tz,sx*.60,sy*.53,sz*.64,tint*(.96+f*.12),-a);
-      if(k===0&&(i%2===0||!distant&&r(535+i)>.62)){
-        const snowY=tip?ty+sy*.265:cy+lift+sy*.5;
-        emit('snow',tip?tx:lx,snowY+.065*scale,tip?tz:lz,sx*(tip?.52:.78),.13*scale,sz*(tip?.56:.84),.96,-a);
-      }
-    }
-    if(i===tiers-1) {
-      // A continuous tip overlaps the final crown on every tree scale.
-      const tipH=h*.13;
-      emit('pineLight',leanX,h*.967,leanZ,.34*scale,tipH,.34*scale,tint);
-    }
-  }
+  const capH=pitch*.95;
+  emit('pineLight',leanX,h*top+pitch*.32,leanZ,w*.085,capH,w*.078,tint);
 }
 
 export function emitBroadleaf(box,rand,x,y,z,scale=1) {
