@@ -49,13 +49,13 @@ ui.setLoading(12,'Finding a quiet place…');ui.update(game.getState(),environme
 function applyQuality(){
   if(!renderer)return;const quality=environment.quality;
   renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;if(lake)lake.water.userData.reflectionInterval=quality==='low'?4:2;if(bloom)bloom.enabled=quality!=='low';
-  if(atmosphere){atmosphere.sun.shadow.mapSize.setScalar(quality==='high'?2048:1024);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;atmosphere.sun.shadow.needsUpdate=true;}resize();
+  if(atmosphere){atmosphere.setQuality(quality);atmosphere.sun.shadow.mapSize.setScalar(quality==='high'?2048:1024);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
 function frameSpot(spot){
-  if(innerWidth<innerHeight){lookGoal.set(spot.position.x,5,spot.position.z-15);cameraGoal.copy(lookGoal).add(new THREE.Vector3(18,27,72));}
-  else{cameraGoal.fromArray(spot.camera.position);lookGoal.fromArray(spot.camera.target);lookGoal.y=12;cameraGoal.y=31;if(spot.id==='willow')cameraGoal.x=31;}
+  if(innerWidth<innerHeight){lookGoal.set(spot.position.x,10,spot.position.z-15);cameraGoal.copy(lookGoal).add(new THREE.Vector3(18,22,72));}
+  else{cameraGoal.fromArray(spot.camera.position);lookGoal.fromArray(spot.camera.target);lookGoal.y=16;cameraGoal.y=31;if(spot.id==='willow')cameraGoal.x=31;}
 }
-function resize(){if(!renderer)return;const w=innerWidth,h=innerHeight;const spot=world?.spots.find(s=>s.id===game.getState().spot);if(spot)frameSpot(spot);camera.aspect=w/h;camera.fov=w<h?52:50;camera.updateProjectionMatrix();renderer.setSize(w,h);composer?.setPixelRatio(renderer.getPixelRatio());composer?.setSize(w,h);}
+function resize(){if(!renderer)return;const w=innerWidth,h=innerHeight;const spot=world?.spots.find(s=>s.id===game.getState().spot);if(spot)frameSpot(spot);camera.aspect=w/h;camera.fov=w<h?56:54;camera.updateProjectionMatrix();renderer.setSize(w,h);composer?.setPixelRatio(renderer.getPixelRatio());composer?.setSize(w,h);}
 async function boot(){
   try{
     const canvas=document.getElementById('world');

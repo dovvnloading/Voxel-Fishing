@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createMountainBackdrop, emitConifer, emitBroadleaf, RIDGES, ridgeHeight } from './landscape.js';
 
 // The lake is deliberately built as a place, rather than a floating diorama.
 // All of the little blocks below share a small set of instanced draw calls.
@@ -32,10 +33,6 @@ export function buildWorld(scene) {
   makeMat('moss', '#68877c');
   makeMat('stone', '#8b9896');
   makeMat('stoneDark', '#627879');
-  makeMat('mountain', '#6d8791');
-  makeMat('mountainLight', '#94a4a7');
-  makeMat('distantMountain', '#8eabb6');
-  makeMat('snowPeak', '#dce7df');
   makeMat('snow', '#e8ede6');
   makeMat('bark', '#665142');
   makeMat('pine', '#37716a');
@@ -54,6 +51,16 @@ export function buildWorld(scene) {
   makeMat('lily', '#5d906f');
   makeMat('window', '#ffbd65', { emissive: '#ffa741', emissiveIntensity: 1.2, roughness: 0.5 });
   makeMat('lantern', '#ffdda0', { emissive: '#ffc36d', emissiveIntensity: 2.2, roughness: 0.4 });
+
+  // Separate distant crowns from the shadow-casting foreground batches.
+  // They share the exact same seasonal materials, not additional palettes.
+  const farKeys = {};
+  for (const key of ['pine','pineLight','pineDark','bark','snow','leaf','leafLight']) {
+    const far = 'far_' + key;
+    farKeys[key] = far;
+    materials[far] = materials[key];
+    batches.set(far, []);
+  }
 
   function box(key, x, y, z, sx, sy, sz, variation = 1, ry = 0) {
     batches.get(key).push({ x, y, z, sx, sy, sz, variation, ry });
@@ -104,50 +111,32 @@ export function buildWorld(scene) {
     }
   }
 
-  function pine(x, y, z, size = 1, shade = 0) {
-    const h = (6.5 + rand(x, z, 70) * 3.2) * size;
-    const w = h * .5;
-    box('bark', x, y + h * .44, z, .42 * size, h * .88, .42 * size, .83 + rand(x, z) * .25);
-    for (let tier = 0; tier < 5; tier++) {
-      const f = 1 - tier / 5.3;
-      const width = w * f;
-      const cy = y + h * (.31 + tier * .145);
-      const mat = shade > .7 ? 'pineDark' : (tier % 3 === 0 ? 'pineLight' : 'pine');
-      const offset = Math.sin(tier * 1.9 + x) * .16 * size;
-      box(mat, x + offset, cy, z, width, .92 * size, width * .7, .88 + rand(x, z, tier) * .22);
-      box(mat, x + offset, cy + .19 * size, z, width * .69, .78 * size, width, .9 + rand(z, x, tier) * .2);
-      box('snow', x + offset, cy + .53 * size, z, width * .96, .17 * size, width * .69, .96);
-      box('snow', x + offset, cy + .67 * size, z, width * .64, .14 * size, width * .97, .98);
-    }
-    box('pineLight', x, y + h * 1.02, z, .42 * size, .66 * size, .42 * size, .91);
-  }
-
-  function deciduous(x, y, z, scale = 1) {
-    const trunkH = (3.4 + rand(x, z, 94) * 1.6) * scale;
-    box('bark', x, y + trunkH / 2, z, .45 * scale, trunkH, .48 * scale, .98);
-    box('bark', x + .7 * scale, y + trunkH * .83, z, 1.55 * scale, .28 * scale, .3 * scale);
-    const cells = [[0,0,0,2.8],[-1.25,-.35,.2,2.1],[1.3,.1,-.2,2.4],[.2,.85,-.7,2.1],[.1,.1,1.1,2.1],[-.8,.5,-1.1,1.9]];
-    for (let i = 0; i < cells.length; i++) {
-      const [ox, oy, oz, width] = cells[i];
-      box(i % 2 ? 'leaf' : 'leafLight', x + ox * scale, y + trunkH + oy * scale, z + oz * scale, width * scale, width * .69 * scale, width * .84 * scale, .87 + rand(x, z, i + 33) * .2);
-      box('snow', x + ox * scale, y + trunkH + (oy + width * .36) * scale, z + oz * scale, width * .96 * scale, .17 * scale, width * .8 * scale);
-    }
-  }
-
-  // Sparse at the water's edge; layered and dense in the hills.
+  // Forest composition: irregular glades, mature stands, smaller recruits,
+  // and broadleaf accents along the shoreline. Keep the playable docks and
+  // near-camera sightlines clear, and retain the existing land/collision map.
+  const farBox = (key, ...args) => box(farKeys[key] || key, ...args);
   for (const { x, z, h, nearWater } of land) {
     const r = rand(x, z, 122);
     const cabinClearing = Math.abs(x + 20) < 9 && Math.abs(z - 22) < 9;
     const dockClearing = Math.abs(x + 8) < 7 && z < 38 && z > 16;
     const viewClearing = z > 27 && x > -12 && x < 50;
-    if (cabinClearing || dockClearing || viewClearing || h > 27 || z > 57) continue;
-    const distant = z < -85 || Math.abs(x) > 95;
-    if (r > (nearWater ? .67 : distant ? .68 : .51)) {
-      const ox = x + (rand(x, z, 34) - .5) * 1.5;
-      const oz = z + (rand(x, z, 35) - .5) * 1.5;
-      const scale = .7 + rand(x, z, 75) * .55;
-      if (nearWater && r > .86 && z > -55) deciduous(ox, h + .2, oz, scale);
-      else pine(ox, h + .2, oz, scale, rand(x, z, 47));
+    const cameraClearing = Math.hypot(x - 71, z - 12) < 11 || Math.hypot(x + 7, z - 26) < 8;
+    if (cabinClearing || dockClearing || viewClearing || cameraClearing || h > 27 || z > 57) continue;
+    const distant = z < -82 || Math.abs(x) > 96;
+    const grove = noise(x * .039 + 8, z * .039 - 11);
+    const age = noise(x * .075 - 7, z * .075 + 16);
+    const chance = nearWater ? .16 + grove * .24 : distant ? .20 + grove * .36 : .23 + grove * .47;
+    if (r > 1 - chance) {
+      const ox = x + (rand(x, z, 34) - .5) * 2.25;
+      const oz = z + (rand(x, z, 35) - .5) * 2.25;
+      let scale = .48 + rand(x, z, 75) * .50 + age * .35;
+      // Occasional mature trees break the canopy instead of a uniform picket fence.
+      if (rand(x, z, 195) > .93 && !nearWater) scale *= 1.23;
+      const broadleaf = nearWater && r > .86 && z > -55 ||
+        h < 14 && z > -74 && rand(x, z, 194) > .90;
+      const emit = distant ? farBox : box;
+      if (broadleaf) emitBroadleaf(emit, rand, ox, h + .2, oz, scale);
+      else emitConifer(emit, rand, ox, h + .2, oz, scale, rand(x, z, 47), distant);
     }
     if (nearWater && r < .62) {
       for (let j = 0; j < 4; j++) {
@@ -160,26 +149,19 @@ export function buildWorld(scene) {
     }
   }
 
-  // Large, stair-stepped peaks: one continuous range with a readable silhouette.
-  const peaks = [
-    [-130, -140, 38, 62, 55], [-71, -139, 45, 58, 51],
-    [-14, -165, 48, 67, 56], [53, -152, 43, 59, 52], [115, -136, 40, 60, 57],
-  ];
-  for (let x = -192; x <= 192; x += 7.5) {
-    for (let z = -200; z <= -94; z += 7.5) {
-      let mountainH = 0;
-      for (const [px, pz, ph, rx, rz] of peaks) {
-        const dist = Math.sqrt(((x - px) / rx) ** 2 + ((z - pz) / rz) ** 2);
-        const height = Math.max(0, 1 - dist) ** .92 * ph;
-        mountainH = Math.max(mountainH, height);
-      }
-      mountainH += (noise(x * .07, z * .07) - .5) * 6;
-      if (mountainH < 6) continue;
-      const h = Math.floor(mountainH / 3.4) * 3.4;
-      const lightFace = rand(x, z, 55) > .67;
-      box(z < -172 ? 'distantMountain' : (lightFace ? 'mountainLight' : 'mountain'), x, h / 2 - 2, z, 7.52, h + 4, 7.52, .83 + rand(x, z, 30) * .23);
-      if (h > 24 + noise(x * .09, z * .09) * 8) {
-        box('snowPeak', x, h - 1.8, z, 7.55, 1.3, 7.55, .86 + rand(x, z, 56) * .15);
+  const mountains = createMountainBackdrop(group);
+  // Sparse treeline beyond the playable terrain joins the wooded basin to
+  // the rock escarpment. Sample precisely at the ridge mesh's cell centers.
+  const foothill = RIDGES[2], step = foothill.cell;
+  for (let i = -65; i < 65; i += 3) {
+    for (let j = -52; j < -4; j += 3) {
+      const x = (i + .5) * step, z = (j + .5) * step;
+      if (z >= -113 && Math.abs(x) < 127) continue;
+      const h = ridgeHeight(foothill, x, z);
+      if (h < 6 || h > 29) continue;
+      const grove = noise(x * .033 + 5, z * .033 - 9);
+      if (rand(x, z, 702) < .33 + grove * .38) {
+        emitConifer(farBox, rand, x, h, z, .54 + rand(x,z,703) * .37, .72, true);
       }
     }
   }
@@ -416,8 +398,8 @@ export function buildWorld(scene) {
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.castShadow = !['snow', 'snowPeak', 'mountain', 'mountainLight', 'distantMountain', 'earth', 'shore'].includes(key);
-    mesh.receiveShadow = !['lantern', 'window'].includes(key);
+    mesh.castShadow = !key.startsWith('far_') && !['snow', 'earth', 'shore'].includes(key);
+    mesh.receiveShadow = !key.startsWith('far_') && !['lantern', 'window'].includes(key);
     mesh.frustumCulled = true;
     mesh.computeBoundingSphere();
     group.add(mesh);
@@ -524,6 +506,7 @@ export function buildWorld(scene) {
     currentSeason = season;
     for (const [key, value] of Object.entries(palettes[season])) materials[key].color.set(value);
     if (staticMeshes.snow) staticMeshes.snow.visible = season === 'winter';
+    if (staticMeshes.far_snow) staticMeshes.far_snow.visible = season === 'winter';
     if (staticMeshes.flower) staticMeshes.flower.visible = season !== 'winter';
     if (staticMeshes.petal) staticMeshes.petal.visible = season !== 'winter';
     if (staticMeshes.lily) staticMeshes.lily.visible = season !== 'winter';
@@ -542,6 +525,7 @@ export function buildWorld(scene) {
   const smokeDummy = new THREE.Object3D();
   function update(t, dt, env = {}) {
     if (env.season && env.season !== currentSeason) setSeason(env.season);
+    mountains.update(env);
     const night = env.night ?? (1 - (env.daylight ?? 1));
     const glow = THREE.MathUtils.smoothstep(night, .12, .9);
     for (const light of lanterns) light.intensity = 5 + glow * 30 + Math.sin(t * 3.7 + light.position.x) * .6;
