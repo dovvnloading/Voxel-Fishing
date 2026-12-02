@@ -76,7 +76,7 @@ export const SKY_FRAGMENT = `
   void main(){
     vec3 d=normalize(vSkyWorld-cameraPosition);
     float y=d.y;
-    float altitude=pow(smoothstep(-.035,.44,y),.68);
+    float altitude=pow(smoothstep(-.065,.30,y),.66);
     float solar=max(dot(d,uSolarDirection),0.);
     float lunar=max(dot(d,uMoonDirection),0.);
     float night=uNight*uNight;
@@ -139,7 +139,7 @@ export const SKY_FRAGMENT = `
       q+=vec2(uTime*.0030,uTime*.0011);
       float density=cloudDensity(q);
       // Convert density to optical depth instead of painting a flat mask.
-      float coverage=smoothstep(.465,.72,density);
+      float coverage=smoothstep(.53,.76,density);
       float optical=1.-exp(-coverage*1.65);
       float cloud=optical*cloudHorizon*(1.-smoothstep(.68,.97,y));
       if(cloud>.002){
@@ -154,7 +154,7 @@ export const SKY_FRAGMENT = `
         vec3 cloudColor=mix(shade,bright,silver);
         cloudColor+=uSun*(pow(solar,28.)*silver*.22+rim*.16)*uDaylight;
         cloudColor+=vec3(.17,.25,.40)*pow(lunar,18.)*silver*night*.27;
-        col=mix(col,cloudColor,cloud*(.88-night*.53));
+        col=mix(col,cloudColor,cloud*(.77-night*.46));
       }
     }
     // A tiny ordered-looking noise floor prevents visible 8-bit gradient bands.

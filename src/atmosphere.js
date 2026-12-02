@@ -5,10 +5,10 @@ const clamp = THREE.MathUtils.clamp;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const color = (s) => new THREE.Color(s);
 const palette = {
-  dawn: { zenith: '#7192b3', horizon: '#efbdac', fog: '#aabfc7', sun: '#ffb573', water: '#1c6868' },
-  day: { zenith: '#4a9bbb', horizon: '#d6e4cb', fog: '#adc8bf', sun: '#fff1ce', water: '#14877c' },
-  golden: { zenith: '#548ba9', horizon: '#f3c79e', fog: '#a9b8b8', sun: '#ffc17b', water: '#1d7770' },
-  night: { zenith: '#071326', horizon: '#24465b', fog: '#233e4e', sun: '#a9c7ff', water: '#0d3446' },
+  dawn: { zenith: '#3f679d', horizon: '#f6b49c', fog: '#718da8', sun: '#ffbd89', water: '#215d65' },
+  day: { zenith: '#337caf', horizon: '#c1e2e4', fog: '#789eac', sun: '#fff1ce', water: '#176d78' },
+  golden: { zenith: '#286b9d', horizon: '#f5ad6e', fog: '#66869c', sun: '#ffc17b', water: '#205f6b' },
+  night: { zenith: '#09192f', horizon: '#294b69', fog: '#213f59', sun: '#a9c7ff', water: '#102e47' },
 };
 
 export function getPeriod(hour) {
@@ -60,12 +60,12 @@ export function createAtmosphere(scene) {
   sun.shadow.camera.left = -72; sun.shadow.camera.right = 72;
   sun.shadow.camera.top = 72; sun.shadow.camera.bottom = -72;
   sun.shadow.camera.near = 5; sun.shadow.camera.far = 260;
-  sun.shadow.normalBias = 0.045; sun.shadow.bias = -0.00015;
+  sun.shadow.normalBias = 0.12; sun.shadow.bias = -0.0003;
   sun.shadow.radius = 3;
   sun.target.position.set(0, 0, -20);
   scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight('#9bd5cf', 0.6);
-  fill.position.set(60, 35, 25);
+  const fill = new THREE.DirectionalLight('#ffd7a1', 1.0);
+  fill.position.set(-65, 75, 65);
   scene.add(fill);
 
   const fireflyCount = 90;
@@ -104,11 +104,11 @@ export function createAtmosphere(scene) {
       uniforms.uSolarDirection.value.copy(env.solarDirection);
       uniforms.uMoonDirection.value.copy(env.moonDirection);
       uniforms.uTwilight.value=env.twilight;
-      sun.color.copy(env.sun); sun.intensity=.38+env.daylight*3.4;
+      sun.color.copy(env.sun); sun.intensity=.28+env.daylight*2.2;
       sun.position.copy(env.sunDirection).multiplyScalar(130).add(sun.target.position);
-      ambient.color.copy(env.horizon).lerp(color('#b6d9e2'),.35);
-      ambient.groundColor.set(env.night>.5?'#263b4a':'#405a41'); ambient.intensity=.6+env.daylight*.95;
-      fill.intensity=.24+env.daylight*.35;
+      ambient.color.copy(env.zenith).lerp(color('#c8e4f5'),.63);
+      ambient.groundColor.set(env.night>.5?'#263b4a':'#3c5244'); ambient.intensity=.86+env.daylight*.82;
+      fill.color.copy(env.sun).lerp(color('#d5e7ff'),.42);fill.intensity=.46+env.daylight*(1.32+env.twilight*.48);
       scene.fog.color.copy(env.fog);
       const fireflyOpacity=env.night*(env.season==='winter'?.08:.92);
       fireflies.material.uniforms.uOpacity.value=fireflyOpacity;
