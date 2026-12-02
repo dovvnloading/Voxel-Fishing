@@ -210,6 +210,8 @@ try{
         await page.locator('[data-quality="low"]').click();
         await page.locator('[data-action="close"]').click();
         await nextFrame(page,s=>{assert.equal(s.quality,'low');assert.equal(s.shadowMap,false);assert.equal(s.reflectionInterval,4);});
+        await page.setViewportSize({width:1100,height:640});
+        await assertDock(page);
         await page.getByRole('button',{name:'Change the time and season'}).click();
         await page.locator('[data-season="winter"]').click();
         await page.locator('[data-time="night"]').click();

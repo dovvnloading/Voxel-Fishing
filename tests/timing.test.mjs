@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { frameDelta, advanceFishing } from '../src/timing.js';
+import { frameDelta, advanceFishing, createFrameClock } from '../src/timing.js';
 import { createFishingGame } from '../src/fishing.js';
 
 const close = (actual, expected, tolerance = 1e-10) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not within ${tolerance} of ${expected}`);
@@ -99,4 +99,47 @@ test('a long resume gap does not consume a bite or jump through a fight', () => 
   advanceFishing(game, 60);
   assert.equal(game.getState().phase, 'reeling');
   assert.ok(game.getState().progress - progress < .01);
+});
+
+
+test('visible slow-render frames advance at the safe catch-up cap, not resume pace', () => {
+  const clock=createFrameClock();
+  assert.equal(clock.sample(0),0);
+  assert.equal(clock.sample(600),.25);
+  assert.equal(clock.sample(1600),.25);
+  assert.equal(clock.sample(2600),.25);
+  const updates=[];
+  close(advanceFishing({update:dt=>updates.push(dt)},clock.sample(3600)),.25);
+  assert.equal(updates.length,15);
+  assert.ok(updates.every(dt=>dt<=1/60));
+});
+
+test('explicit visibility changes discard elapsed hidden time even without hidden callbacks', () => {
+  const clock=createFrameClock();
+  clock.sample(0);
+  close(clock.sample(16),.016);
+  clock.reset();
+  assert.equal(clock.sample(60000),0);
+  close(clock.sample(60016),.016);
+  assert.equal(clock.sample(61000,false),0);
+  assert.equal(clock.sample(120000,true),0);
+  close(clock.sample(120016,true),.016);
+});
+
+test('a visible one-fps renderer reaches a bite without starving the fishing loop', () => {
+  const clock=createFrameClock();
+  const game=createFishingGame({storage:null,random:()=>.5});
+  game.cast();
+  clock.sample(0);
+  let seconds=0;
+  while(game.getState().phase!=='bite'&&seconds<30){
+    seconds++;
+    advanceFishing(game,clock.sample(seconds*1000));
+  }
+  assert.equal(game.getState().phase,'bite');
+  assert.ok(seconds<20,'a low-FPS visible scene must not need over a minute for a first bite');
+  const before=game.getState().biteRemaining;
+  clock.reset();
+  advanceFishing(game,clock.sample(120000));
+  assert.equal(game.getState().biteRemaining,before);
 });

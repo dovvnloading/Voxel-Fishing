@@ -17,6 +17,29 @@ export function frameDelta(rawSeconds) {
 }
 
 /**
+ * The renderer knows whether the page is visible. A slow *visible* frame
+ * must not be mistaken for a suspended tab: at 1 FPS the old resume branch
+ * advanced just 50 ms per second. Cap the catch-up at 250 ms so a stalled
+ * frame cannot consume a whole bite or break a line in one render.
+ * Explicit visibility changes reset the clock, so hidden time never advances
+ * fishing, even if the browser stops invoking animation callbacks.
+ */
+export function createFrameClock() {
+  let previous = null;
+  return {
+    reset() { previous = null; },
+    sample(now, visible = true) {
+      if (!visible) { previous = null; return 0; }
+      if (!Number.isFinite(now)) return 0;
+      const elapsed = previous === null ? 0 : (now - previous) / 1000;
+      previous = now;
+      if (elapsed <= 0) return 0;
+      return Math.max(MIN_FRAME, Math.min(MAX_FRAME, elapsed));
+    },
+  };
+}
+
+/**
  * Advance a frame through small, equal simulation steps. A 100 ms frame gets
  * six updates, preserving the same fishing pace as rendering at 60 fps.
  * Returns the amount of simulation time advanced. Calling with raw time is

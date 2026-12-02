@@ -117,7 +117,7 @@
 @media (orientation:landscape) and (min-width:560px) and (max-height:640px) {
   #game:not(.photo-mode) { --dock-size:clamp(246px,25vw,276px); }
   #game:not(.photo-mode):has(.game-dialog[open]) { --dock-size:min(440px,47vw); }
-  #game .hud { padding:8px; gap:8px; }
+  #game:not(.photo-mode) .hud { padding:8px; gap:8px; }
   #game .brand { display:none; }
   #game .hud-top { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;padding-bottom:4px; }
   #game .location-button,#game .weather-button { padding:3px; }
@@ -140,7 +140,7 @@
 @media (max-width:899px) and (orientation:portrait), (max-width:559px) {
   #game:not(.photo-mode) { --dock-size:min(clamp(266px,32dvh,282px),58dvh); }
   #game:not(.photo-mode):has(.game-dialog[open]) { --dock-size:min(66dvh,540px); }
-  #game .hud {
+  #game:not(.photo-mode) .hud {
     display:grid;
     grid-template-rows:auto minmax(0,1fr) auto;
     gap:6px;
@@ -171,6 +171,6 @@
   #game .catch-actions button { min-height:44px; }
 }
 @media (max-height:340px) {
-  #game .hud { display:flex; }
+  #game:not(.photo-mode) .hud { display:flex; }
   #game .hud .action-zone,#game .hud .catch-card { margin:0; }
 }
