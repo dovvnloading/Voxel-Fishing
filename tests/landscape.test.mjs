@@ -24,6 +24,7 @@ test('the three ridges have bounded, deterministic faceted relief and exposed ge
     assert.ok(data.indices.every(i=>Number.isInteger(i)&&i>=0&&i<n));
     assert.equal(data.indices.length%6,0);
     assert.ok(data.indices.length/3 < data.cells*10);
+    assert.ok(n < data.indices.length/3, 'ridge corners should be shared across faces');
     const second=buildRidgeData(ridge);
     assert.deepEqual(second.positions,data.positions);
     assert.deepEqual(second.indices,data.indices);
@@ -39,8 +40,10 @@ test('all exposed ridge faces are non-degenerate and point outward',()=>{
       const [a,b,c]=indices.slice(i,i+3).map(j=>positions.slice(j*3,j*3+3));
       const u=b.map((v,j)=>v-a[j]),v=c.map((w,j)=>w-a[j]);
       const cross=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
-      const normal=normals.slice(indices[i]*3,indices[i]*3+3);
-      assert.ok(cross.reduce((sum,x,j)=>sum+x*normal[j],0)>0);
+      for(const j of indices.slice(i,i+3)){
+        const alignment=cross[0]*normals[j*3]+cross[1]*normals[j*3+1]+cross[2]*normals[j*3+2];
+        assert.ok(alignment>0,'a ridge vertex was shaded from the opposite pitch');
+      }
     }
   }
 });

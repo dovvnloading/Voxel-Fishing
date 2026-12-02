@@ -1,37 +1,12 @@
 import { FISH, UPGRADES, SPOTS } from './fishing.js';
+import { SCORES } from './soundtrack.js';
 import './style.css';
 
-const icons = {
-  pine: '<path d="m12 2-6 8h4l-5 7h6v5h2v-5h6l-5-7h4L12 2Z"/>',
-  book: '<path d="M12 6c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Z"/><path d="M12 6v15M5 9c1.6-.3 3-.2 4 .4M5 12c1.6-.3 3-.2 4 .4M15 9c1.3-.5 2.6-.7 4-.4M15 12c1.3-.5 2.6-.7 4-.4"/>',
-  coin: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5"/><path d="m12 8 2.5 4-2.5 4-2.5-4L12 8Z"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/>',
-  dawn: '<path d="M3 16h18M5 20h14M7 16a5 5 0 0 1 10 0M12 3v4M4 8l3 3m13-3-3 3M1 12l3 1m19-1-3 1"/>',
-  sunset: '<path d="M2 16h20M5 20h14M7 16a5 5 0 0 1 10 0M12 3v4m-3-3 3 3 3-3M4 8l3 3m13-3-3 3"/>',
-  moon: '<path d="M19.5 15.7A8.5 8.5 0 0 1 8.3 4.5a8.5 8.5 0 1 0 11.2 11.2Z"/><path d="m18 3 .8 2.2L21 6l-2.2.8L18 9l-.8-2.2L15 6l2.2-.8L18 3Z"/>',
-  leaf: '<path d="M20 3c-8-1-15 2-15 9a6 6 0 0 0 7 6c6-1 8-7 8-15Z"/><path d="M3 21 15 9M8 16v-5m0 5h5"/>',
-  flower: '<path d="M12 9c-7-10-11 1-4 3-9 7 2 11 4 4 7 9 11-2 4-4 10-7-1-11-4-3Z"/><circle cx="12" cy="12" r="2"/>',
-  snow: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8.5 4l3.5 3 3.5-3M8.5 20l3.5-3 3.5 3M3.7 11.2l4.3-1.5-.8-4.5m9.6 13.6-.8-4.5 4.3-1.5M3.7 12.8 8 14.3l-.8 4.5m9.6-13.6L16 9.7l4.3 1.5"/>',
-  sound: '<path d="M11 4 5 9H2v6h3l6 5V4Z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
-  muted: '<path d="M11 4 5 9H2v6h3l6 5V4Z"/><path d="m16 9 6 6m0-6-6 6"/>',
-  settings: '<path d="m10 2-1 3-3 1-3 1 1 3-1 3 2 2 1 3 3-1 3 2 2-2 3-1 1-3 3-1-1-3 1-3-3-1-1-3-3 1-3-1Z"/><circle cx="12" cy="12" r="3"/>',
-  camera: '<path d="M3 6h4l2-3h6l2 3h4v15H3V6Z"/><circle cx="12" cy="13" r="4"/>',
-  pin: '<path d="M19 9c0 5-7 12-7 12S5 14 5 9a7 7 0 0 1 14 0Z"/><circle cx="12" cy="9" r="2"/>',
-  chevron: '<path d="m6 9 6 6 6-6"/>',
-  close: '<path d="m6 6 12 12M18 6 6 18"/>',
-  cast: '<path d="M3 21 14 5m-1 0h4m-1-2v12a4 4 0 1 0 8 0v-2"/><path d="m3 17 4 3M20 13l2 2 2-2"/>',
-  float: '<path d="M12 2v4m0 13v3M8 11V8a4 4 0 0 1 8 0v3M7 11h10v3a5 5 0 0 1-10 0v-3Z"/><path d="M3 18q3-2 6 0m6 0q3-2 6 0"/>',
-  reel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5m0 6v5M4 12h5m6 0h5m-2.3-5.7-3.5 3.5m-4.4 4.4-3.5 3.5m0-11.4 3.5 3.5m4.4 4.4 3.5 3.5"/>',
-  check: '<path d="m5 12 4 4L19 6"/>',
-  fish: '<path d="M18 12c-4-8-12-8-16 0 4 8 12 8 16 0Zm0 0 4-5v10l-4-5Z"/><circle cx="6" cy="11" r=".7"/><path d="m8 6 3-3 4 4m-7 11 3 3 4-4"/>',
-  waves: '<path d="M2 7q3-3 6 0t6 0 6 0M2 12q3-3 6 0t6 0 6 0M2 17q3-3 6 0t6 0 6 0"/>',
-  hook: '<path d="M14 2v12a6 6 0 1 1-12 0v-3l4 3M12 2h4"/>',
-  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4m-4 4v3"/>',
-  sparkle: '<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z"/>',
-  help: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3m0 3h.01"/>',
-};
-const icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.fish}</svg>`;
-const logo = '<svg viewBox="0 0 48 58" fill="none" aria-hidden="true"><path d="M24 3 10 23h8L11 34h26l-7-11h8L24 3Z" stroke="currentColor" stroke-width="1.3"/><path d="M24 34v7M5 44q9-5 19 0t19 0M11 52q6-3 13 0t13 0" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+const artRoot = import.meta.env.BASE_URL + 'art/';
+const artUrl = (group, name) => artRoot + group + '/' + encodeURIComponent(name) + '.webp';
+const icon = (name, cls = '') => `<img class="desk-icon ${cls}" src="${artUrl('icons',name)}" alt="" draggable="false">`;
+const logo = `<img class="brand-print" src="${artUrl('desk','stillwater-print')}" alt="Stillwater" draggable="false">`;
+const gearArt = (kind, level) => `<img class="gear-art" src="${artUrl('tackle',kind+'-'+level)}" alt="" draggable="false">`;
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cap = (value) => String(value || '').replace(/^./, (s) => s.toUpperCase());
 const clamp = (n, min = 0, max = 1) => Math.min(max, Math.max(min, Number(n) || 0));
@@ -39,12 +14,7 @@ const seasons = [{id:'spring',name:'Spring',icon:'flower',note:'New beginnings'}
 const periods = [{id:'dawn',name:'First light',icon:'dawn',note:'06:30'},{id:'day',name:'Daylight',icon:'sun',note:'12:00'},{id:'golden',name:'Golden hour',icon:'sunset',note:'17:30'},{id:'night',name:'After dark',icon:'moon',note:'23:00'}];
 
 export function fishIllustration(fish = {}, muted = false) {
-  const color = /^#[0-9a-f]{3,8}$/i.test(fish.color || '') ? fish.color : '#9ebdb1';
-  const accent = /^#[0-9a-f]{3,8}$/i.test(fish.accent || '') ? fish.accent : '#dfcb93';
-  const variant = String(fish.id || 'fish').split('').reduce((n,c) => n+c.charCodeAt(0),0) % 4;
-  const fins = variant === 1 ? '<path d="M66 29V16h23v6h15v7Z" fill="ACCENT"/><path d="M69 51v12h18v-6h15v-6Z" fill="ACCENT"/>' : '<path d="M72 28V18h19v5h13v5Z" fill="ACCENT"/><path d="M76 52v10h18V52Z" fill="ACCENT"/>';
-  const marks = variant === 2 ? '<path d="M65 32v17m15-18v20m15-21v20" stroke="#173936" stroke-width="5" opacity=".22"/>' : variant === 3 ? '<path d="M62 34h4v4h-4Zm15 8h4v4h-4Zm8-10h4v4h-4Zm14 9h4v4h-4Z" fill="#173936" opacity=".27"/>' : '<path d="M54 42h58v5H54Z" fill="ACCENT" opacity=".55"/>';
-  return `<svg class="fish-art" viewBox="0 0 180 80" role="img" aria-label="${esc(muted ? 'Undiscovered fish silhouette' : fish.name || 'Fish')}" shape-rendering="crispEdges"><g>${fins.replaceAll('ACCENT',accent)}<path d="M127 34h10V23h14v34h-14V46h-10Z" fill="${accent}"/><path d="M42 31h13v-6h49v5h17v7h10v11h-14v7h-15v4H57v-6H44v-6h-8V36h6Z" fill="${color}"/><path d="M42 31h13v-6h49v5h17v7H42Z" fill="#fff" opacity=".18"/><path d="M44 47h14v6h44v-4h15v6h-15v4H57v-6H44Z" fill="#102c31" opacity=".2"/>${marks.replaceAll('ACCENT',accent)}<path d="M65 43h15v5H65v6h-7V43Z" fill="${accent}"/><path d="M47 35h5v5h-5Z" fill="#102b30"/><path d="M48 35h2v2h-2Z" fill="#f9f2d7"/><path d="M37 44h7" stroke="#173936" stroke-width="2" opacity=".45"/><path d="M55 32v10l4 5" fill="none" stroke="#153c3a" stroke-width="2" opacity=".25"/></g></svg>`;
+  return `<img class="fish-art${muted?' mystery':''}" src="${artUrl('fish',fish.id)}" alt="${esc(muted?'Undiscovered fish silhouette':fish.name || 'Fish')}" draggable="false">`;
 }
 
 export function createUI(callbacks = {}) {
@@ -63,21 +33,26 @@ export function createUI(callbacks = {}) {
   let pressedReel = false;
   let panelOpener = null;
   let hintTimer = null;
+  let pointerHooked = false;
 
   root.innerHTML = `
     <div class="hud">
       <header class="hud-top">
-        <button class="brand" data-panel="help" aria-label="Stillwater — how to play">${logo}<span><span class="brand-name">Stillwater</span><span class="brand-tagline">How to play</span></span></button>
+        <button class="brand" data-panel="help" aria-label="Stillwater — how to play">${logo}<span class="brand-tagline">How to play</span></button>
         <button class="location-button" data-panel="places" aria-label="Choose a fishing spot"><span class="location-top">${icon('pin')}<span id="location-name">Willow Pier</span>${icon('chevron','location-chevron')}</span><span class="location-bottom" id="location-subtitle">Fishing spot</span></button>
         <button class="weather-button" data-panel="environment" aria-label="Change the time and season"><span id="weather-icon">${icon('sunset')}</span><span><span class="clock-time" id="clock">5:30 PM</span><span class="weather-detail" id="day-period"><span id="day-label">DAY 01</span><span class="period-label" id="period-label"> · GOLDEN HOUR</span></span></span><span class="weather-separator"></span><span class="season-label" id="season-label">Summer</span></button>
       </header>
       <section class="action-zone" id="action-zone" aria-label="Fishing controls">
-        <div class="action-copy"><p class="phase-tag hidden" id="phase-tag"></p><h1 class="action-heading" id="action-heading">Ready to cast</h1><p class="action-subtitle" id="action-subtitle">Tap the lake to aim.</p></div>
-        <div class="reel-panel" id="reel-panel"><div class="reel-labels"><span>Catch progress</span><span id="progress-label">0%</span></div><div class="progress-track" role="progressbar" aria-label="Catch progress" aria-valuemin="0" aria-valuemax="100" id="catch-progress"><div class="progress-fill" id="progress-fill"></div></div><div class="tension-labels"><span>Line tension</span><span id="tension-tip">Safe</span></div><div class="tension-track" role="meter" aria-label="Line tension" aria-valuemin="0" aria-valuemax="100" id="tension-meter"><div class="tension-needle" id="tension-needle"></div></div></div>
+        <div class="rig-slip" id="rig-slip"></div><div class="action-copy"><p class="phase-tag hidden" id="phase-tag"></p><h1 class="action-heading" id="action-heading">Ready to cast</h1><p class="action-subtitle" id="action-subtitle">Tap the lake to aim.</p></div>
+        <div class="reel-panel" id="reel-panel">
+          <div class="tension-labels"><span>Line tension</span><strong id="tension-tip">Safe</strong></div>
+          <div class="tension-track" role="meter" aria-label="Line tension" aria-valuemin="0" aria-valuemax="100" id="tension-meter"><div class="tension-scale"><div class="tension-needle" id="tension-needle"></div></div></div>
+          <div class="reel-progress"><span>Catch progress</span><div class="progress-track" role="progressbar" aria-label="Catch progress" aria-valuemin="0" aria-valuemax="100" id="catch-progress"><div class="progress-fill" id="progress-fill"></div></div><span id="progress-label">0%</span></div>
+        </div>
         <button class="action-button" id="action-button" aria-label="Cast line">${icon('cast')}<span id="action-label">Cast line</span><span class="key-hint" aria-hidden="true">SPACE</span></button>
       </section>
       <section class="catch-card" id="catch-card" aria-label="Your catch"></section>
-      <footer class="hud-bottom"><div class="bottom-left"><button class="journal-button" data-panel="journal" aria-label="Open your field journal">${icon('book')}<span><span class="journal-label">Journal</span><span class="journal-count" id="journal-count">0 / ${FISH.length}</span></span></button><button class="gear-button" data-panel="gear" aria-label="Open the tackle shop">${icon('coin')}<span class="tackle-copy"><span class="tackle-label">Tackle</span><span class="coin-amount" id="coin-amount">0</span></span></button></div><div class="bottom-right"><button class="icon-button photo-button" data-action="photo" aria-label="Hide interface for a scenic view" title="Scenic view · P">${icon('camera')}<span>Scenic</span></button><button class="icon-button sound-off" data-action="sound" id="sound-button" aria-label="Turn ambient sound on" title="Sound · M">${icon('muted')}<span>Sound</span></button><button class="icon-button" data-panel="settings" aria-label="Open settings" title="Settings">${icon('settings')}<span>Settings</span></button></div></footer>
+      <footer class="hud-bottom"><div class="bottom-left"><button class="journal-button" data-panel="journal" aria-label="Open your field journal">${icon('book')}<span><span class="journal-label">Journal</span><span class="journal-count" id="journal-count">0 / ${FISH.length}</span></span></button><button class="gear-button" data-panel="gear" aria-label="Open the tackle shop">${icon('tackle')}<span class="tackle-copy"><span class="tackle-label">Tackle</span><span class="coin-amount" id="coin-amount">0</span></span></button></div><div class="bottom-right"><button class="icon-button photo-button" data-action="photo" aria-label="Hide interface for a scenic view" title="Scenic view · P">${icon('camera')}<span>Scenic</span></button><button class="icon-button sound-off" data-action="sound" id="sound-button" aria-label="Turn ambient sound on" title="Sound · M">${icon('muted')}<span>Sound</span></button><button class="icon-button" data-panel="settings" aria-label="Open settings" title="Settings">${icon('settings')}<span>Settings</span></button></div></footer>
     </div>
     <div class="toast-stack" id="toast-stack" role="status" aria-live="polite" aria-atomic="false"></div>
     <button class="photo-exit" data-action="photo">Return to controls · Esc</button>
@@ -100,7 +75,7 @@ export function createUI(callbacks = {}) {
   function journalContent() {
     const selected = FISH.find(fish => fish.id === selectedFish);
     const record = selected && state.collection?.[selected.id];
-    const detail = selected && record ? `<div class="journal-detail"><h3>${esc(selected.name)}</h3><p>${esc(selected.lore)}</p><div class="journal-detail-stats"><span>Largest · ${Number(record.bestWeight || 0).toFixed(2)} kg</span><span>Longest · ${Number(record.bestLength || 0).toFixed(1)} cm</span><span>${record.count} ${record.count === 1 ? 'encounter' : 'encounters'}</span></div></div>` : '';
+    const detail = selected && record ? `<div class="journal-detail">${fishIllustration(selected)}<h3>${esc(selected.name)}</h3><p>${esc(selected.lore)}</p><p class="habitat">${esc(selected.spots.map(id=>SPOTS.find(spot=>spot.id===id).name).join(' · '))}<br>${selected.seasons.map(cap).join(' · ')} / ${selected.periods.map(cap).join(' · ')}</p><div class="journal-detail-stats"><span>Largest · ${Number(record.bestWeight || 0).toFixed(2)} kg</span><span>Longest · ${Number(record.bestLength || 0).toFixed(1)} cm</span><span>${record.count} ${record.count === 1 ? 'encounter' : 'encounters'}</span></div></div>` : '';
     return `<div class="journal-progress-row"><span class="journal-progress-title">${speciesCount()} of ${FISH.length} little discoveries</span><div class="progress-track"><div class="progress-fill" style="width:${speciesCount()/FISH.length*100}%"></div></div></div>${detail}<div class="journal-grid">${FISH.map(fish => {
       const entry = state.collection?.[fish.id];
       const found = !!entry?.count;
@@ -114,7 +89,7 @@ export function createUI(callbacks = {}) {
       const max = level >= (upgrade.maxLevel || 3);
       const busy = ['bite','reeling'].includes(state.phase);
       const cost = upgrade.costs[level];
-      return `<div class="upgrade-card"><div class="upgrade-icon">${icon(upgrade.id === 'rod' ? 'cast' : upgrade.id === 'line' ? 'reel' : 'hook')}</div><div class="upgrade-copy"><h3>${esc(upgrade.levels?.[level] || upgrade.name)}</h3><p>${esc(upgrade.description)}</p><div class="level-dots" aria-label="Level ${level} of ${upgrade.maxLevel || 3}">${Array.from({length:upgrade.maxLevel || 3},(_,i)=>`<span class="${i<level?'filled':''}"></span>`).join('')}</div></div><button class="primary-button" data-upgrade="${esc(upgrade.id)}" ${max || busy || state.coins < cost ? 'disabled' : ''} aria-label="${max ? 'Fully upgraded' : `Upgrade ${esc(upgrade.name)} for ${cost} lake tokens`}">${max ? `${icon('check')}Complete` : `${icon('coin')}${cost}`}</button></div>`;
+      return `<div class="upgrade-card"><div class="upgrade-icon">${gearArt(upgrade.id,level)}</div><div class="upgrade-copy"><h3>${esc(upgrade.levels?.[level] || upgrade.name)}</h3><p>${esc(upgrade.description)}</p><div class="level-dots" aria-label="Level ${level} of ${upgrade.maxLevel || 3}">${Array.from({length:upgrade.maxLevel || 3},(_,i)=>`<span class="${i<level?'filled':''}"></span>`).join('')}</div></div><button class="primary-button" data-upgrade="${esc(upgrade.id)}" ${max || busy || state.coins < cost ? 'disabled' : ''} aria-label="${max ? 'Fully upgraded' : `Upgrade ${esc(upgrade.name)} for ${cost} lake tokens`}">${max ? `${icon('check')}Complete` : `${icon('coin')}${cost}`}</button></div>`;
     }).join('')}</div><p class="modal-footer-note">${['bite','reeling'].includes(state.phase)?'Finish reeling before upgrading. ':''}Each catch earns lake tokens. New discoveries earn a little extra.<br>Keep a fish or release it; your rewards and journal entry stay with you.</p>`;
   }
 
@@ -123,12 +98,12 @@ export function createUI(callbacks = {}) {
       const unlocked = (state.totalCatches || 0) >= spot.unlock;
       const active = state.spot === spot.id;
       const canTravel = ['idle','escaped'].includes(state.phase);
-      return `<button class="place-card ${active?'active':''}" data-spot="${esc(spot.id)}" ${!unlocked||!canTravel?'disabled':''} aria-label="${esc(spot.name)}${unlocked ? active ? ', current spot' : '' : `, unlocks after ${spot.unlock} catches`}"><span class="place-art ${esc(spot.id)}">${icon(spot.id==='moonfall'?'moon':spot.id==='pines'?'pine':'waves')}</span><span class="place-copy"><h3>${esc(spot.name)}</h3><p>${esc(spot.description || spot.subtitle)}</p></span><span class="place-status">${active?`${icon('check')}You're here`:unlocked?'Settle here':`${icon('lock')}${Math.min(state.totalCatches||0,spot.unlock)} / ${spot.unlock} catches`}</span></button>`;
+      return `<button class="place-card ${active?'active':''}" data-spot="${esc(spot.id)}" ${!unlocked||!canTravel?'disabled':''} aria-label="${esc(spot.name)}${unlocked ? active ? ', current spot' : '' : `, unlocks after ${spot.unlock} catches`}"><span class="place-art ${esc(spot.id)}"><img src="${artUrl('places',spot.id)}" alt=""></span><span class="place-copy"><h3>${esc(spot.name)}</h3><p>${esc(spot.description || spot.subtitle)}</p></span><span class="place-status">${active?`${icon('check')}You're here`:unlocked?'Settle here':`${icon('lock')}${Math.min(state.totalCatches||0,spot.unlock)} / ${spot.unlock} catches`}</span></button>`;
     }).join('')}</div><p class="modal-footer-note">${['idle','escaped'].includes(state.phase)?'Some fish prefer the shallows. Others wait in deeper water.':'Finish this cast before changing fishing spots.'}</p>`;
   }
 
   function switchButton(action, checked, label) {
-    return `<button class="switch" role="switch" aria-checked="${!!checked}" aria-label="${esc(label)}" data-action="${action}"></button>`;
+    return `<button class="switch" role="switch" aria-checked="${!!checked}" aria-label="${esc(label)}" data-action="${action}">${checked?'On':'Off'}</button>`;
   }
 
   function environmentContent() {
@@ -136,8 +111,21 @@ export function createUI(callbacks = {}) {
     return `<p class="section-label">The season</p><div class="environment-grid">${seasons.map(season=>`<button class="choice-card ${environment.season===season.id?'active':''}" data-season="${season.id}" aria-pressed="${environment.season===season.id}">${icon(season.icon)}<span>${season.name}</span><small>${season.note}</small></button>`).join('')}</div><p class="section-label">The light</p><div class="environment-grid">${periods.map(time=>`<button class="choice-card ${period===time.id?'active':''}" data-time="${time.id}" aria-pressed="${period===time.id}">${icon(time.icon)}<span>${time.name}</span><small>${time.note}</small></button>`).join('')}</div><div class="setting-row"><div class="setting-copy"><strong>Let the day drift by</strong><p>The sun keeps moving, and the lake changes with it.</p></div>${switchButton('auto-time',environment.autoTime,'Let time pass automatically')}</div><p class="modal-footer-note">Look up after dark. Some nights have a little more magic.</p>`;
   }
 
+  function soundSettings() {
+    const selections = [...SCORES, {id:'off', title:'Lake sounds only', genre:''}];
+    const choices = selections.map(({id,title,genre}) =>
+      `<button class="score-choice" data-music="${id}" aria-pressed="${environment.music===id}"><strong>${title}</strong>${genre ? `<small>${genre}</small>` : ''}</button>`
+    ).join('');
+    const levels = ['low', 'standard', 'full'].map(level =>
+      `<button class="${environment.musicLevel===level?'active':''}" data-music-level="${level}" aria-pressed="${environment.musicLevel===level}">${cap(level)}</button>`
+    ).join('');
+    return `<div class="setting-row"><div class="setting-copy"><strong>Sound</strong><p>Music, water and fishing sounds.</p></div>${switchButton('sound',environment.sound,'Master sound')}</div>
+      <fieldset class="score-picker"><legend>Soundtrack</legend><div class="score-choices">${choices}</div></fieldset>
+      <div class="setting-row"><div class="setting-copy"><strong>Music level</strong></div><div class="segmented" role="group" aria-label="Music level">${levels}</div></div>`;
+  }
+
   function settingsContent() {
-    return `<div class="setting-row"><div class="setting-copy"><strong>Sounds of the lake</strong><p>Soft water, the wind in the trees, and a little birdsong.</p></div>${switchButton('sound',environment.sound,'Ambient sound')}</div><div class="setting-row"><div class="setting-copy"><strong>Scenery detail</strong><p>Choose a comfortable balance for your device.</p></div><div class="segmented" aria-label="Graphics quality">${['low','balanced','high'].map(quality=>`<button class="${environment.quality===quality?'active':''}" data-quality="${quality}" aria-pressed="${environment.quality===quality}">${quality==='low'?'Gentle':quality==='balanced'?'Balanced':'Beautiful'}</button>`).join('')}</div></div><div class="setting-row"><div class="setting-copy"><strong>Less motion</strong><p>A steadier view, with quieter movement and effects.</p></div>${switchButton('motion',environment.reducedMotion,'Reduce motion')}</div><div class="setting-actions"><button class="secondary-button" data-panel="help">${icon('help')}How to play</button><button class="secondary-button" data-action="photo">${icon('camera')}Scenic view</button></div><p class="modal-footer-note">Your fish, tokens, and tackle are saved on this device.<br>${state.persistenceAvailable === false ? 'Browser storage is unavailable. Progress will last for this visit.' : 'You can leave whenever you like. The lake will be here.'}</p>`;
+    return `${soundSettings()}<div class="setting-row"><div class="setting-copy"><strong>Scenery detail</strong><p>Choose a comfortable balance for your device.</p></div><div class="segmented" aria-label="Graphics quality">${['low','balanced','high'].map(quality=>`<button class="${environment.quality===quality?'active':''}" data-quality="${quality}" aria-pressed="${environment.quality===quality}">${quality==='low'?'Gentle':quality==='balanced'?'Balanced':'Beautiful'}</button>`).join('')}</div></div><div class="setting-row"><div class="setting-copy"><strong>Less motion</strong><p>A steadier view, with quieter movement and effects.</p></div>${switchButton('motion',environment.reducedMotion,'Reduce motion')}</div><div class="setting-actions"><button class="secondary-button" data-panel="help">${icon('help')}How to play</button><button class="secondary-button" data-action="photo">${icon('camera')}Scenic view</button></div><p class="modal-footer-note">Your fish, tokens, and tackle are saved on this device.<br>${state.persistenceAvailable === false ? 'Browser storage is unavailable. Progress will last for this visit.' : 'You can leave whenever you like. The lake will be here.'}</p>`;
   }
 
   function helpContent() {
@@ -150,18 +138,28 @@ export function createUI(callbacks = {}) {
     const contents = {journal:journalContent,gear:gearContent,places:placesContent,environment:environmentContent,settings:settingsContent,help:helpContent};
     const scroll = dialog.querySelector('.dialog-body')?.scrollTop || 0;
     const active = document.activeElement;
-    const activeKey = active?.dataset ? Object.entries(active.dataset).find(([key])=>['action','quality','season','time','upgrade','fish','spot'].includes(key)) : null;
+    const hadDialogFocus = dialog.contains(active);
+    const activeKey = hadDialogFocus ? Object.entries(active.dataset).find(([key])=>['action','quality','season','time','upgrade','fish','spot','music','musicLevel'].includes(key)) : null;
     dialog.innerHTML = `<div class="dialog-shell"><header class="dialog-header"><div><p class="dialog-eyebrow">${eyebrow}</p><h2 class="dialog-title" id="dialog-title">${title}</h2><p class="dialog-subtitle">${subtitle}</p></div><button class="dialog-close" data-action="close" aria-label="Close ${esc(title)}">${icon('close')}</button></header><div class="dialog-body">${contents[panel]()}</div></div>`;
     dialog.querySelector('.dialog-body').scrollTop = scroll;
-    if (activeKey) dialog.querySelector(`[data-${activeKey[0]}="${CSS.escape(activeKey[1])}"]`)?.focus({preventScroll:true});
+    if (hadDialogFocus) {
+      const focusAttr = activeKey?.[0].replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
+      let next = activeKey && dialog.querySelector(`[data-${focusAttr}="${CSS.escape(activeKey[1])}"]`);
+      if (next?.disabled && activeKey[0] === 'upgrade') {
+        next = next.closest('.upgrade-card').querySelector('h3');
+        next.tabIndex = -1;
+      }
+      (next || dialog.querySelector('.dialog-close')).focus({preventScroll:true});
+    }
   }
 
   function panelSignature() {
-    return [panel, state.phase, state.coins, state.totalCatches, state.spot, JSON.stringify(state.gear), JSON.stringify(state.collection), environment.season, environment.period, environment.autoTime, environment.sound, environment.quality, environment.reducedMotion].join('|');
+    return [panel, state.phase, state.coins, state.totalCatches, state.spot, JSON.stringify(state.gear), JSON.stringify(state.collection), environment.season, environment.period, environment.autoTime, environment.sound, environment.music, environment.musicLevel, environment.quality, environment.reducedMotion].join('|');
   }
 
   function openPanel(name) {
     if (!modalTitles[name]) return;
+    if (name !== panel) invoke('onPanelOpen',name);
     invoke('onReelEnd');
     pressedReel = false;
     if(!dialog.open)panelOpener=document.activeElement;
@@ -193,8 +191,18 @@ export function createUI(callbacks = {}) {
   function showCatch(result) {
     if (!result) return;
     const fish = result.fish || FISH.find(item=>item.id===result.id) || result;
-    const note = result.newSpecies ? 'Added to your journal.' : result.personalBest ? 'New personal record.' : '';
-    dom['catch-card'].innerHTML = `<div class="catch-summary"><div class="catch-art">${fishIllustration(fish)}</div><div><p class="catch-kicker">${result.newSpecies?'New species':result.personalBest?'Personal best':'Catch recorded'}</p><h2 class="catch-name">${esc(fish.name || result.name)}</h2><span class="catch-rarity rarity-${esc(fish.rarity)}">${esc(fish.rarity)}</span></div></div><div class="catch-stats"><div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} kg</strong><small>Weight</small></div><div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} cm</strong><small>Length</small></div><div class="catch-stat"><strong>+${result.reward||0}</strong><small>Tokens</small></div></div>${note?`<p class="catch-note">${esc(note)}</p>`:''}<div class="catch-actions"><button class="secondary-button" data-action="release">${icon('waves')}Release</button><button class="primary-button" data-action="keep">${icon('check')}Keep</button></div>`;
+    const distinction = result.newSpecies ? 'New species' : result.personalBest ? 'Personal best' : 'Catch recorded';
+    dom['catch-card'].innerHTML = `
+      <div class="catch-summary">
+        <div class="catch-heading"><p class="catch-kicker">${distinction}</p><h2 class="catch-name">${esc(fish.name || result.name)}</h2></div>
+        <figure class="catch-art">${fishIllustration(fish)}<figcaption class="catch-rarity">${esc(fish.rarity)}</figcaption></figure>
+      </div>
+      <div class="catch-stats">
+        <div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} kg</strong><small>Weight</small></div>
+        <div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} cm</strong><small>Length</small></div>
+        <div class="catch-stat"><strong>+${result.reward||0}</strong><small>Tokens</small></div>
+      </div>
+      <div class="catch-actions"><button class="secondary-button" data-action="release">${icon('release')}Release</button><button class="primary-button" data-action="keep">${icon('check')}Keep</button></div>`;
     dom['catch-card'].classList.add('visible');
     dom['action-zone'].style.display = 'none';
     pressedReel=false;
@@ -240,6 +248,13 @@ export function createUI(callbacks = {}) {
   function update(nextState, nextEnvironment = {}) {
     state = nextState || state;
     environment = { ...environment, ...nextEnvironment };
+    const rig = $('rig-slip');
+    const lureLevel = state.gear?.lure || 0;
+    if (rig.dataset.level !== String(lureLevel)) {
+      rig.dataset.level = String(lureLevel);
+      const lureName = UPGRADES.find(gear => gear.id === 'lure').levels[lureLevel];
+      rig.innerHTML = `<button class="rig-preview" data-panel="gear" aria-label="Open tackle box, ${esc(lureName)} lure equipped">${gearArt('lure',lureLevel)}<span>${esc(lureName)} lure</span></button>`;
+    }
     const actionSignature = `${state.phase}|${state.totalCatches || 0}`;
     if (lastActionSignature !== actionSignature) {
       lastActionSignature = actionSignature;
@@ -271,7 +286,7 @@ export function createUI(callbacks = {}) {
       dom['sound-button'].innerHTML = icon(environment.sound?'sound':'muted')+'<span>Sound</span>';
       dom['sound-button'].classList.toggle('sound-off',!environment.sound);
       dom['sound-button'].dataset.enabled = String(!!environment.sound);
-      dom['sound-button'].setAttribute('aria-label',`Turn ambient sound ${environment.sound?'off':'on'}`);
+      dom['sound-button'].setAttribute('aria-label',`Turn game sound ${environment.sound?'off':'on'}`);
     }
     gameElement.classList.toggle('reduced-motion',!!environment.reducedMotion);
     gameElement.classList.toggle('photo-mode',!!environment.photoMode);
@@ -281,8 +296,10 @@ export function createUI(callbacks = {}) {
       dom['progress-fill'].style.width = `${progress}%`;
       dom['tension-needle'].style.left = `${tension}%`;
       setText(dom['progress-label'],`${progress}%`);
-      setText(dom['tension-tip'],tension>78?'Release now':state.rush?'Ease off':'Safe');
-      dom['tension-tip'].style.color = tension>78?'#edb89c':'var(--mint)';
+      const strain=tension>=80?'Release now':tension>=59?'Ease off':state.rush?'Fish running':'Safe';
+      setText(dom['tension-tip'],strain);
+      dom['tension-meter'].setAttribute('aria-valuetext',`${tension} percent, ${strain}`);
+      dom['tension-tip'].style.color = tension>78?'#ff9686':'var(--paper)';
       dom['catch-progress'].setAttribute('aria-valuenow',progress);
       dom['tension-meter'].setAttribute('aria-valuenow',tension);
       dom['action-button'].classList.toggle('is-held',!!state.holding);
@@ -322,6 +339,17 @@ export function createUI(callbacks = {}) {
       invoke('onTime',button.dataset.time);
       renderPanel();
       return;
+    }
+    if (button.dataset.music || button.dataset.musicLevel) {
+      if (button.dataset.music) {
+        environment.music = button.dataset.music;
+        invoke('onMusic', environment.music);
+      } else {
+        environment.musicLevel = button.dataset.musicLevel;
+        invoke('onMusicLevel', environment.musicLevel);
+      }
+      lastPanelSignature = panelSignature();
+      return renderPanel();
     }
     if (button.dataset.quality) {
       environment.quality = button.dataset.quality;
@@ -368,9 +396,17 @@ export function createUI(callbacks = {}) {
     invoke('onReelEnd');
   }
 
+  root.addEventListener('error', event => {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement) || img.dataset.fallback) return;
+    img.dataset.fallback = '1';
+    img.src = artUrl('icons',img.classList.contains('fish-art')?'fish':'pine');
+  },{...options,capture:true});
   root.addEventListener('click',handleClick,options);
   dom['action-button'].addEventListener('pointerdown',event=>{
-    if (!['bite','reeling'].includes(state.phase) || !event.isPrimary || event.button!==0) return;
+    if (!event.isPrimary || event.button!==0) return;
+    pointerHooked = state.phase === 'bite' || state.phase === 'reeling';
+    if (!pointerHooked) return;
     event.preventDefault();
     pressedReel = true;
     dom['action-button'].setPointerCapture?.(event.pointerId);
@@ -382,6 +418,10 @@ export function createUI(callbacks = {}) {
   dom['action-button'].addEventListener('blur',endReel,options);
   window.addEventListener('blur',endReel,options);
   dom['action-button'].addEventListener('click',event=>{
+    if (pointerHooked && event.detail > 0) {
+      pointerHooked = false;
+      return;
+    }
     if (!['idle','escaped','bite'].includes(state.phase)) return;
     invoke('onAction');
     event.preventDefault();

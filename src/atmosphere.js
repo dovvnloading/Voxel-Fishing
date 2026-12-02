@@ -4,6 +4,20 @@ import { SKY_VERTEX, SKY_FRAGMENT } from './sky.js';
 const clamp = THREE.MathUtils.clamp;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const color = (s) => new THREE.Color(s);
+// The basin compresses several kilometres of scenery into a few hundred
+// scene units. Native scene fog and both landscape shaders use this scale.
+export const CLEAR_AIR_DENSITY = .00225;
+
+export const AERIAL_PERSPECTIVE = `
+  uniform vec3 uAirColor;
+  uniform float uAirDensity;
+  vec3 throughLakeAir(vec3 radiance, float viewDepth, float elevation) {
+    // The higher crags rise above the denser valley air. The shore, trees
+    // and low ridges follow the same exp-squared law as the lake surface.
+    float highAir = smoothstep(26., 115., elevation);
+    float optical = max(0., viewDepth) * uAirDensity * (1. - .20 * highAir);
+    return mix(uAirColor, radiance, exp(-optical * optical));
+  }`;
 const palette = {
   dawn: { zenith: '#3f679d', horizon: '#f6b49c', fog: '#718da8', sun: '#ffbd89', water: '#215d65' },
   day: { zenith: '#337caf', horizon: '#c1e2e4', fog: '#789eac', sun: '#fff1ce', water: '#176d78' },
@@ -33,7 +47,11 @@ export function lightingAt(hour, season = 'summer') {
     smooth(15.2, 17.4, hour) * (1 - smooth(18.6, 20.5, hour))
   );
   if (season === 'winter') { p.fog.lerp(color('#c4dce3'), daylight * 0.14); p.water.lerp(color('#3d7180'), 0.25); }
-  return { ...p, daylight, night, twilight, solarDirection, moonDirection, sunDirection, period: getPeriod(hour), season, hour, wind: 0.35 };
+  // Skylight cools the air between ridges. At low sun the valley picks up
+  // a little horizon light, strongest at dawn and dusk.
+  p.fog.lerp(p.zenith, .16).lerp(p.horizon, .035 + .05 * twilight);
+  const airDensity = CLEAR_AIR_DENSITY * (1 + .12 * twilight + (season === 'winter' ? .14 : 0));
+  return { ...p, airDensity, daylight, night, twilight, solarDirection, moonDirection, sunDirection, period: getPeriod(hour), season, hour, wind: 0.35 };
 }
 
 export function createAtmosphere(scene) {
@@ -41,6 +59,7 @@ export function createAtmosphere(scene) {
     uTime: { value: 0 }, uNight: { value: 0 }, uDaylight: { value: 1 },
     uTwilight: { value: 0 }, uQuality: { value: 1 },
     uZenith: { value: color('#82adb4') }, uHorizon: { value: color('#f3d1a5') },
+    uAirColor: { value: color('#90a8bd') },
     uSun: { value: color('#ffb86f') },
     uSolarDirection: { value: new THREE.Vector3(-.5,.6,-.5).normalize() },
     uMoonDirection: { value: new THREE.Vector3(-.48,.30,-.94).normalize() },
@@ -90,7 +109,8 @@ export function createAtmosphere(scene) {
   for(let i=0;i<weatherCount;i++) weatherSeeds.set([(random()-.5)*140,random()*45,(random()-.5)*100],i*3);
   const weatherGeo=new THREE.BufferGeometry(); weatherGeo.setAttribute('position',new THREE.BufferAttribute(weatherPositions,3));
   const weatherMaterial=new THREE.PointsMaterial({color:'#fff6df',size:.14,transparent:true,opacity:.4,depthWrite:false});
-  const weather=new THREE.Points(weatherGeo,weatherMaterial); weather.frustumCulled=false; scene.add(weather);
+  const weather=new THREE.Points(weatherGeo,weatherMaterial);
+  weather.name='Seasonal weather';weather.frustumCulled=false;scene.add(weather);
 
   return {
     sun, sky,
@@ -107,10 +127,12 @@ export function createAtmosphere(scene) {
       sun.color.copy(env.sun); sun.intensity=.28+env.daylight*2.2;
       sun.position.copy(env.sunDirection).multiplyScalar(130).add(sun.target.position);
       ambient.color.copy(env.zenith).lerp(color('#c8e4f5'),.63);
-      ambient.groundColor.set(env.night>.5?'#263b4a':'#3c5244'); ambient.intensity=.86+env.daylight*.82;
+      ambient.groundColor.set(env.season==='winter'?(env.night>.5?'#576f88':'#b9c8d7'):(env.night>.5?'#263b4a':'#3c5244')); ambient.intensity=.86+env.daylight*.82;
       fill.color.copy(env.sun).lerp(color('#d5e7ff'),.42);fill.intensity=.46+env.daylight*(1.32+env.twilight*.48);
       scene.fog.color.copy(env.fog);
-      const fireflyOpacity=env.night*(env.season==='winter'?.08:.92);
+      scene.fog.density = env.airDensity;
+      uniforms.uAirColor.value.copy(env.fog);
+      const fireflyOpacity=env.night*(env.season==='winter'?0:.92);
       fireflies.material.uniforms.uOpacity.value=fireflyOpacity;
       fireflies.visible=fireflyOpacity>.01;
       for(let i=0;i<fireflyCount;i++){
@@ -121,6 +143,8 @@ export function createAtmosphere(scene) {
       }
       particleGeo.attributes.position.needsUpdate=true;
       const snow=env.season==='winter', spring=env.season==='spring', autumn=env.season==='autumn';
+      weather.visible=snow||spring||autumn;
+      if(!weather.visible)return;
       weatherMaterial.color.set(snow?'#e5f5ff':spring?'#ffd0d1':autumn?'#edb467':'#fff1be');
       weatherMaterial.size=snow?.21:spring?.16:autumn?.18:.075;
       weatherMaterial.opacity=(snow?.7:spring?.52:autumn?.52:.35)*(.4+env.daylight*.6);

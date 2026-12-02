@@ -11,7 +11,7 @@ export const SKY_VERTEX = `
 export const SKY_FRAGMENT = `
   varying vec3 vSkyWorld;
   uniform float uTime,uNight,uDaylight,uTwilight,uQuality;
-  uniform vec3 uZenith,uHorizon,uSun,uSolarDirection,uMoonDirection;
+  uniform vec3 uZenith,uHorizon,uSun,uSolarDirection,uMoonDirection,uAirColor;
   const float PI=3.14159265359;
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
   float valueNoise(vec2 p){
@@ -36,7 +36,7 @@ export const SKY_FRAGMENT = `
     float body=fbm(q);
     if(uQuality>.5){
       float curls=valueNoise(q*4.3+vec2(8.,17.));
-      body+= (curls-.5)*.025;
+      body+=(curls-.5)*.055+(fbm(q*5.75+vec2(2.,4.))-.5)*.075;
     }
     return body;
   }
@@ -87,7 +87,7 @@ export const SKY_FRAGMENT = `
     // A warm circumsolar aureole, a narrow horizon band, and cooler antisolar air.
     float horizon=exp(-abs(y-.045)*13.);
     float warm=pow(solar,7.)*horizon*uTwilight;
-    col+=uSun*(pow(solar,18.)*.115+pow(solar,180.)*.23)*uDaylight;
+    col+=uSun*(pow(solar,28.)*.045+pow(solar,260.)*.08)*uDaylight;
     col+=vec3(.34,.115,.026)*warm*.66;
     col=mix(col,col+vec3(.095,.036,.065)*horizon,uTwilight*(1.-solar)*.52);
     float solarDisc=smoothstep(.99978,.99986,solar);
@@ -105,7 +105,8 @@ export const SKY_FRAGMENT = `
       float az=atan(d.x,-d.z);
       vec3 aurora=auroraRibbon(az,y,0.)*.82;
       if(uQuality>.1)aurora+=auroraRibbon(az+.17,y,.071)*.46;
-      col+=aurora*night*smoothstep(.035,.12,y);
+      float curtainGap=smoothstep(.22,.71,valueNoise(vec2(az*3.7+4.,.6)));
+      col+=aurora*night*(.018+.074*curtainGap)*smoothstep(.035,.12,y);
 
       // The visible moon uses exactly the same direction as the night light.
       vec3 right=normalize(cross(vec3(0.,1.,0.),uMoonDirection));
@@ -118,7 +119,7 @@ export const SKY_FRAGMENT = `
       float crater=valueNoise(m*17.+9.6);
       float lunarDetail=.68+.29*maria+.035*crater;
       float limb=.78+.22*sqrt(max(0.,1.-mr*mr));
-      col+=vec3(.40,.58,.90)*(pow(lunar,65.)*.075+pow(lunar,800.)*.12)*night;
+      col+=vec3(.40,.58,.90)*(pow(lunar,110.)*.016+pow(lunar,1100.)*.028)*night;
       col=mix(col,vec3(.95,.98,1.)*lunarDetail*limb*1.75,moonMask*night);
     }
 
@@ -135,12 +136,12 @@ export const SKY_FRAGMENT = `
         ice=mix(ice,vec3(.065,.11,.17),night);
         col=mix(col,ice,veil*.34*(1.-night*.69));
       }
-      vec2 q=d.xz/(max(y,0.)+.155)*1.73;
+      vec2 q=d.xz/(max(y,0.)+.155)*vec2(2.6,4.65);
       q+=vec2(uTime*.0030,uTime*.0011);
       float density=cloudDensity(q);
       // Convert density to optical depth instead of painting a flat mask.
       float coverage=smoothstep(.53,.76,density);
-      float optical=1.-exp(-coverage*1.65);
+      float optical=1.-exp(-coverage*1.27);
       float cloud=optical*cloudHorizon*(1.-smoothstep(.68,.97,y));
       if(cloud>.002){
         vec2 lightDir=mix(uSolarDirection.xz,uMoonDirection.xz,night);
@@ -154,9 +155,13 @@ export const SKY_FRAGMENT = `
         vec3 cloudColor=mix(shade,bright,silver);
         cloudColor+=uSun*(pow(solar,28.)*silver*.22+rim*.16)*uDaylight;
         cloudColor+=vec3(.17,.25,.40)*pow(lunar,18.)*silver*night*.27;
-        col=mix(col,cloudColor,cloud*(.77-night*.46));
+        col=mix(col,cloudColor,cloud*(.68-night*.47));
       }
     }
+    // Distant clouds and the sky just above the valley scatter through
+    // the same air as the ranges. Higher cloud edges keep their contrast.
+    float lowSky = exp(-max(y, 0.) * 9.);
+    col = mix(col, uAirColor, lowSky * (.27 + .12 * uTwilight));
     // A tiny ordered-looking noise floor prevents visible 8-bit gradient bands.
     col+=vec3((hash(gl_FragCoord.xy)-.5)*.0015);
     gl_FragColor=vec4(max(col,vec3(0.)),1.);
