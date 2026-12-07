@@ -173,6 +173,20 @@ try{
         await page.locator('[data-action="close"]').click();
         await assertDock(page);
       }
+      // Exercise the new panel on both desktop and mobile without adding scenes.
+      if((spot==='pines'&&season==='autumn'&&hour===6.5&&width===1440)||(spot==='pines'&&season==='winter'&&width===390)){
+        await page.getByRole('button',{name:'Open your field journal'}).click();
+        await page.locator('.fieldwork-entry').click();
+        await assertDock(page,{panel:true});
+        assert.equal(await page.locator('.fieldwork-goal').count(),13);
+        assert.ok(await page.locator('.fieldwork-chance').isVisible());
+        assert.ok(await page.getByText('Your next landed fish starts this log.',{exact:false}).isVisible());
+        const overflow=await page.locator('.dialog-body').evaluate(el=>el.scrollWidth-el.clientWidth);
+        assert.ok(overflow<=1,'Fieldwork panel has horizontal overflow');
+        await page.screenshot({path:output+'/'+name+'-fieldwork.png',animations:'disabled',timeout:90000});
+        await page.locator('[data-action="close"]').click();
+        await assertDock(page);
+      }
       await page.keyboard.press('p');
       snap=await nextFrame(page,s=>assert.equal(s.photoMode,true));
       await assertDock(page,{photo:true});
@@ -203,7 +217,8 @@ try{
         await page.locator('#action-button').click();
         await nextFrame(page,s=>{assert.ok(['casting','waiting','bite'].includes(s.phase));assert.equal(s.fishing.castZone,'far');assert.equal(s.fishing.activeRig,'spinner');});
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.presentation?.cue==='ready',null,{timeout:90000});
-        await page.keyboard.press('Space');
+        // Regression: the on-screen button must twitch the spinner, not only Space.
+        await page.locator('#action-button').click();
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.presentation?.used===true,null,{timeout:15000});
         // Exercise the real fishing HUD and physical input, not a debug mutation.
         await waitForBite(page);
@@ -261,6 +276,13 @@ try{
         await nextFrame(page,s=>{assert.equal(s.phase,'idle');assert.equal(s.fishing.coins,landed.coins);});
         const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('stillwater.save.v1')));
         assert.equal(persisted.totalCatches,13);assert.equal(persisted.coins,landed.coins);
+        assert.equal(persisted.fieldwork.recent.length,1);
+        assert.equal(persisted.fieldwork.recent[0].fishId,landed.catchResult.id);
+        await page.keyboard.press('f');
+        await assertDock(page,{panel:true});
+        assert.equal(await page.locator('.fieldwork-log-row').count(),1);
+        assert.ok(await page.locator('.fieldwork-log-row').getByText(landed.catchResult.name,{exact:true}).isVisible());
+        await page.locator('[data-action="close"]').click();
       }
       // Actual phone-sized deck, including the expanded rig and fight HUD.
       if(spot==='willow'&&season==='summer'&&hour===17.5&&width===390&&height===844){
