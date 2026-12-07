@@ -68,3 +68,5 @@ Added checks project the player and float across 54 spot/viewport/zoom combinati
 - Change season or light while a cast is in progress; the catch log and expeditions must reflect the original cast conditions.
 - Use the on-screen Spinner button during its ready window and verify the same timed-twitch result as Space.
 - Automated coverage: tests/fieldwork.test.mjs and the production browser review script. The browser checks capture desktop/mobile Fieldwork panels and verify the spinner button and saved catch log.
+
+Cross-check follow-up: added deterministic invalid-catch and manual-aim cases, exact 0/100% odds, a seeded real discovery-plan apply test on desktop and phone, an active-cast apply guard test, and a bonus-bearing receipt at 390×844. The receipt keeps the bonus compact and the mobile deck reserves space for both resolution controls and navigation.

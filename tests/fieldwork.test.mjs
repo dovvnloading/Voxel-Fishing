@@ -177,3 +177,37 @@ test('discovery plan respects reachable ranges, unlocks, and never worsens odds'
   const tutorial=discoveryPlan({...options,totalCatches:0},['near']);
   assert.equal(tutorial.rig,'float');assert.equal(tutorial.zone,'near');assert.equal(tutorial.chance,0);
 });
+
+
+test('expeditions use normalized cast ranges and authoritative catalog rarity',()=>{
+  let state=normalizeFieldwork(null,FISH);
+  for(const zone of ['invalid','fake',{},'near']){
+    const result=add(state,{zone,rarity:'legendary',experienced:'yes',cleanFight:1});
+    state=result.fieldwork;
+  }
+  assert.equal(goal(state,'casting-study').progress,1);
+  assert.equal(goal(state,'rare-finds').progress,0);
+  assert.equal(goal(state,'steady-hands').progress,0);
+  assert.equal(state.recent[1].zone,null);
+  const rare=FISH.find(fish=>fish.id==='petal-koi');
+  state=add(state,{fishId:rare.id,rarity:'common',season:'spring',weight:rare.weight[0],length:rare.length[0]}).fieldwork;
+  assert.equal(goal(state,'rare-finds').progress,1);
+});
+
+test('planner can retain a valid manual aim without recommending an unavailable preset',()=>{
+  const collection=Object.fromEntries(FISH.filter(fish=>fish.id!=='mirror-carp').map(fish=>[fish.id,{count:1}]));
+  const options={...oldSave({collection}),season:'spring',period:'day',zone:'far',rig:'bottom'};
+  const plan=discoveryPlan(options,['near']);
+  assert.ok(plan.chance>=fishingForecast(options).unknownChance-1e-10);
+  assert.equal(plan.zone,'far');
+  const unknownAim=discoveryPlan({...options,zone:null},['near']);
+  assert.ok([null,'near'].includes(unknownAim.zone));
+});
+
+test('a completely unknown or complete catalog has exact bounded forecast odds',()=>{
+  for(const spot of SPOTS) for(const season of ['spring','summer','autumn','winter']) for(const period of ['dawn','day','dusk','night']){
+    const options={totalCatches:12,spot:spot.id,season,period,rig:'spinner',zone:'far'};
+    assert.equal(fishingForecast(options).unknownChance,1);
+    assert.equal(fishingForecast({...options,collection:Object.fromEntries(FISH.map(fish=>[fish.id,{count:1}]))}).unknownChance,0);
+  }
+});

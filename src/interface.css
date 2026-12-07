@@ -287,10 +287,20 @@
 .fieldwork-log-row strong,.fieldwork-log-row span,.fieldwork-log-row small { display:block; }
 .fieldwork-log-row span { font-size:12px;font-variant-numeric:tabular-nums; }
 .fieldwork-log-row small { font-size:11px;color:#555057;margin-top:2px; }
-.fieldwork-catch-bonus { font-size:12px;line-height:1.35;text-align:center;color:#c6d5b4; }
+.fieldwork-catch-bonus { color:#c6d5b4;white-space:nowrap; }
 @media (max-width:559px) {
   .fieldwork-entry { padding:10px;gap:8px; }
   .fieldwork-entry small { font-size:11px; }
   .fieldwork-chance { gap:8px; }
   .fieldwork-goal { padding:10px; }
+}
+
+/* Keep both receipt buttons and navigation separate on shorter phone decks. */
+@media (max-width:899px) and (orientation:portrait), (max-width:559px) {
+  #game:not(.photo-mode):has(.catch-card.visible):not(:has(.game-dialog[open])) {
+    --dock-size:min(58dvh,clamp(330px,44dvh,384px));
+  }
+  #game:not(.photo-mode) .hud:has(.catch-card.visible) {
+    grid-template-rows:auto auto auto;align-content:space-between;
+  }
 }

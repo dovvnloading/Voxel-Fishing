@@ -81,8 +81,10 @@ export function fishingForecast(options={}) {
   const pool=weightedFish(options);
   const total=pool.reduce((sum,item)=>sum+item.weight,0);
   const entries=pool.map(({fish,weight,discovered})=>({fish,discovered,probability:weight/total}));
-  return {entries,unknownCount:entries.filter(item=>!item.discovered).length,
-    unknownChance:entries.reduce((sum,item)=>sum+(item.discovered?0:item.probability),0)};
+  const unknownCount=entries.filter(item=>!item.discovered).length;
+  const unknownChance=unknownCount===entries.length?1:
+    clamp(entries.reduce((sum,item)=>sum+(item.discovered?0:item.probability),0),0,1);
+  return {entries,unknownCount,unknownChance};
 }
 
 /** Compare legal tackle and time/season choices at the current location.
@@ -91,9 +93,10 @@ export function discoveryPlan(options={},ranges=[]) {
   const season=SEASONS.includes(options.season)?options.season:'summer';
   const period=PERIODS.includes(options.period)?options.period:'day';
   const rig=options.totalCatches>=2&&isRig(options.rig)?options.rig:'float';
-  const zones=[...new Set(ranges.filter(zone=>['near','mid','far'].includes(zone)))];
-  if(!zones.length) zones.push(options.zone||null);
-  const zone=zones.includes(options.zone)?options.zone:zones[0];
+  const zone=['near','mid','far'].includes(options.zone)?options.zone:null;
+  // A manually aimed cast may not have a corresponding range preset.
+  // Keeping that aim is legal; switching to an unavailable preset is not.
+  const zones=[...new Set([zone,...ranges.filter(zone=>['near','mid','far'].includes(zone))])];
   const current={...options,season,period,rig,zone};
   let best={season,period,rig,zone,chance:fishingForecast(current).unknownChance,changes:0};
   for(const s of SEASONS) for(const p of PERIODS)

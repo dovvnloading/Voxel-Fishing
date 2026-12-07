@@ -75,16 +75,21 @@ export function expeditionSummary(fieldwork) {
 
 /** Advance only on a landed catch, not on a bite, escape or keep/release click. */
 export function recordFieldCatch(fieldwork,entry,fishCatalog) {
-  const log=cleanEntry(entry,new Map(fishCatalog.map(fish=>[fish.id,fish])));
+  const fishById=new Map(fishCatalog.map(fish=>[fish.id,fish]));
+  const log=cleanEntry(entry,fishById);
   if(!log) return {fieldwork,bonus:0,completed:[]};
+  // Goals consume the same validated conditions as the log. Rarity comes
+  // from the catalog, never an untrusted field on a catch.
+  const caught={...log,rarity:fishById.get(log.fishId).rarity,lureWorked:entry.lureWorked===true,
+    hookRating:entry.hookRating,cleanFight:entry.cleanFight===true,experienced:entry.experienced===true};
   const progress={...fieldwork.progress};
   const completed=[];
   for(const goal of GOALS) {
     const before=progress[goal.id];
     const previous=goal.key?before.length:before;
-    if(previous>=goal.target || !goal.matches(entry)) continue;
+    if(previous>=goal.target || !goal.matches(caught)) continue;
     if(goal.key) {
-      const value=entry[goal.key];
+      const value=caught[goal.key];
       if(value==null || before.includes(value)) continue;
       progress[goal.id]=Object.freeze([...before,value]);
     } else progress[goal.id]=previous+1;
