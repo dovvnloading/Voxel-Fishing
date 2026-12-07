@@ -81,6 +81,8 @@ Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, bu
 - `src/ui.js` / `src/interface.css` / `src/style.css` — responsive interface and journal.
 - `src/main.js` / `src/viewport.js` — rendering, viewport-relative aiming, timing, settings, and integration.
 
+**Species tracking:** Select a discovered fish in the journal and choose **Track this species**. The cast desk shows its live encounter odds, and Fieldwork compares reachable ranges, unlocked spots, rigs, seasons and light using the same selection math as a real cast. Apply the best conditions if you wish (automatic time pauses), then cast normally. A matching catch is marked on the receipt; the target remains selected for repeat attempts until you clear or replace it. Tracking persists with your journal, does not reveal unknown species and never changes rewards or fish-selection probabilities by itself.
+
 Progress is saved only in the current browser. Clearing site data removes it; private browsing or blocked storage may limit persistence. Lower scenery detail is available for slower hardware.
 
 The original repository's **AGPL-3.0** license is preserved. Three.js is MIT licensed; see its package license. Design direction: [DESIGN.md](DESIGN.md). Visual critique, fixes, and verification: [QA.md](QA.md).

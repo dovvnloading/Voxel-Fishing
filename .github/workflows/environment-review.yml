@@ -14,7 +14,8 @@ concurrency:
 jobs:
   review:
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 45 || 25 }}
+    # Software-rendered Chromium scenes can exceed 25 minutes on shared runners.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

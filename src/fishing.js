@@ -110,12 +110,52 @@ export function discoveryPlan(options={},ranges=[]) {
   return best;
 }
 
+/** Probability of encountering a known species, from the actual cast pool.
+ * Tracking is purely advisory: it never changes the weights or consumes RNG. */
+export function speciesChance(options={},fishId=options.targetFishId) {
+  if(!FISH.some(fish=>fish.id===fishId)||!(options.collection?.[fishId]?.count>0))return 0;
+  return fishingForecast(options).entries.find(entry=>entry.fish.id===fishId)?.probability??0;
+}
+
+/** Find the best repeat-catch conditions across unlocked, reachable water.
+ * rangesBySpot contains terrain-validated presets; the current manual aim
+ * remains legal even if it is not among those presets. Unknown fish are hidden. */
+export function speciesPlan(options={},rangesBySpot={},fishId=options.targetFishId) {
+  const fish=FISH.find(item=>item.id===fishId);
+  if(!fish||!(options.collection?.[fishId]?.count>0))return null;
+  const totalCatches=integer(options.totalCatches);
+  const unlocked=SPOTS.filter(item=>item.unlock<=totalCatches);
+  const spot=unlocked.some(item=>item.id===options.spot)?options.spot:'willow';
+  const season=SEASONS.includes(options.season)?options.season:'summer';
+  const period=PERIODS.includes(options.period)?options.period:'day';
+  const rig=totalCatches>=2&&isRig(options.rig)?options.rig:'float';
+  const zone=['near','mid','far'].includes(options.zone)?options.zone:null;
+  const current={...options,totalCatches,spot,season,period,rig,zone};
+  let best={spot,season,period,rig,zone,chance:speciesChance(current,fishId),changes:0};
+  // Search the current spot first, then others; ties favor fewer changes.
+  const spots=[spot,...unlocked.map(item=>item.id).filter(id=>id!==spot)];
+  for(const location of spots) {
+    if(!fish.spots.includes(location))continue;
+    const available=Array.isArray(rangesBySpot?.[location])?rangesBySpot[location].filter(id=>['near','mid','far'].includes(id)):[];
+    const zones=[...new Set(location===spot?[zone,...available]:available)];
+    for(const s of fish.seasons) for(const p of fish.periods)
+      for(const r of (totalCatches>=2?['float','spinner','bottom']:['float']))
+        for(const z of zones) {
+          const chance=speciesChance({...current,spot:location,season:s,period:p,rig:r,zone:z},fishId);
+          const changes=Number(location!==spot)+Number(s!==season)+Number(p!==period)+Number(r!==rig)+Number(z!==zone);
+          if(chance>best.chance+1e-10||(Math.abs(chance-best.chance)<1e-10&&changes<best.changes))
+            best={spot:location,season:s,period:p,rig:r,zone:z,chance,changes};
+        }
+  }
+  return best;
+}
+
 function browserStorage() {
   try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
 }
 
 function blankSave() {
-  return { version: 1, coins: 0, totalCatches: 0, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow', rig: 'float', fieldwork: normalizeFieldwork(null,FISH) };
+  return { version: 1, coins: 0, totalCatches: 0, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow', rig: 'float', targetFishId: null, fieldwork: normalizeFieldwork(null,FISH) };
 }
 
 function validatedSave(value) {
@@ -141,6 +181,7 @@ function validatedSave(value) {
       lastCaught: typeof item.lastCaught === 'string' ? item.lastCaught.slice(0, 32) : '',
     };
   }
+  if (FISH.some(fish => fish.id === value.targetFishId && clean.collection[fish.id])) clean.targetFishId = value.targetFishId;
   clean.fieldwork = normalizeFieldwork(value.fieldwork,FISH);
   if (SPOTS.some(spot => spot.id === value.spot && spot.unlock <= clean.totalCatches)) clean.spot = value.spot;
   return clean;
@@ -215,7 +256,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     escapeReason = null;
     zone = castZone(options?.distance);
     activeRig = getRig(saved.totalCatches < 2 ? 'float' : saved.rig);
-    castContext = { season, period, spot: saved.spot };
+    castContext = { season, period, spot: saved.spot, targetFishId: saved.targetFishId };
     fish = selectFish();
     waitDuration = (saved.totalCatches === 0 ? 2.8 : 3.4 + rnd() * 3.6) * (1 - saved.gear.lure * .065) * activeRig.wait;
     biteDuration = (saved.totalCatches < 3 ? 5.2 : 4.6) * activeRig.bite;
@@ -288,7 +329,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       lastCaught: now,
     };
     const unlocked = SPOTS.filter(spot => spot.unlock <= saved.totalCatches && !unlockedBefore.includes(spot.id));
-    catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, skillBonus, expeditionBonus:work.bonus, fieldworkCompleted:work.completed.map(goal=>goal.title), ...castContext, rig:activeRig.id, castZone:zone, lureWorked:presentation?.used??false, hookRating: fight?.rating, cleanFight: fight?.clean ?? false, unlocked: unlocked.map(spot => spot.id), resolved: false };
+    catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, skillBonus, expeditionBonus:work.bonus, fieldworkCompleted:work.completed.map(goal=>goal.title), ...castContext, targetMatched:castContext.targetFishId===fish.id, rig:activeRig.id, castZone:zone, lureWorked:presentation?.used??false, hookRating: fight?.rating, cleanFight: fight?.clean ?? false, unlocked: unlocked.map(spot => spot.id), resolved: false };
     progress = 1;
     lastMessage = newSpecies ? 'A new page for your field journal.' : personalBest ? 'Your biggest one yet. What a lovely surprise.' : 'One more little story from the lake.';
     transition('caught');
@@ -344,6 +385,14 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       return false;
     },
     cast,
+    setTargetFish(id) {
+      if (!['idle','escaped'].includes(phase)) return false;
+      if (id!==null&&!FISH.some(fish=>fish.id===id&&saved.collection[fish.id])) return false;
+      if (saved.targetFishId===id) return true;
+      saved.targetFishId=id;
+      save();
+      return true;
+    },
     setRig(id) {
       if (!isRig(id) || saved.totalCatches<2 || !['idle','escaped'].includes(phase)) return false;
       if (saved.rig===id) return true;
@@ -456,6 +505,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         fight: phase === 'reeling' && fight ? fightSnapshot(fight) : null,
         biteRemaining: phase === 'bite' ? Math.max(0, biteDuration - phaseTime) : 0,
         biteDuration, waitDuration, nibbleCount, nibbleAge, persistenceAvailable,
+        targetFishId:saved.targetFishId,
         rig:saved.rig, rigUnlocked:saved.totalCatches>=2, activeRig:activeRig.id,
         presentation:phase==='waiting'?presentationSnapshot(presentation):null,
       };

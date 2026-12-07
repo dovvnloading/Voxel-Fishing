@@ -9,7 +9,7 @@ import { framingForSpot, framingForPlay } from './composition.js';
 import { createFishingCamera, fishingCameraTransition, framingForClose } from './fishing-camera.js';
 import { createAtmosphere, lightingAt, getPeriod, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { createLake } from './lake.js';
-import { createFishingGame } from './fishing.js';
+import { createFishingGame, speciesPlan } from './fishing.js';
 import { castZone } from './fight.js';
 import { planCastTargets, CAST_RANGES, RIGS } from './angling.js';
 import { createFrameClock, advanceFishing } from './timing.js';
@@ -66,6 +66,30 @@ function selectRig(id){
   if(environment.photoMode)return;
   if(game.setRig(id))syncFishingUI();
 }
+function trackSpecies(id){
+  if(environment.photoMode||!game.setTargetFish(id))return false;
+  syncFishingUI();return true;
+}
+function applySpeciesPlan(){
+  const state=game.getState();
+  if(environment.photoMode||!world||!lake||!['idle','escaped'].includes(state.phase))return false;
+  const plan=speciesPlan({...state,zone:castZone(castDistance())},environment.castRangesBySpot);
+  if(!plan||plan.chance<=0)return false;
+  const moving=plan.spot!==state.spot;
+  // Preflight travel and aim before mutating settings. The same static terrain
+  // and preset search are used by moveToSpot and the planner.
+  if((moving||plan.zone!==castZone(castDistance()))&&
+      (!plan.zone||!environment.castRangesBySpot?.[plan.spot]?.includes(plan.zone)))return false;
+  if(moving&&!game.setSpot(plan.spot))return false;
+  if(plan.zone!==castZone(castDistance())&&!planRange(plan.zone))return false;
+  if(plan.rig!==state.rig&&!game.setRig(plan.rig))return false;
+  if(plan.season!==state.season)setSeason(plan.season);
+  // Freeze the advertised light for the next cast, even when the period is
+  // already correct but automatic time is running.
+  if(plan.period!==state.period||environment.autoTime)setTime(plan.period);
+  syncFishingUI();
+  return true;
+}
 function syncFishingPeriod(){
   const p=getPeriod(environment.hour);environment.period=p==='golden'?'dusk':p;
   if(lastPeriod!==environment.period){game.setEnvironment({period:environment.period});lastPeriod=environment.period;}
@@ -102,7 +126,7 @@ function moveToSpot(id){
   lake.setTarget(target.x,target.z);environment.castRange=castZone(castDistance());environment.castRanges=Object.keys(castTargets);
   frameSpot(spot);desiredZoom=1;syncFishingUI();
 }
-ui=createUI({onAction:act,onRange:planRange,onRig:selectRig,onCancel:cancelFishing,onReelStart:reelStart,onReelEnd:reelEnd,onKeep:()=>{game.keepCatch();syncFishingUI();},onRelease:()=>{game.releaseCatch();syncFishingUI();},onSeason:setSeason,onTime:setTime,onAutoTime:value=>{environment.autoTime=Boolean(value);saveSettings();},onSpot:id=>{if(!game.setSpot(id))ui.toast('Finish this cast before finding another spot.');},onUpgrade:id=>{if(!game.purchase(id))ui.toast('A few more catches will get you there.');},
+ui=createUI({onAction:act,onRange:planRange,onRig:selectRig,onTrackSpecies:trackSpecies,onApplySpeciesPlan:applySpeciesPlan,onCancel:cancelFishing,onReelStart:reelStart,onReelEnd:reelEnd,onKeep:()=>{game.keepCatch();syncFishingUI();},onRelease:()=>{game.releaseCatch();syncFishingUI();},onSeason:setSeason,onTime:setTime,onAutoTime:value=>{environment.autoTime=Boolean(value);saveSettings();},onSpot:id=>{if(!game.setSpot(id))ui.toast('Finish this cast before finding another spot.');},onUpgrade:id=>{if(!game.purchase(id))ui.toast('A few more catches will get you there.');},
   onPanelOpen:name=>{wakeAudio();if(name==='journal'||name==='fieldwork'||name==='gear') audio.event(name==='gear'?'tackle':'journal');},
   onMusic:id=>{environment.music=scoreId(id);audio.setMusic(environment.music);wakeAudio();saveSettings();},
   onMusicLevel:value=>{if(Object.hasOwn(SCORE_LEVELS,value)){environment.musicLevel=value;audio.setMusicLevel(value);wakeAudio();saveSettings();}},
@@ -170,6 +194,7 @@ async function boot(){
     const surfaces=await surfacesReady;
     if(diagnostics)performance.mark('lake-surfaces-ready');
     world=buildWorld(scene,surfaces,ridgeData,environment.season);
+    environment.castRangesBySpot=Object.fromEntries(world.spots.map(spot=>[spot.id,Object.keys(planCastTargets(spot,world.groundHeight))]));
     if(diagnostics)performance.mark('landscape-ready');
     ui.setLoading(64,'Waking the lakeâ€¦');lake=createLake(scene,mobile,world.groundHeight);
     moveToSpot(game.getState().spot);cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);

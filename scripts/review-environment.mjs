@@ -164,8 +164,9 @@ try{
       localStorage.setItem('stillwater.settings.v1',JSON.stringify({hour,autoTime:false,season,sound:false,quality,reducedMotion:true}));
       // Pinehaven journal has everything except the night-only Aurora Trout.
       // The real recommendation must improve 0% to a non-zero probability.
+      // Bluegill is known from an earlier Willow Pier trip for the target-plan test.
       const collection=fieldworkReview?Object.fromEntries(['reed-minnow','yellow-perch','silver-bream','brook-trout','rainbow-trout',
-        'smallmouth-bass','lake-whitefish','golden-tench','ember-salmon','arctic-char','starlight-dace','sunscale-pike']
+        'smallmouth-bass','lake-whitefish','golden-tench','ember-salmon','arctic-char','starlight-dace','sunscale-pike','bluegill']
         .map(id=>[id,{count:1}])):{};
       const fieldwork=fishingReview?{progress:{'pier-regular':2}}:undefined;
       localStorage.setItem('stillwater.save.v1',JSON.stringify({version:1,totalCatches:12,spot,coins:0,collection,fieldwork,gear:{rod:0,line:0,lure:0}}));
@@ -227,6 +228,41 @@ try{
         assert.equal(await page.locator('[data-action="apply-fieldwork-plan"]').count(),0);
         await page.screenshot({path:output+'/'+name+'-fieldwork-applied.png',animations:'disabled',timeout:90000});
         await page.locator('[data-action="close"]').click();
+        // A discovered Willow-only fish links the journal to an actual travel,
+        // tackle and conditions plan from Pinehaven, on desktop and mobile.
+        await page.getByRole('button',{name:'Open your field journal'}).click();
+        await page.locator('[data-fish="bluegill"]').click();
+        await page.locator('[data-action="track-species"]').click();
+        const target=page.locator('.species-target');
+        assert.equal(await target.locator('.fieldwork-chance > strong').innerText(),'0%');
+        const best=await target.locator('.fieldwork-plan > p > strong').innerText();
+        assert.ok(parseFloat(best)>0);
+        assert.ok(await target.getByText('Willow Pier',{exact:false}).isVisible());
+        assert.ok(await page.locator('.dialog-body').evaluate(el=>el.scrollWidth-el.clientWidth)<=1,'Target plan has horizontal overflow');
+        await page.screenshot({path:output+'/'+name+'-species-target.png',animations:'disabled',timeout:90000});
+        await page.locator('[data-action="apply-species-plan"]').click();
+        await nextFrame(page,s=>{
+          assert.equal(s.spot,'willow');
+          assert.equal(s.fishing.targetFishId,'bluegill');
+          assert.equal(s.phase,'idle');
+          assert.ok(['spring','summer','autumn'].includes(s.season));
+        });
+        await assertDeskControls(page,['#target-slip','#action-button'],{fullyVisible:true});
+        await page.locator('#target-slip').click();
+        assert.equal(await target.locator('.fieldwork-chance > strong').innerText(),best);
+        assert.equal(await page.locator('[data-action="apply-species-plan"]').count(),0);
+        await page.locator('[data-action="close"]').click();
+        await page.locator('#action-button').click();
+        await page.keyboard.press('f');
+        assert.equal(await page.locator('[data-action="clear-species-target"]').isDisabled(),true);
+        await page.locator('[data-action="close"]').click();
+        await page.locator('#cancel-cast').click();
+        await page.keyboard.press('f');
+        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('stillwater.save.v1')).targetFishId),'bluegill');
+        await page.locator('[data-action="clear-species-target"]').click();
+        assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('stillwater.save.v1')).targetFishId),null);
+        await page.locator('[data-action="close"]').click();
+        assert.equal(await page.locator('#target-slip').isVisible(),false);
       }
       // Exercise public controls on one full-quality desktop scene.
       if(fishingReview){
@@ -234,7 +270,12 @@ try{
         await nextFrame(page,s=>assert.equal(s.photoMode,false));
         await assertDock(page);
         await page.getByRole('button',{name:'Open settings'}).click();
+        // A settings refresh must not detach the dialog's close button.
+        const settingsClose=await page.locator('[data-action="close"]').elementHandle();
         await page.locator('[data-quality="low"]').click();
+        await nextFrame(page,s=>assert.equal(s.quality,'low'));
+        assert.ok(await settingsClose.evaluate(button=>button.isConnected&&button===document.querySelector('#game-dialog .dialog-close')),'Settings refresh replaced the close button');
+        await settingsClose.dispose();
         await page.locator('[data-action="close"]').click();
         await nextFrame(page,s=>{assert.equal(s.quality,'low');assert.equal(s.shadowMap,false);assert.equal(s.reflectionInterval,4);});
         // The full-resolution desktop scene and dock were already verified.
