@@ -87,16 +87,25 @@ async function assertDock(page,{photo=false,panel=false}={}){
 async function assertDeskControls(page,selectors,{fullyVisible=false}={}){
   const result=await page.evaluate(selectors=>{
     const desk=document.querySelector('#ui').getBoundingClientRect(),scene=document.querySelector('#scene-viewport').getBoundingClientRect();
+    const footer=document.querySelector('.hud-bottom'),footerRect=footer.getBoundingClientRect();
     return selectors.map(selector=>{
       const node=document.querySelector(selector),r=node?.getBoundingClientRect();
       if(!r||!r.width||!r.height)return {selector,visible:false};
       const overlap=Math.max(0,Math.min(scene.right,r.right)-Math.max(scene.left,r.left))*Math.max(0,Math.min(scene.bottom,r.bottom)-Math.max(scene.top,r.top));
-      return {selector,visible:getComputedStyle(node).visibility!=='hidden',overlap,contained:r.left>=desk.left-1&&r.right<=desk.right+1&&r.top>=desk.top-1&&r.bottom<=desk.bottom+1};
+      const footerOverlap=footer.contains(node)?0:Math.max(0,Math.min(footerRect.right,r.right)-Math.max(footerRect.left,r.left))*Math.max(0,Math.min(footerRect.bottom,r.bottom)-Math.max(footerRect.top,r.top));
+      // A box can be within the desk yet still be covered by another element.
+      const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+      const reachable=!node.matches('button')||node.contains(hit);
+      return {selector,visible:getComputedStyle(node).visibility!=='hidden',overlap,footerOverlap,reachable,contained:r.left>=desk.left-1&&r.right<=desk.right+1&&r.top>=desk.top-1&&r.bottom<=desk.bottom+1};
     });
   },selectors);
   for(const item of result){
     assert.ok(item.visible&&item.overlap<1,'control missing or overlaps scene: '+JSON.stringify(item));
-    if(fullyVisible)assert.ok(item.contained,'critical control is clipped: '+JSON.stringify(item));
+    if(fullyVisible){
+      assert.ok(item.contained,'critical control is clipped: '+JSON.stringify(item));
+      assert.ok(item.footerOverlap<1,'navigation overlaps fishing controls: '+JSON.stringify(item));
+      assert.ok(item.reachable,'critical button is covered: '+JSON.stringify(item));
+    }
   }
 }
 // Fail at the phase transition that went wrong, with the real game snapshot.
@@ -298,19 +307,22 @@ try{
         assert.equal(landed.phase,'caught');assert.equal(landed.totalCatches,13);
         assert.ok(landed.coins>0);assert.equal(landed.coins,landed.catchResult.reward);
         assert.equal(landed.catchResult.expeditionBonus,12);
-        assert.equal(await page.locator('.fieldwork-catch-bonus').innerText(),'Fieldwork +12');
+        const bonus=page.locator('.fieldwork-catch-bonus');
+        assert.equal(await bonus.innerText(),'FIELDWORK +12'); // receipt uses CSS uppercase
+        assert.equal(await bonus.getAttribute('aria-label'),'Pier regular: 12 bonus tokens included');
         assert.equal(landed.collection[landed.catchResult.id].count,1);
         await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]']);
         await page.screenshot({path:output+'/'+name+'-1100x640-catch.png',animations:'disabled',timeout:90000});
         await page.setViewportSize({width:390,height:844});
         await page.waitForFunction(()=>{const r=document.querySelector('#world').getBoundingClientRect();return Math.abs(r.width-390)<1&&Math.abs(r.height-window.stillwaterDiagnostics().viewport[1])<1;});
-        await assertDeskControls(page,['[data-action="keep"]','[data-action="release"]'],{fullyVisible:true});
+        await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]','.hud-bottom','.photo-button'],{fullyVisible:true});
         const receiptOverlap=await page.evaluate(()=>document.querySelector('.catch-card').getBoundingClientRect().bottom-document.querySelector('.hud-bottom').getBoundingClientRect().top);
         assert.ok(receiptOverlap<=1,'Bonus receipt overlaps navigation');
         await page.screenshot({path:output+'/'+name+'-390x844-bonus-catch.png',animations:'disabled',timeout:90000});
-        await page.setViewportSize({width:1100,height:640});
+        // Actually resolve the bonus receipt at phone size, not just on desktop.
         await page.locator('[data-action="keep"]').click();
         await nextFrame(page,s=>{assert.equal(s.phase,'idle');assert.equal(s.fishing.coins,landed.coins);});
+        await page.setViewportSize({width:1100,height:640});
         const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('stillwater.save.v1')));
         assert.equal(persisted.totalCatches,13);assert.equal(persisted.coins,landed.coins);
         assert.equal(persisted.fieldwork.progress['pier-regular'],3);
@@ -339,7 +351,7 @@ try{
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===true,null,{timeout:15000});
         await page.mouse.up();
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
-        await assertDeskControls(page,['#reel-panel','#action-button','#cancel-cast'],{fullyVisible:true});
+        await assertDeskControls(page,['#reel-panel','#action-button','#cancel-cast','.hud-bottom','.photo-button','#sound-button'],{fullyVisible:true});
         await page.screenshot({path:output+'/'+name+'-fight.png',animations:'disabled',timeout:90000});
         await page.locator('#cancel-cast').click();
         await nextFrame(page,s=>assert.equal(s.fishing.escapeReason,'cancelled'));

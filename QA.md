@@ -70,3 +70,5 @@ Added checks project the player and float across 54 spot/viewport/zoom combinati
 - Automated coverage: tests/fieldwork.test.mjs and the production browser review script. The browser checks capture desktop/mobile Fieldwork panels and verify the spinner button and saved catch log.
 
 Cross-check follow-up: added deterministic invalid-catch and manual-aim cases, exact 0/100% odds, a seeded real discovery-plan apply test on desktop and phone, an active-cast apply guard test, and a bonus-bearing receipt at 390×844. The receipt keeps the bonus compact and the mobile deck reserves space for both resolution controls and navigation.
+
+CI repair: the portrait fight deck reserves room for the cancel control, and intrinsic grid tracks keep the footer separate from fishing controls even when the desk must scroll. The phone browser regression checks actual hit targets and navigation overlap, clicks the fight cancel button, and resolves a bonus receipt at phone size. The receipt assertion checks the rendered uppercase label and its accessible bonus description.
