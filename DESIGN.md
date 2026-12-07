@@ -25,6 +25,10 @@ The first two catches teach the basic rhythm without sustained-slack penalties o
 
 After two catches, three reusable rigs introduce a tactical choice: Float is balanced, Spinner favors fast runners and head shakers with a shorter hook window, and Bottom favors deep-pull and elusive fish with a slower approach and longer window. All eligible fish remain possible; no consumables or new economy are required. A well-timed optional spinner twitch accelerates the approach, an early twitch briefly delays it, and passive spinner fishing remains viable. Near, Middle and Far presets are terrain-validated at each spot and can be selected without a pointer. Journal entries expose preferences only after discovery.
 
+## Fieldwork
+
+Optional expeditions give anglers reasons to explore all the cast ranges, rigs, seasons, and fishing spots, without adding deadlines or punishments. Bonuses and a bounded recent-catch log are saved atomically with each landed catch; keep and release choices have identical rewards. Older version-1 saves remain compatible. Conditions are captured at cast time so changes during a cast never rewrite its history. The journal and map link to a field desk with exact next-cast odds, undiscovered fish grouped without spoilers, and an optional best-discovery recommendation constrained to reachable cast ranges and unlocked rigs at the current spot. All forecast math shares the selection weights and never consumes gameplay randomness.
+
 ## Implementation
 
 Vite and Three.js, static GitHub Pages deployment, no backend. Modules separate the scene, water and atmosphere, scenery, pure gameplay state, audio, and the DOM interface. Save data is versioned and sanitized. Audio starts only after a user gesture.

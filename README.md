@@ -18,6 +18,7 @@ A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate 
 - Twenty fish, including seasonal and nocturnal rarities, with five fight archetypes, size-dependent resistance, telegraphed runs, stamina, hook timing, and cast-distance preferences.
 - Three fishing spots: Willow Pier, Pinehaven (5 catches), and Moonfall Cove (12 catches).
 - Rod, line, and lure upgrades, a fish journal, personal records, and browser-local saves.
+- Fieldwork: thirteen optional expeditions with one-time token bonuses, a next-cast discovery forecast, one-click condition planning, and your last twelve catches with their location, season, time, rig, and range.
 - Locally synthesized water, wind, birds, and gentle fishing effects. Audio begins after a user gesture.
 - Mouse, keyboard, and touch controls; quality, reduced-motion, and scenic-view options. The fishing camera keeps the angler and float visible; scenic mode uses a wide landscape view.
 
@@ -37,6 +38,7 @@ A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate 
 | Mouse / touch | Aim a cast in reachable water, or hold the fishing button |
 | Escape (while fishing) | Retrieve the line / let the hooked fish go |
 | J | Field journal |
+| F | Fieldwork: expeditions, forecast, and recent catches |
 | G | Tackle box |
 | T | Time and season |
 | M | Ambient sound |
@@ -46,6 +48,8 @@ A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate 
 **Tackle strategy:** Float is balanced; Spinner favors trout and bass, with fast takes and a shorter bite window; Bottom favors deep-dwelling fish such as carp and koi, with longer waits and more forgiving bites. All eligible species remain possible with every rig. Discovered fish list their preferred cast distance and rig in the journal.
 
 No lives, bait costs, or currency penalty for a fish that swims away. Your first catch is especially forgiving.
+
+**Fieldwork:** Open the Journal or Lake map, then Fieldwork (or press F). Expeditions have no deadlines and award bonuses only once; keeping and releasing count equally. Your forecast uses the same weighted species pool as the actual simulation, including your lure, rig, range, season, time, location, and existing discoveries. It suggests the best next-cast discovery conditions at the current spot, without naming undiscovered fish. Applying a suggestion is optional and only possible between casts. Changing the light via a suggestion pauses automatic time, just like a manual light preset. The log and expedition counters start with catches landed after this update; existing catches, tokens, gear, and journal records remain unchanged.
 
 ## Development
 
@@ -66,6 +70,7 @@ Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, bu
 - `src/atmosphere.js` — sky, stars, aurora, sun/moon lighting, and particles.
 - `src/lake.js` — reflections, water normals, fishing line, bobber, ripples, splashes, and fish silhouettes.
 - `src/fishing.js` — fishing state, species rules, progression, and validated saves.
+- `src/fieldwork.js` — optional expeditions, validated progress, one-time rewards, and bounded catch history.
 - `src/fight.js` — deterministic fish behavior profiles, hook timing, stamina, tension, slack, and fight outcomes.
 - `src/angling.js` — water-safe cast presets, rig affinities and optional timed lure presentation.
 - `src/timing.js` — frame-independent simulation and protection against long pauses.

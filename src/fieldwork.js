@@ -21,7 +21,7 @@ const GOALS = Object.freeze([
   count('spinner-study','The little flick','Land 2 fish after a well-timed spinner twitch.',2,16,c=>c.rig==='spinner'&&c.lureWorked),
   count('steady-hands','Steady hands','Land 3 fish with a clean hook and controlled fight, after the tutorial.',3,24,c=>c.experienced&&c.hookRating==='clean'&&c.cleanFight),
   unique('four-seasons','Four seasons','Land a fish in each season.',4,30,'season',SEASONS),
-  unique('pinehaven','Pinehaven survey','Discover 3 different species on new casts at Pinehaven.',3,24,'fishId',null,c=>c.spot==='pines'),
+  unique('pinehaven','Pinehaven survey','Land 3 different species at Pinehaven.',3,24,'fishId',null,c=>c.spot==='pines'),
   unique('moonfall','Moonfall survey','Record 4 different species on new casts at Moonfall Cove.',4,36,'fishId',null,c=>c.spot==='moonfall'),
   unique('across-lake','Across the lake','Land a fish at all three fishing spots.',3,30,'spot',SPOTS),
   unique('rare-finds','Rare finds','Land 2 different rare or legendary species.',2,35,'fishId',null,c=>['rare','legendary'].includes(c.rarity)),
