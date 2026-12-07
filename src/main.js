@@ -130,9 +130,18 @@ function resize(){
   const w=sceneViewport.clientWidth,h=sceneViewport.clientHeight;
   if(!w||!h)return;
   const spot=world?.spots.find(s=>s.id===game.getState().spot);
-  if(spot)frameSpot(spot);
-  // The catch receipt and fight deck resize the canvas. Keep the current
-  // camera pose during those changes so the transition is not cut short.
+  const wasClose=framedClose;
+  if(spot){
+    frameSpot(spot);
+    // Retain the existing immediate layout correction in wide/scenic mode
+    // and for reduced motion. A close-up transition must survive the fight
+    // deck or catch receipt resizing the canvas.
+    if(environment.reducedMotion||(!framedClose&&!wasClose&&camera.fov>=58)){
+      cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
+      camera.position.copy(cameraBase).sub(lookBase).multiplyScalar(zoom).add(lookBase);
+      camera.lookAt(lookBase);camera.fov=fovGoal;
+    }
+  }
   camera.aspect=w/h;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld(true);

@@ -34,7 +34,11 @@ export function framingForClose(spot,width,height,cast=spot.cast,focus=cast,cast
   }
   const length=Math.hypot(dx,dz),fx=dx/length,fz=dz/length;
   const sx=-fz,sz=fx; // right shoulder, in the player's casting direction
-  const pitch=58*Math.PI/180,side=.40,sideLength=Math.hypot(1,side);
+  // Lift above the shoulder as the fish nears the angler; a slightly
+  // shallower angle keeps long casts in view from behind the player.
+  const focusDistance=Math.hypot(focus.x-p.x,focus.z-p.z);
+  const pitch=(58-10*Math.min(1,Math.max(0,(focusDistance-7)/18)))*Math.PI/180;
+  const side=.40,sideLength=Math.hypot(1,side);
   const bx=(-fx+sx*side)/sideLength,bz=(-fz+sz*side)/sideLength;
   const back=[bx*Math.cos(pitch),Math.sin(pitch),bz*Math.cos(pitch)];
   const right=[bz,0,-bx];
@@ -54,7 +58,9 @@ export function framingForClose(spot,width,height,cast=spot.cast,focus=cast,cast
   // Fit the angler, rod and actual float/landed fish with breathing room,
   // even at the tightest supported manual zoom (.88).
   const dot=(a,b)=>a.reduce((sum,value,i)=>sum+value*b[i],0);
-  let distance=7.4;
+  const forwardOffset=(target[0]-p.x)*fx+(target[2]-p.z)*fz;
+  const behindRate=-(back[0]*fx+back[2]*fz);
+  let distance=Math.max(7.4,(forwardOffset+.8)/(behindRate*.88));
   for(const point of points){
     const relative=point.map((v,i)=>v-target[i]);
     const required=dot(relative,back)+Math.max(Math.abs(dot(relative,right))/(tan*aspect*.78),Math.abs(dot(relative,up))/(tan*.76),1.5);
