@@ -40,6 +40,7 @@ const soundPosition=new THREE.Vector3();
 const pointer=new THREE.Vector2(),cameraGoal=new THREE.Vector3(36,32,62),lookGoal=new THREE.Vector3(0,5,-18),cameraBase=cameraGoal.clone(),lookBase=lookGoal.clone();
 const game=createFishingGame({onEvent(event){
   audio.event(event.type,event);
+  if(event.type==='fieldwork')ui?.toast(`Fieldwork complete · +${event.bonus} lake tokens`);
   if(event.type==='upgrade')ui?.toast(`${event.name} is ready for the next cast.`);
   if(event.type==='escape')ui?.toast(({tension:'The line gave way. Release sooner on the next run.',slack:'The hook slipped free. Keep a little tension next time.',missed:'The bite passed. Watch the float for the next one.',cancelled:'The fish swam free.'})[event.reason]||'Ready for another cast.');
   if(event.type==='release'&&lake)lake.release();
@@ -89,7 +90,7 @@ function moveToSpot(id){
   frameSpot(spot);desiredZoom=1;syncFishingUI();
 }
 ui=createUI({onAction:act,onRange:planRange,onRig:selectRig,onCancel:cancelFishing,onReelStart:reelStart,onReelEnd:reelEnd,onKeep:()=>{game.keepCatch();syncFishingUI();},onRelease:()=>{game.releaseCatch();syncFishingUI();},onSeason:setSeason,onTime:setTime,onAutoTime:value=>{environment.autoTime=Boolean(value);saveSettings();},onSpot:id=>{if(!game.setSpot(id))ui.toast('Finish this cast before finding another spot.');},onUpgrade:id=>{if(!game.purchase(id))ui.toast('A few more catches will get you there.');},
-  onPanelOpen:name=>{wakeAudio();if(name==='journal'||name==='gear') audio.event(name==='gear'?'tackle':'journal');},
+  onPanelOpen:name=>{wakeAudio();if(name==='journal'||name==='fieldwork'||name==='gear') audio.event(name==='gear'?'tackle':'journal');},
   onMusic:id=>{environment.music=scoreId(id);audio.setMusic(environment.music);wakeAudio();saveSettings();},
   onMusicLevel:value=>{if(Object.hasOwn(SCORE_LEVELS,value)){environment.musicLevel=value;audio.setMusicLevel(value);wakeAudio();saveSettings();}},
   onSound:value=>{environment.sound=typeof value==='boolean'?value:!environment.sound;audio.setEnabled(environment.sound);if(environment.sound)audio.unlock();saveSettings();},onQuality:quality=>{environment.quality=quality;applyQuality();saveSettings();},onMotion:value=>{environment.reducedMotion=Boolean(value);saveSettings();},onPhoto:value=>setPhoto(value)});
@@ -254,7 +255,7 @@ function setupInput(canvas){
       const s=game.getState();if(s.rigUnlocked){event.preventDefault();selectRig(RIGS[(RIGS.findIndex(r=>r.id===s.rig)+1)%RIGS.length].id);}return;
     }
     if(event.code==='Space'&&event.target instanceof Element&&event.target.closest('button')?.id!=='action-button'&&event.target.closest('button'))return;
-    if(!event.repeat&&['KeyJ','KeyG','KeyT'].includes(event.code)){ui.openPanel({KeyJ:'journal',KeyG:'gear',KeyT:'environment'}[event.code]);return;}
+    if(!event.repeat&&['KeyJ','KeyF','KeyG','KeyT'].includes(event.code)){ui.openPanel({KeyJ:'journal',KeyF:'fieldwork',KeyG:'gear',KeyT:'environment'}[event.code]);return;}
     if(event.code==='Space'){event.preventDefault();if(event.repeat)return;const state=game.getState();if(state.phase==='bite'||state.phase==='reeling')reelStart();else act();}
     if(event.code==='KeyP'&&!event.repeat)setPhoto();
     if(event.code==='KeyM'&&!event.repeat){environment.sound=!environment.sound;audio.setEnabled(environment.sound);wakeAudio();saveSettings();}

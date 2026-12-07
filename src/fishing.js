@@ -1,6 +1,7 @@
 /** Stillwater's deterministic fishing simulation. No rendering or browser dependency. */
 import { castZone, habitatWeight, hookRating, createFight, stepFight, fightSnapshot, fightMessage } from './fight.js';
 import { getRig, isRig, rigWeight, createPresentation, advancePresentation, twitchPresentation, presentationSnapshot } from './angling.js';
+import { normalizeFieldwork, recordFieldCatch } from './fieldwork.js';
 export const SAVE_KEY = 'stillwater.save.v1';
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const PERIODS = ['dawn', 'day', 'dusk', 'night'];
@@ -60,12 +61,61 @@ export function availableFish({ season = 'summer', period = 'day', spot = 'willo
   return FISH.filter(fish => fish.seasons.includes(season) && fish.periods.includes(period) && fish.spots.includes(spot));
 }
 
+/** The same weighted candidate pool drives selection and the field forecast.
+ * Forecasting never consumes a random number or reveals undiscovered species
+ * in the UI. It describes the next cast, not a fish already on the line. */
+function weightedFish({season='summer',period='day',spot='willow',totalCatches=0,gear={},collection={},zone=null,rig='float'}={}) {
+  let candidates=availableFish({season,period,spot});
+  if(totalCatches<2) candidates=candidates.filter(item=>item.rarity==='common');
+  if(!candidates.length) candidates=[FISH[0]];
+  const activeRig=getRig(totalCatches<2?'float':rig).id;
+  return candidates.map(fish=>{
+    const rarityBonus=fish.rarity==='common'?1:1+integer(gear.lure,0,3)*.42;
+    const discoveryBonus=collection[fish.id]?1:1.16;
+    const habitat=totalCatches<2?1:habitatWeight(fish.id,zone);
+    return {fish,weight:RARITY_WEIGHT[fish.rarity]*rarityBonus*discoveryBonus*habitat*rigWeight(fish.id,activeRig),discovered:Boolean(collection[fish.id])};
+  });
+}
+
+export function fishingForecast(options={}) {
+  const pool=weightedFish(options);
+  const total=pool.reduce((sum,item)=>sum+item.weight,0);
+  const entries=pool.map(({fish,weight,discovered})=>({fish,discovered,probability:weight/total}));
+  const unknownCount=entries.filter(item=>!item.discovered).length;
+  const unknownChance=unknownCount===entries.length?1:
+    clamp(entries.reduce((sum,item)=>sum+(item.discovered?0:item.probability),0),0,1);
+  return {entries,unknownCount,unknownChance};
+}
+
+/** Compare legal tackle and time/season choices at the current location.
+ * Ties favor fewer changes; a recommendation never changes player settings. */
+export function discoveryPlan(options={},ranges=[]) {
+  const season=SEASONS.includes(options.season)?options.season:'summer';
+  const period=PERIODS.includes(options.period)?options.period:'day';
+  const rig=options.totalCatches>=2&&isRig(options.rig)?options.rig:'float';
+  const zone=['near','mid','far'].includes(options.zone)?options.zone:null;
+  // A manually aimed cast may not have a corresponding range preset.
+  // Keeping that aim is legal; switching to an unavailable preset is not.
+  const zones=[...new Set([zone,...ranges.filter(zone=>['near','mid','far'].includes(zone))])];
+  const current={...options,season,period,rig,zone};
+  let best={season,period,rig,zone,chance:fishingForecast(current).unknownChance,changes:0};
+  for(const s of SEASONS) for(const p of PERIODS)
+    for(const r of (options.totalCatches>=2?['float','spinner','bottom']:['float']))
+      for(const z of zones) {
+        const chance=fishingForecast({...current,season:s,period:p,rig:r,zone:z}).unknownChance;
+        const changes=Number(s!==season)+Number(p!==period)+Number(r!==rig)+Number(z!==zone);
+        if(chance>best.chance+1e-10 || (Math.abs(chance-best.chance)<1e-10&&changes<best.changes))
+          best={season:s,period:p,rig:r,zone:z,chance,changes};
+      }
+  return best;
+}
+
 function browserStorage() {
   try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
 }
 
 function blankSave() {
-  return { version: 1, coins: 0, totalCatches: 0, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow', rig: 'float' };
+  return { version: 1, coins: 0, totalCatches: 0, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow', rig: 'float', fieldwork: normalizeFieldwork(null,FISH) };
 }
 
 function validatedSave(value) {
@@ -91,6 +141,7 @@ function validatedSave(value) {
       lastCaught: typeof item.lastCaught === 'string' ? item.lastCaught.slice(0, 32) : '',
     };
   }
+  clean.fieldwork = normalizeFieldwork(value.fieldwork,FISH);
   if (SPOTS.some(spot => spot.id === value.spot && spot.unlock <= clean.totalCatches)) clean.spot = value.spot;
   return clean;
 }
@@ -130,6 +181,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   let fight = null;
   let size = 0;
   let zone = null;
+  let castContext = null;
   let escapeReason = null;
   let lastMessage = 'A little time, a little patience.';
 
@@ -143,21 +195,14 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   const transition = (next) => { phase = next; phaseTime = 0; };
 
   function selectFish() {
-    let candidates = availableFish({ season, period, spot: saved.spot });
-    if (saved.totalCatches < 2) candidates = candidates.filter(item => item.rarity === 'common');
-    if (!candidates.length) candidates = [FISH[0]];
-    const weights = candidates.map(item => {
-      const rarityBonus = item.rarity === 'common' ? 1 : 1 + saved.gear.lure * .42;
-      const discoveryBonus = saved.collection[item.id] ? 1 : 1.16;
-      const habitat = saved.totalCatches < 2 ? 1 : habitatWeight(item.id, zone);
-      return RARITY_WEIGHT[item.rarity] * rarityBonus * discoveryBonus * habitat * rigWeight(item.id,activeRig.id);
-    });
-    let pick = rnd() * weights.reduce((total, value) => total + value, 0);
-    for (let i = 0; i < candidates.length; i++) {
-      pick -= weights[i];
-      if (pick <= 0) return candidates[i];
+    const pool=weightedFish({season,period,spot:saved.spot,totalCatches:saved.totalCatches,gear:saved.gear,
+      collection:saved.collection,zone,rig:activeRig.id});
+    let pick=rnd()*pool.reduce((sum,item)=>sum+item.weight,0);
+    for(const item of pool) {
+      pick-=item.weight;
+      if(pick<=0) return item.fish;
     }
-    return candidates[candidates.length - 1];
+    return pool[pool.length-1].fish;
   }
 
   function cast(options = {}) {
@@ -170,6 +215,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     escapeReason = null;
     zone = castZone(options?.distance);
     activeRig = getRig(saved.totalCatches < 2 ? 'float' : saved.rig);
+    castContext = { season, period, spot: saved.spot };
     fish = selectFish();
     waitDuration = (saved.totalCatches === 0 ? 2.8 : 3.4 + rnd() * 3.6) * (1 - saved.gear.lure * .065) * activeRig.wait;
     biteDuration = (saved.totalCatches < 3 ? 5.2 : 4.6) * activeRig.bite;
@@ -221,7 +267,12 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     const discoveryBonus = newSpecies ? 5 : 0;
     const streakBonus = Math.min(6, Math.floor((saved.streak + 1) / 3));
     const skillBonus = (fight?.rating === 'clean' ? 2 : 0) + (fight?.clean && !fight.tutorial ? 2 : 0);
-    const reward = RARITY_REWARD[fish.rarity] + Math.round(size * 6) + discoveryBonus + streakBonus + skillBonus;
+    const work=recordFieldCatch(saved.fieldwork,{
+      ...castContext,fishId:fish.id,rarity:fish.rarity,weight,length,rig:activeRig.id,zone,
+      lureWorked:presentation?.used??false,hookRating:fight?.rating,cleanFight:fight?.clean??false,experienced:!fight?.tutorial,
+    },FISH);
+    saved.fieldwork=work.fieldwork;
+    const reward = RARITY_REWARD[fish.rarity] + Math.round(size * 6) + discoveryBonus + streakBonus + skillBonus + work.bonus;
     const now = new Date().toISOString();
     const unlockedBefore = SPOTS.filter(spot => spot.unlock <= saved.totalCatches).map(spot => spot.id);
     saved.totalCatches += 1;
@@ -237,7 +288,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       lastCaught: now,
     };
     const unlocked = SPOTS.filter(spot => spot.unlock <= saved.totalCatches && !unlockedBefore.includes(spot.id));
-    catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, skillBonus, rig:activeRig.id, castZone:zone, lureWorked:presentation?.used??false, hookRating: fight?.rating, cleanFight: fight?.clean ?? false, unlocked: unlocked.map(spot => spot.id), resolved: false };
+    catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, skillBonus, expeditionBonus:work.bonus, fieldworkCompleted:work.completed.map(goal=>goal.title), ...castContext, rig:activeRig.id, castZone:zone, lureWorked:presentation?.used??false, hookRating: fight?.rating, cleanFight: fight?.clean ?? false, unlocked: unlocked.map(spot => spot.id), resolved: false };
     progress = 1;
     lastMessage = newSpecies ? 'A new page for your field journal.' : personalBest ? 'Your biggest one yet. What a lovely surprise.' : 'One more little story from the lake.';
     transition('caught');
@@ -245,6 +296,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     emit('catch', { ...catchResult, result: { ...catchResult } });
     emit('reward', { amount: reward, coins: saved.coins });
     for (const spot of unlocked) emit('unlock', { spot });
+    if(work.completed.length) emit('fieldwork',{completed:work.completed,bonus:work.bonus});
   }
 
   function resolveCatch(released) {
@@ -391,9 +443,10 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     getState() {
       return {
         phase, phaseTime, tension, progress, holding, fish,
-        catchResult: catchResult ? { ...catchResult, unlocked: [...catchResult.unlocked] } : null,
+        catchResult: catchResult ? { ...catchResult, unlocked: [...catchResult.unlocked], fieldworkCompleted:[...catchResult.fieldworkCompleted] } : null,
         coins: saved.coins, totalCatches: saved.totalCatches, released: saved.released,
         collection: Object.fromEntries(Object.entries(saved.collection).map(([id, item]) => [id, { ...item }])),
+        fieldwork:saved.fieldwork,
         gear: { ...saved.gear }, streak: saved.streak, bestStreak: saved.bestStreak,
         season, period, spot: saved.spot, message: message(),
         unlockedSpots: SPOTS.filter(item => item.unlock <= saved.totalCatches).map(item => item.id),

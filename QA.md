@@ -57,3 +57,18 @@ PR #4 passed the production build, unit tests, targeted browser review, and 17-c
 The follow-up separates the close fishing composition from the original wide scenic camera, anchors the main action through phase changes, compacts the dock for short windows, and keeps the fishing state synchronized on input. Nearby water taps aim and cast; sky and land taps no longer unexpectedly start a cast. Menus restore keyboard focus and disable travel/upgrades when the current fishing phase prevents them.
 
 Added checks project the player and float across 54 spot/viewport/zoom combinations and exercise a complete first catch in the production browser, including dock bounds and control collisions at desktop, landscape phone, and two portrait sizes, click-to-hook, hold/release, result resolution, focus return, and a viewport-relative cast. The new CI checks must pass before deployment; the previous screenshots are not evidence that this follow-up is visually verified.
+
+
+## Fieldwork expansion — regression checklist
+
+- Load a pre-expansion version-1 journal: existing tokens, tackle, location and discoveries remain; new expedition counters and recent catches start empty.
+- Open Fieldwork from the journal or map, or use F. Check desktop and phone layouts, keyboard focus, scroll, forecast breakdown and mystery-species grouping.
+- When the planner offers better conditions, apply the suggestion between casts; verify the chosen season, light, rig and reachable range. Changing light pauses automatic time. During a cast the apply button is disabled.
+- Land three fish at Willow Pier; the third pays the expedition bonus once, including it in the receipt. Reload with a receipt still open, then check saved progress and tokens. Keep/release choices must not duplicate the payout.
+- Change season or light while a cast is in progress; the catch log and expeditions must reflect the original cast conditions.
+- Use the on-screen Spinner button during its ready window and verify the same timed-twitch result as Space.
+- Automated coverage: tests/fieldwork.test.mjs and the production browser review script. The browser checks capture desktop/mobile Fieldwork panels and verify the spinner button and saved catch log.
+
+Cross-check follow-up: added deterministic invalid-catch and manual-aim cases, exact 0/100% odds, a seeded real discovery-plan apply test on desktop and phone, an active-cast apply guard test, and a bonus-bearing receipt at 390×844. The receipt keeps the bonus compact and the mobile deck reserves space for both resolution controls and navigation.
+
+CI repair: the portrait fight deck reserves room for the cancel control, and intrinsic grid tracks keep the footer separate from fishing controls even when the desk must scroll. The phone browser regression checks actual hit targets and navigation overlap, clicks the fight cancel button, and resolves a bonus receipt at phone size. The receipt assertion checks the rendered uppercase label and its accessible bonus description.

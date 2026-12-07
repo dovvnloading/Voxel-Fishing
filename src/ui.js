@@ -1,4 +1,5 @@
-import { FISH, UPGRADES, SPOTS } from './fishing.js';
+import { FISH, UPGRADES, SPOTS, fishingForecast, discoveryPlan } from './fishing.js';
+import { expeditionSummary } from './fieldwork.js';
 import { getFightProfile } from './fight.js';
 import { CAST_RANGES, CAST_LABELS, RIGS, getRig, preferredRig } from './angling.js';
 import { SCORES } from './soundtrack.js';
@@ -81,6 +82,7 @@ export function createUI(callbacks = {}) {
   const speciesCount = () => Object.keys(state.collection || {}).filter(id => (state.collection[id]?.count || 0) > 0).length;
   const modalTitles = {
     journal: ['Field notes','Fish journal','Discover species and revisit your records.'],
+    fieldwork: ['Field notes','Fieldwork','Plan your next cast, explore gentle goals, and revisit your catches.'],
     gear: ['Equipment','Tackle box','Spend lake tokens on rod, line and lure upgrades.'],
     places: ['Lake map','Fishing spots','Find new water as you record more catches.'],
     environment: ['Conditions','Time & season','Choose the light and season, or let time pass naturally.'],
@@ -88,11 +90,64 @@ export function createUI(callbacks = {}) {
     help: ['Angler’s guide','How to fish','Cast, watch the float, hook and reel.'],
   };
 
+  const chanceLabel=value=>{
+    const percent=Math.max(0,Math.min(100,value*100));
+    return percent>0&&percent<.1?'<0.1%':percent>99.9&&percent<100?'>99.9%':percent.toFixed(percent%1===0?0:1)+'%';
+  };
+  const lightLabel=id=>({dawn:'First light',day:'Daylight',dusk:'Golden hour',night:'After dark'}[id]||cap(id));
+  const forecastOptions=()=>({...state,season:environment.season,period:environment.period==='golden'?'dusk':environment.period,zone:environment.castRange||null});
+  function fieldworkLink() {
+    const goals=expeditionSummary(state.fieldwork);
+    return '<button class="fieldwork-entry" data-panel="fieldwork"><span>'+icon('book')+
+      '<span><strong>Fieldwork</strong><small>Expeditions, forecast & recent catches</small></span></span><span class="fieldwork-entry-count">'+goals.filter(goal=>goal.complete).length+' / '+goals.length+icon('chevron')+'</span></button>';
+  }
+  function expeditionCard(goal) {
+    return '<article class="fieldwork-goal'+(goal.complete?' complete':'')+'"><div class="fieldwork-goal-heading"><h3>'+esc(goal.title)+'</h3><span>'+
+      (goal.complete?'Recorded':('+'+goal.reward+' tokens'))+'</span></div><p>'+esc(goal.description)+'</p><div class="fieldwork-progress"><progress max="'+goal.target+
+      '" value="'+goal.progress+'" aria-label="'+esc(goal.title)+' progress">'+goal.progress+' / '+goal.target+'</progress><span>'+goal.progress+' / '+goal.target+'</span></div></article>';
+  }
+  function fieldworkContent() {
+    const options=forecastOptions();
+    const forecast=fishingForecast(options),plan=discoveryPlan(options,environment.castRanges||[]);
+    const spot=SPOTS.find(item=>item.id===state.spot)||SPOTS[0];
+    const canApply=['idle','escaped'].includes(state.phase)&&!environment.photoMode;
+    const improvement=plan.chance>forecast.unknownChance+1e-10;
+    const known=forecast.entries.filter(entry=>entry.discovered).sort((a,b)=>b.probability-a.probability);
+    const goals=expeditionSummary(state.fieldwork),complete=goals.filter(goal=>goal.complete),incomplete=goals.filter(goal=>!goal.complete);
+    const recent=state.fieldwork?.recent||[];
+    const conditions=cap(options.season)+' · '+lightLabel(options.period)+' · '+getRig(state.rig).name+(options.zone?' · '+CAST_LABELS[options.zone]+' cast':'');
+    const suggested=cap(plan.season)+' · '+lightLabel(plan.period)+' · '+getRig(plan.rig).name+(plan.zone?' · '+CAST_LABELS[plan.zone]+' cast':'');
+    const guide=improvement?
+      '<div class="fieldwork-plan"><p class="section-label">A better discovery cast</p><strong>'+esc(suggested)+'</strong><p>Estimated new-species chance rises to '+esc(chanceLabel(plan.chance))+'.</p>'+
+      '<button type="button" class="primary-button" data-action="apply-fieldwork-plan"'+(canApply?'':' disabled')+'>Use these conditions</button>'+
+      '<small>'+(canApply?(plan.period!==options.period?'Changes the light and pauses automatic time.':'Updates your season or tackle; automatic time keeps its current setting.'):'Finish the active cast or catch before applying.')+'</small></div>':
+      '<p class="fieldwork-note">'+(plan.chance===0?'No new species available at this spot with your current unlocks. Try a different spot or finish the tutorial.':'These conditions already offer the best discovery chance at this spot with your available tackle.')+'</p>';
+    const breakdown=known.map(entry=>'<div class="fieldwork-odds-row"><span>'+esc(entry.fish.name)+'</span><span>'+esc(chanceLabel(entry.probability))+'</span></div>').join('')+
+      (forecast.unknownCount?'<div class="fieldwork-odds-row mystery-odds"><span>'+forecast.unknownCount+' undiscovered species</span><span>'+esc(chanceLabel(forecast.unknownChance))+'</span></div>':'');
+    const logs=recent.map(entry=>{
+      const fish=FISH.find(item=>item.id===entry.fishId);
+      if(!fish)return '';
+      const location=SPOTS.find(item=>item.id===entry.spot)?.name||'The lake';
+      return '<article class="fieldwork-log-row">'+fishIllustration(fish)+'<div><strong>'+esc(fish.name)+'</strong><span>'+Number(entry.weight).toFixed(2)+' kg · '+Number(entry.length).toFixed(1)+' cm</span><small>'+esc(location)+' · '+esc(cap(entry.season))+' · '+esc(lightLabel(entry.period))+'</small><small>'+esc(getRig(entry.rig).name)+' rig'+(entry.zone?' · '+esc(CAST_LABELS[entry.zone])+' cast':'')+'</small></div></article>';
+    }).join('');
+    return '<div class="fieldwork-nav"><button class="secondary-button" data-panel="journal">'+icon('book')+'Fish journal</button><button class="secondary-button" data-panel="places">'+icon('pin')+'Lake map</button></div>'+
+      '<section class="fieldwork-forecast" aria-label="Next-cast forecast"><p class="section-label">Next-cast forecast · '+esc(spot.name)+'</p><div class="fieldwork-chance"><strong>'+esc(chanceLabel(forecast.unknownChance))+'</strong><span>chance of a new species<br><small>'+forecast.unknownCount+' undiscovered in these conditions</small></span></div><p class="fieldwork-conditions">'+esc(conditions)+'</p>'+
+      (state.totalCatches<2?'<p class="fieldwork-note">Your first two catches use a forgiving common-fish pool. More possibilities open afterward.</p>':'')+
+      '<details class="fieldwork-details"><summary>See the bite odds</summary><div class="fieldwork-odds">'+breakdown+'</div></details>'+guide+
+      '<p class="fieldwork-note">Odds describe the fish selected on your next cast, not a guarantee of landing it. Unknown species stay hidden.</p></section>'+
+      '<div class="fieldwork-section-heading"><h3>Expeditions</h3><span>'+complete.length+' / '+goals.length+' complete</span></div><p class="fieldwork-note">No deadlines, no penalties. Every qualifying catch counts from this update onward, and each bonus is paid once, automatically.</p>'+
+      '<div class="fieldwork-goals">'+incomplete.map(expeditionCard).join('')+'</div>'+
+      (complete.length?'<details class="fieldwork-details"><summary>Completed expeditions ('+complete.length+')</summary><div class="fieldwork-goals">'+complete.map(expeditionCard).join('')+'</div></details>':'')+
+      '<div class="fieldwork-section-heading"><h3>Recent catches</h3><span>Last '+recent.length+' / 12</span></div>'+
+      (logs?'<div class="fieldwork-log">'+logs+'</div>':'<p class="fieldwork-note">Your next landed fish starts this log. Earlier records are still safe in the fish journal.</p>')+
+      '<p class="modal-footer-note">'+(state.persistenceAvailable===false?'Storage is unavailable; fieldwork is kept for this visit.':'Fieldwork is saved with your journal on this device.')+'</p>';
+  }
+
   function journalContent() {
     const selected = FISH.find(fish => fish.id === selectedFish);
     const record = selected && state.collection?.[selected.id];
     const detail = selected && record ? `<div class="journal-detail">${fishIllustration(selected)}<h3>${esc(selected.name)}</h3><p>${esc(selected.lore)}</p><p class="habitat">${esc(selected.spots.map(id=>SPOTS.find(spot=>spot.id===id).name).join(' · '))}<br>${selected.seasons.map(cap).join(' · ')} / ${selected.periods.map(cap).join(' · ')}</p><div class="journal-detail-stats"><span>Largest · ${Number(record.bestWeight || 0).toFixed(2)} kg</span><span>Longest · ${Number(record.bestLength || 0).toFixed(1)} cm</span><span>${record.count} ${record.count === 1 ? 'encounter' : 'encounters'}</span><span>${esc(getFightProfile(selected.id).label)} · ${esc({near:'near casts',mid:'mid-range casts',far:'far casts'}[getFightProfile(selected.id).preferredZone])}</span><span>Preferred rig · ${esc(preferredRig(selected.id).name)}</span></div></div>` : '';
-    return `<div class="journal-progress-row"><span class="journal-progress-title">${speciesCount()} of ${FISH.length} little discoveries</span><div class="progress-track"><div class="progress-fill" style="width:${speciesCount()/FISH.length*100}%"></div></div></div>${detail}<div class="journal-grid">${FISH.map(fish => {
+    return `${fieldworkLink()}<div class="journal-progress-row"><span class="journal-progress-title">${speciesCount()} of ${FISH.length} little discoveries</span><div class="progress-track"><div class="progress-fill" style="width:${speciesCount()/FISH.length*100}%"></div></div></div>${detail}<div class="journal-grid">${FISH.map(fish => {
       const entry = state.collection?.[fish.id];
       const found = !!entry?.count;
       return `<button class="fish-tile ${found ? 'discovered' : 'undiscovered'} ${selectedFish === fish.id ? 'selected' : ''}" data-fish="${esc(fish.id)}" ${found ? '' : 'disabled'} aria-label="${esc(found ? `${fish.name}, ${fish.rarity}, caught ${entry.count} times` : 'An undiscovered fish')}">${found ? `<span class="fish-tile-count">×${entry.count}</span>` : ''}${fishIllustration(fish,!found)}<span class="fish-tile-name">${found ? esc(fish.name) : 'Still a mystery'}</span><span class="fish-tile-rarity rarity-${esc(fish.rarity)}">${found ? esc(fish.rarity) : 'Waiting for you'}</span></button>`;
@@ -110,7 +165,7 @@ export function createUI(callbacks = {}) {
   }
 
   function placesContent() {
-    return `<div class="places-list">${SPOTS.map(spot => {
+    return `${fieldworkLink()}<div class="places-list">${SPOTS.map(spot => {
       const unlocked = (state.totalCatches || 0) >= spot.unlock;
       const active = state.spot === spot.id;
       const canTravel = ['idle','escaped'].includes(state.phase);
@@ -145,17 +200,17 @@ export function createUI(callbacks = {}) {
   }
 
   function helpContent() {
-    return `<div class="help-steps"><div class="help-step">${icon('cast')}<h3>Cast a little.</h3><p>Tap <strong>Cast line</strong> or press <strong>Space</strong>. Pick Near, Middle or Far (keys 1–3), or tap water within reach. After two catches, try the free Spinner and Bottom rigs; use R to cycle.</p></div><div class="help-step">${icon('float')}<h3>Feel the bite.</h3><p>Watch for a splash and the <strong>Fish biting!</strong> prompt. The Spinner gives you an optional twitch window. Tap or press Space during the bite to hook your fish. A clean, early hook earns extra tokens, but late hooks still work.</p></div><div class="help-step">${icon('reel')}<h3>Find a rhythm.</h3><p>Hold to reel in the safe tension band. Give line on dashes and deep dives; keep a little tension during head shakes. Reel during recovery. Larger rare and legendary fish may have one final surge near the bank.</p></div></div><div class="help-controls"><div class="control-row"><kbd>SPACE</kbd><span>Cast · twitch · hook · hold to reel</span></div><div class="control-row"><kbd>1–3</kbd><span>Near · Middle · Far cast</span></div><div class="control-row"><kbd>R</kbd><span>Cycle fishing rig</span></div><div class="control-row"><kbd>ESC</kbd><span>Retrieve line / let fish go</span></div><div class="control-row"><kbd>J</kbd><span>Open your field journal</span></div><div class="control-row"><kbd>T</kbd><span>Change the light & season</span></div><div class="control-row"><kbd>G</kbd><span>Visit the tackle box</span></div><div class="control-row"><kbd>M</kbd><span>Sounds of the lake</span></div><div class="control-row"><kbd>P</kbd><span>Take in the view</span></div></div><p class="modal-footer-note">Discover ${FISH.length} species. Find your favorite spot. Upgrade when you feel like it.<br>Keep your catch or let it swim; both choices earn the same rewards.</p>`;
+    return `<div class="help-steps"><div class="help-step">${icon('cast')}<h3>Cast a little.</h3><p>Tap <strong>Cast line</strong> or press <strong>Space</strong>. Pick Near, Middle or Far (keys 1–3), or tap water within reach. After two catches, try the free Spinner and Bottom rigs; use R to cycle.</p></div><div class="help-step">${icon('float')}<h3>Feel the bite.</h3><p>Watch for a splash and the <strong>Fish biting!</strong> prompt. The Spinner gives you an optional twitch window. Tap or press Space during the bite to hook your fish. A clean, early hook earns extra tokens, but late hooks still work.</p></div><div class="help-step">${icon('reel')}<h3>Find a rhythm.</h3><p>Hold to reel in the safe tension band. Give line on dashes and deep dives; keep a little tension during head shakes. Reel during recovery. Larger rare and legendary fish may have one final surge near the bank.</p></div></div><div class="help-controls"><div class="control-row"><kbd>SPACE</kbd><span>Cast · twitch · hook · hold to reel</span></div><div class="control-row"><kbd>1–3</kbd><span>Near · Middle · Far cast</span></div><div class="control-row"><kbd>R</kbd><span>Cycle fishing rig</span></div><div class="control-row"><kbd>ESC</kbd><span>Retrieve line / let fish go</span></div><div class="control-row"><kbd>J</kbd><span>Open your field journal</span></div><div class="control-row"><kbd>F</kbd><span>Fieldwork & fishing forecast</span></div><div class="control-row"><kbd>T</kbd><span>Change the light & season</span></div><div class="control-row"><kbd>G</kbd><span>Visit the tackle box</span></div><div class="control-row"><kbd>M</kbd><span>Sounds of the lake</span></div><div class="control-row"><kbd>P</kbd><span>Take in the view</span></div></div><p class="modal-footer-note">Discover ${FISH.length} species. Find your favorite spot. Upgrade when you feel like it.<br>Keep your catch or let it swim; both choices earn the same rewards.</p>`;
   }
 
-  function renderPanel() {
+  function renderPanel(resetScroll=false) {
     if (!panel) return;
     const [eyebrow,title,subtitle] = modalTitles[panel];
-    const contents = {journal:journalContent,gear:gearContent,places:placesContent,environment:environmentContent,settings:settingsContent,help:helpContent};
-    const scroll = dialog.querySelector('.dialog-body')?.scrollTop || 0;
+    const contents = {journal:journalContent,fieldwork:fieldworkContent,gear:gearContent,places:placesContent,environment:environmentContent,settings:settingsContent,help:helpContent};
+    const scroll = resetScroll?0:(dialog.querySelector('.dialog-body')?.scrollTop || 0);
     const active = document.activeElement;
     const hadDialogFocus = dialog.contains(active);
-    const activeKey = hadDialogFocus ? Object.entries(active.dataset).find(([key])=>['action','quality','season','time','upgrade','fish','spot','music','musicLevel'].includes(key)) : null;
+    const activeKey = hadDialogFocus ? Object.entries(active.dataset).find(([key])=>['action','panel','quality','season','time','upgrade','fish','spot','music','musicLevel'].includes(key)) : null;
     dialog.innerHTML = `<div class="dialog-shell"><header class="dialog-header"><div><p class="dialog-eyebrow">${eyebrow}</p><h2 class="dialog-title" id="dialog-title">${title}</h2><p class="dialog-subtitle">${subtitle}</p></div><button class="dialog-close" data-action="close" aria-label="Close ${esc(title)}">${icon('close')}</button></header><div class="dialog-body">${contents[panel]()}</div></div>`;
     dialog.querySelector('.dialog-body').scrollTop = scroll;
     if (hadDialogFocus) {
@@ -165,22 +220,24 @@ export function createUI(callbacks = {}) {
         next = next.closest('.upgrade-card').querySelector('h3');
         next.tabIndex = -1;
       }
+      if(next?.disabled)next=null;
       (next || dialog.querySelector('.dialog-close')).focus({preventScroll:true});
     }
   }
 
   function panelSignature() {
-    return [panel, state.phase, state.coins, state.totalCatches, state.spot, JSON.stringify(state.gear), JSON.stringify(state.collection), environment.season, environment.period, environment.autoTime, environment.sound, environment.music, environment.musicLevel, environment.quality, environment.reducedMotion].join('|');
+    return [panel, state.phase, state.coins, state.totalCatches, state.persistenceAvailable, state.spot, state.rig, environment.castRange, (environment.castRanges||[]).join(','), JSON.stringify(state.gear), JSON.stringify(state.collection), environment.season, environment.period, environment.autoTime, environment.sound, environment.music, environment.musicLevel, environment.quality, environment.reducedMotion].join('|');
   }
 
   function openPanel(name) {
     if (!modalTitles[name]) return;
-    if (name !== panel) invoke('onPanelOpen',name);
+    const switching=name!==panel;
+    if (switching) invoke('onPanelOpen',name);
     invoke('onReelEnd');
     pressedReel = false;
     if(!dialog.open)panelOpener=document.activeElement;
     panel = name;
-    renderPanel();
+    renderPanel(switching);
     lastPanelSignature = panelSignature();
     if (!dialog.open) dialog.showModal();
   }
@@ -210,7 +267,7 @@ export function createUI(callbacks = {}) {
     const distinction = result.newSpecies ? 'New species' : result.personalBest ? 'Personal best' : 'Catch recorded';
     dom['catch-card'].innerHTML = `
       <div class="catch-summary">
-        <div class="catch-heading"><p class="catch-kicker">${distinction}</p><h2 class="catch-name">${esc(fish.name || result.name)}</h2></div>
+        <div class="catch-heading"><p class="catch-kicker">${distinction}${result.expeditionBonus?` · <span class="fieldwork-catch-bonus" title="${esc(result.fieldworkCompleted.join(' · '))}" aria-label="${esc(result.fieldworkCompleted.join(', '))}: ${result.expeditionBonus} bonus tokens included">Fieldwork +${result.expeditionBonus}</span>`:''} </p><h2 class="catch-name">${esc(fish.name || result.name)}</h2></div>
         <figure class="catch-art">${fishIllustration(fish)}<figcaption class="catch-rarity">${esc(fish.rarity)}</figcaption></figure>
       </div>
       <div class="catch-stats">
@@ -451,6 +508,19 @@ export function createUI(callbacks = {}) {
       case 'keep': invoke('onKeep'); break;
       case 'release': invoke('onRelease'); break;
       case 'cancel-cast': invoke('onCancel'); break;
+      case 'apply-fieldwork-plan': {
+        if(!['idle','escaped'].includes(state.phase)||environment.photoMode)break;
+        const current=forecastOptions();
+        const plan=discoveryPlan(current,environment.castRanges||[]);
+        if(plan.chance<=fishingForecast(current).unknownChance+1e-10)break;
+        if(plan.season!==current.season)invoke('onSeason',plan.season);
+        if(plan.period!==current.period)invoke('onTime',plan.period);
+        if(plan.rig!==current.rig)invoke('onRig',plan.rig);
+        if(plan.zone&&plan.zone!==current.zone)invoke('onRange',plan.zone);
+        closePanel();
+        toast('Discovery conditions set. Ready for your next cast.');
+        break;
+      }
       case 'sound':
         environment.sound = !environment.sound;
         invoke('onSound',environment.sound);
@@ -508,7 +578,8 @@ export function createUI(callbacks = {}) {
       pointerHooked = false;
       return;
     }
-    if (!['idle','escaped','bite'].includes(state.phase)) return;
+    const canTwitch=state.phase==='waiting'&&state.activeRig==='spinner'&&['settling','ready'].includes(state.presentation?.cue);
+    if (!['idle','escaped','bite'].includes(state.phase)&&!canTwitch) return;
     invoke('onAction');
     event.preventDefault();
   },options);

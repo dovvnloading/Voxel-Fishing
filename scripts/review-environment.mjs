@@ -87,16 +87,25 @@ async function assertDock(page,{photo=false,panel=false}={}){
 async function assertDeskControls(page,selectors,{fullyVisible=false}={}){
   const result=await page.evaluate(selectors=>{
     const desk=document.querySelector('#ui').getBoundingClientRect(),scene=document.querySelector('#scene-viewport').getBoundingClientRect();
+    const footer=document.querySelector('.hud-bottom'),footerRect=footer.getBoundingClientRect();
     return selectors.map(selector=>{
       const node=document.querySelector(selector),r=node?.getBoundingClientRect();
       if(!r||!r.width||!r.height)return {selector,visible:false};
       const overlap=Math.max(0,Math.min(scene.right,r.right)-Math.max(scene.left,r.left))*Math.max(0,Math.min(scene.bottom,r.bottom)-Math.max(scene.top,r.top));
-      return {selector,visible:getComputedStyle(node).visibility!=='hidden',overlap,contained:r.left>=desk.left-1&&r.right<=desk.right+1&&r.top>=desk.top-1&&r.bottom<=desk.bottom+1};
+      const footerOverlap=footer.contains(node)?0:Math.max(0,Math.min(footerRect.right,r.right)-Math.max(footerRect.left,r.left))*Math.max(0,Math.min(footerRect.bottom,r.bottom)-Math.max(footerRect.top,r.top));
+      // A box can be within the desk yet still be covered by another element.
+      const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+      const reachable=!node.matches('button')||node.contains(hit);
+      return {selector,visible:getComputedStyle(node).visibility!=='hidden',overlap,footerOverlap,reachable,contained:r.left>=desk.left-1&&r.right<=desk.right+1&&r.top>=desk.top-1&&r.bottom<=desk.bottom+1};
     });
   },selectors);
   for(const item of result){
     assert.ok(item.visible&&item.overlap<1,'control missing or overlaps scene: '+JSON.stringify(item));
-    if(fullyVisible)assert.ok(item.contained,'critical control is clipped: '+JSON.stringify(item));
+    if(fullyVisible){
+      assert.ok(item.contained,'critical control is clipped: '+JSON.stringify(item));
+      assert.ok(item.footerOverlap<1,'navigation overlaps fishing controls: '+JSON.stringify(item));
+      assert.ok(item.reachable,'critical button is covered: '+JSON.stringify(item));
+    }
   }
 }
 // Fail at the phase transition that went wrong, with the real game snapshot.
@@ -150,10 +159,17 @@ try{
     page.on('console',m=>{if(m.text().startsWith('Stillwater performance')){performanceSamples.push(m.text());if(performanceSamples.length>4)performanceSamples.shift();}});
     page.on('console',m=>{if(m.type()==='error'&&/shader|webgl|stillwater could not initialize|GL_INVALID/i.test(m.text()))sceneErrors.push(m.text());});
     const fishingReview=spot==='willow'&&season==='summer'&&hour===17.5&&width===1920&&height===855;
-    await context.addInitScript(({spot,season,hour,quality,fishingReview})=>{
+    const fieldworkReview=(spot==='pines'&&season==='autumn'&&hour===6.5&&width===1440)||(spot==='pines'&&season==='winter'&&width===390);
+    await context.addInitScript(({spot,season,hour,quality,fishingReview,fieldworkReview})=>{
       localStorage.setItem('stillwater.settings.v1',JSON.stringify({hour,autoTime:false,season,sound:false,quality,reducedMotion:true}));
-      localStorage.setItem('stillwater.save.v1',JSON.stringify({version:1,totalCatches:12,spot,coins:0,collection:{},gear:{rod:0,line:0,lure:0}}));
-    },{spot,season,hour,quality,fishingReview});
+      // Pinehaven journal has everything except the night-only Aurora Trout.
+      // The real recommendation must improve 0% to a non-zero probability.
+      const collection=fieldworkReview?Object.fromEntries(['reed-minnow','yellow-perch','silver-bream','brook-trout','rainbow-trout',
+        'smallmouth-bass','lake-whitefish','golden-tench','ember-salmon','arctic-char','starlight-dace','sunscale-pike']
+        .map(id=>[id,{count:1}])):{};
+      const fieldwork=fishingReview?{progress:{'pier-regular':2}}:undefined;
+      localStorage.setItem('stillwater.save.v1',JSON.stringify({version:1,totalCatches:12,spot,coins:0,collection,fieldwork,gear:{rod:0,line:0,lure:0}}));
+    },{spot,season,hour,quality,fishingReview,fieldworkReview});
     try{
       await page.goto(url+'?diagnostics',{waitUntil:'domcontentloaded',timeout:60000});
       await ready(page);
@@ -177,6 +193,41 @@ try{
       snap=await nextFrame(page,s=>assert.equal(s.photoMode,true));
       await assertDock(page,{photo:true});
       const metrics=await screenshot(page,name);
+      // Preserve the original scenic screenshot before changing the fixture's settings.
+      if(fieldworkReview){
+        await page.keyboard.press('Escape');
+        await nextFrame(page,s=>assert.equal(s.photoMode,false));
+        await page.getByRole('button',{name:'Open your field journal'}).click();
+        await page.locator('.fieldwork-entry').click();
+        await assertDock(page,{panel:true});
+        assert.equal(await page.locator('.fieldwork-goal').count(),13);
+        assert.equal(await page.locator('.fieldwork-chance strong').innerText(),'0%');
+        assert.ok(await page.getByText('Your next landed fish starts this log.',{exact:false}).isVisible());
+        assert.ok(await page.locator('.dialog-body').evaluate(el=>el.scrollWidth-el.clientWidth)<=1,'Fieldwork panel has horizontal overflow');
+        const suggested=await page.locator('.fieldwork-plan > strong').innerText();
+        await page.screenshot({path:output+'/'+name+'-fieldwork.png',animations:'disabled',timeout:90000});
+        await page.locator('[data-action="close"]').click();
+        // The forecast is readable while fishing, but applying a plan is blocked.
+        await page.locator('#action-button').click();
+        await page.keyboard.press('f');
+        assert.equal(await page.locator('[data-action="apply-fieldwork-plan"]').isDisabled(),true);
+        await page.locator('[data-action="close"]').click();
+        await page.locator('#cancel-cast').click();
+        await page.keyboard.press('f');
+        await page.locator('[data-action="apply-fieldwork-plan"]').click();
+        await nextFrame(page,s=>{
+          assert.ok(['spring','winter'].includes(s.season));
+          assert.equal(s.hour,23);
+          assert.equal(s.fishing.period,'night');
+        });
+        await page.keyboard.press('f');
+        await assertDock(page,{panel:true});
+        assert.equal(await page.locator('.fieldwork-conditions').innerText(),suggested);
+        assert.ok(parseFloat(await page.locator('.fieldwork-chance strong').innerText())>0);
+        assert.equal(await page.locator('[data-action="apply-fieldwork-plan"]').count(),0);
+        await page.screenshot({path:output+'/'+name+'-fieldwork-applied.png',animations:'disabled',timeout:90000});
+        await page.locator('[data-action="close"]').click();
+      }
       // Exercise public controls on one full-quality desktop scene.
       if(fishingReview){
         await page.keyboard.press('Escape');
@@ -203,7 +254,8 @@ try{
         await page.locator('#action-button').click();
         await nextFrame(page,s=>{assert.ok(['casting','waiting','bite'].includes(s.phase));assert.equal(s.fishing.castZone,'far');assert.equal(s.fishing.activeRig,'spinner');});
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.presentation?.cue==='ready',null,{timeout:90000});
-        await page.keyboard.press('Space');
+        // Regression: the on-screen button must twitch the spinner, not only Space.
+        await page.locator('#action-button').click();
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.presentation?.used===true,null,{timeout:15000});
         // Exercise the real fishing HUD and physical input, not a debug mutation.
         await waitForBite(page);
@@ -254,13 +306,33 @@ try{
         const landed=(await state(page)).fishing;
         assert.equal(landed.phase,'caught');assert.equal(landed.totalCatches,13);
         assert.ok(landed.coins>0);assert.equal(landed.coins,landed.catchResult.reward);
+        assert.equal(landed.catchResult.expeditionBonus,12);
+        const bonus=page.locator('.fieldwork-catch-bonus');
+        assert.equal(await bonus.innerText(),'FIELDWORK +12'); // receipt uses CSS uppercase
+        assert.equal(await bonus.getAttribute('aria-label'),'Pier regular: 12 bonus tokens included');
         assert.equal(landed.collection[landed.catchResult.id].count,1);
         await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]']);
         await page.screenshot({path:output+'/'+name+'-1100x640-catch.png',animations:'disabled',timeout:90000});
+        await page.setViewportSize({width:390,height:844});
+        await page.waitForFunction(()=>{const r=document.querySelector('#world').getBoundingClientRect();return Math.abs(r.width-390)<1&&Math.abs(r.height-window.stillwaterDiagnostics().viewport[1])<1;});
+        await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]','.hud-bottom','.photo-button'],{fullyVisible:true});
+        const receiptOverlap=await page.evaluate(()=>document.querySelector('.catch-card').getBoundingClientRect().bottom-document.querySelector('.hud-bottom').getBoundingClientRect().top);
+        assert.ok(receiptOverlap<=1,'Bonus receipt overlaps navigation');
+        await page.screenshot({path:output+'/'+name+'-390x844-bonus-catch.png',animations:'disabled',timeout:90000});
+        // Actually resolve the bonus receipt at phone size, not just on desktop.
         await page.locator('[data-action="keep"]').click();
         await nextFrame(page,s=>{assert.equal(s.phase,'idle');assert.equal(s.fishing.coins,landed.coins);});
+        await page.setViewportSize({width:1100,height:640});
         const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('stillwater.save.v1')));
         assert.equal(persisted.totalCatches,13);assert.equal(persisted.coins,landed.coins);
+        assert.equal(persisted.fieldwork.progress['pier-regular'],3);
+        assert.equal(persisted.fieldwork.recent.length,1);
+        assert.equal(persisted.fieldwork.recent[0].fishId,landed.catchResult.id);
+        await page.keyboard.press('f');
+        await assertDock(page,{panel:true});
+        assert.equal(await page.locator('.fieldwork-log-row').count(),1);
+        assert.ok(await page.locator('.fieldwork-log-row').getByText(landed.catchResult.name,{exact:true}).isVisible());
+        await page.locator('[data-action="close"]').click();
       }
       // Actual phone-sized deck, including the expanded rig and fight HUD.
       if(spot==='willow'&&season==='summer'&&hour===17.5&&width===390&&height===844){
@@ -279,7 +351,7 @@ try{
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===true,null,{timeout:15000});
         await page.mouse.up();
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
-        await assertDeskControls(page,['#reel-panel','#action-button','#cancel-cast'],{fullyVisible:true});
+        await assertDeskControls(page,['#reel-panel','#action-button','#cancel-cast','.hud-bottom','.photo-button','#sound-button'],{fullyVisible:true});
         await page.screenshot({path:output+'/'+name+'-fight.png',animations:'disabled',timeout:90000});
         await page.locator('#cancel-cast').click();
         await nextFrame(page,s=>assert.equal(s.fishing.escapeReason,'cancelled'));
