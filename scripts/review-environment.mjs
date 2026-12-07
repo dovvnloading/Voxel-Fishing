@@ -270,7 +270,12 @@ try{
         await nextFrame(page,s=>assert.equal(s.photoMode,false));
         await assertDock(page);
         await page.getByRole('button',{name:'Open settings'}).click();
+        // A settings refresh must not detach the dialog's close button.
+        const settingsClose=await page.locator('[data-action="close"]').elementHandle();
         await page.locator('[data-quality="low"]').click();
+        await nextFrame(page,s=>assert.equal(s.quality,'low'));
+        assert.ok(await settingsClose.evaluate(button=>button.isConnected&&button===document.querySelector('#game-dialog .dialog-close')),'Settings refresh replaced the close button');
+        await settingsClose.dispose();
         await page.locator('[data-action="close"]').click();
         await nextFrame(page,s=>{assert.equal(s.quality,'low');assert.equal(s.shadowMap,false);assert.equal(s.reflectionInterval,4);});
         // The full-resolution desktop scene and dock were already verified.

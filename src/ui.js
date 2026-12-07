@@ -33,6 +33,8 @@ export function createUI(callbacks = {}) {
   let lastActionSignature = null;
   let lastCatchId = null;
   let lastPanelSignature = '';
+  let renderedPanel = null;
+  let renderedPanelContent = '';
   let pressedReel = false;
   let panelOpener = null;
   let hintTimer = null;
@@ -228,9 +230,24 @@ export function createUI(callbacks = {}) {
     const active = document.activeElement;
     const hadDialogFocus = dialog.contains(active);
     const activeKey = hadDialogFocus ? Object.entries(active.dataset).find(([key])=>['action','panel','quality','season','time','upgrade','fish','spot','music','musicLevel'].includes(key)) : null;
-    dialog.innerHTML = `<div class="dialog-shell"><header class="dialog-header"><div><p class="dialog-eyebrow">${eyebrow}</p><h2 class="dialog-title" id="dialog-title">${title}</h2><p class="dialog-subtitle">${subtitle}</p></div><button class="dialog-close" data-action="close" aria-label="Close ${esc(title)}">${icon('close')}</button></header><div class="dialog-body">${contents[panel]()}</div></div>`;
-    dialog.querySelector('.dialog-body').scrollTop = scroll;
-    if (hadDialogFocus) {
+    // Keep the header (especially the close button) mounted while settings or
+    // forecasts refresh. Replacing it during a pointer gesture loses the click.
+    const content = contents[panel]();
+    if (renderedPanel !== panel) {
+      dialog.innerHTML = `<div class="dialog-shell"><header class="dialog-header"><div><p class="dialog-eyebrow">${eyebrow}</p><h2 class="dialog-title" id="dialog-title">${title}</h2><p class="dialog-subtitle">${subtitle}</p></div><button class="dialog-close" data-action="close" aria-label="Close ${esc(title)}">${icon('close')}</button></header><div class="dialog-body"></div></div>`;
+      renderedPanel = panel;
+      renderedPanelContent = '';
+    }
+    const body = dialog.querySelector('.dialog-body');
+    if (renderedPanelContent !== content) {
+      body.innerHTML = content;
+      renderedPanelContent = content;
+    }
+    body.scrollTop = scroll;
+    // Explicit settings actions already rendered the new state. Do not rebuild
+    // the same content again on the next animation frame.
+    lastPanelSignature = panelSignature();
+    if (hadDialogFocus && !dialog.contains(active)) {
       const focusAttr = activeKey?.[0].replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
       let next = activeKey && dialog.querySelector(`[data-${focusAttr}="${CSS.escape(activeKey[1])}"]`);
       if (next?.disabled && activeKey[0] === 'upgrade') {
