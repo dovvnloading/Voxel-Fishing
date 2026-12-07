@@ -30,6 +30,8 @@ A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate 
 4. Hook early in the bite window for a small skill bonus. **Hold** to reel in the safe band; **release** for a dash or deep dive, keep gentle tension during a head shake, and reel during recovery. Large rare and legendary fish make one telegraphed final surge near landing. The first two catches are forgiving. Later, sustained red-line tension can break the line and prolonged slack can loosen the hook.
 5. Keep your catch or let it swim. Both choices earn the same tokens and journal discovery.
 
+The camera smoothly moves behind and above your angler when you hook a fish, following it to the bank. Press **C** or tap **Close / Wide** at any time to change the view without ending the cast. A manual switch is respected through the current catch; once it is kept, released, or lost, the camera returns to the view selected before casting. Scenic mode remains separate.
+
 | Control | Action |
 | --- | --- |
 | Space | Cast, optional spinner twitch, hook, hold to reel |
@@ -42,6 +44,7 @@ A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate 
 | G | Tackle box |
 | T | Time and season |
 | M | Ambient sound |
+| C / Close–Wide button | Toggle over-the-shoulder fishing view |
 | P / Escape | Scenic view / return |
 | Mouse wheel / + / − | Camera distance |
 
