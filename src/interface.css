@@ -311,3 +311,9 @@
     grid-template-rows:max-content max-content max-content;align-content:space-between;
   }
 }
+
+/* Optional journal target: one compact line in the cast planner. */
+#game .target-slip { display:block; width:100%; margin:5px 0 0; padding:4px 0; border:0; background:none; color:var(--soft); text-align:left; text-decoration:underline; font:inherit; font-size:11px; cursor:pointer; }
+#game .target-slip[hidden] { display:none!important; }
+.journal-target { margin-top:12px; width:100%; }
+.species-target { margin-top:12px; }

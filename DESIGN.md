@@ -29,6 +29,8 @@ After two catches, three reusable rigs introduce a tactical choice: Float is bal
 
 Optional expeditions give anglers reasons to explore all the cast ranges, rigs, seasons, and fishing spots, without adding deadlines or punishments. Bonuses and a bounded recent-catch log are saved atomically with each landed catch; keep and release choices have identical rewards. Older version-1 saves remain compatible. Conditions are captured at cast time so changes during a cast never rewrite its history. The journal and map link to a field desk with exact next-cast odds, undiscovered fish grouped without spoilers, and an optional best-discovery recommendation constrained to reachable cast ranges and unlocked rigs at the current spot. All forecast math shares the selection weights and never consumes gameplay randomness.
 
+Discovered fish can be tracked as optional repeat-catch targets. The same forecast weights power exact encounter odds and a cross-location plan restricted to unlocked spots and terrain-validated ranges. Applying the plan changes conditions and pauses automatic time without casting for the player. The target is saved with the journal and matching catches are acknowledged on the receipt, with no additional currency, guarantees or penalties.
+
 ## Implementation
 
 Vite and Three.js, static GitHub Pages deployment, no backend. Modules separate the scene, water and atmosphere, scenery, pure gameplay state, audio, and the DOM interface. Save data is versioned and sanitized. Audio starts only after a user gesture.

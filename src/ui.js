@@ -1,4 +1,4 @@
-import { FISH, UPGRADES, SPOTS, fishingForecast, discoveryPlan } from './fishing.js';
+import { FISH, UPGRADES, SPOTS, fishingForecast, discoveryPlan, speciesChance, speciesPlan } from './fishing.js';
 import { expeditionSummary } from './fieldwork.js';
 import { getFightProfile } from './fight.js';
 import { CAST_RANGES, CAST_LABELS, RIGS, getRig, preferredRig } from './angling.js';
@@ -52,6 +52,7 @@ export function createUI(callbacks = {}) {
           <div class="cast-choice"><span class="cast-choice-label">Cast range</span><div class="cast-options" role="group" aria-label="Cast range">${CAST_RANGES.map((id,i)=>`<button type="button" data-range="${id}" aria-pressed="false" aria-label="${CAST_LABELS[id]} cast" title="${CAST_LABELS[id]} cast · ${i+1}">${CAST_LABELS[id]}</button>`).join('')}</div></div>
           <div class="cast-choice rig-choice" id="rig-choice" hidden><span class="cast-choice-label">Rig</span><div class="cast-options" role="group" aria-label="Fishing rig">${RIGS.map(rig=>`<button type="button" data-rig="${rig.id}" aria-pressed="false" title="${esc(rig.description)}">${esc(rig.name)}</button>`).join('')}</div></div>
           <p class="rig-hint" id="rig-hint" hidden></p>
+          <button class="target-slip" id="target-slip" type="button" data-panel="fieldwork" hidden></button>
         </div>
         <div class="presentation-panel" id="presentation-panel" hidden><div class="reel-labels"><span>Spinner presentation</span><span id="presentation-cue" role="status"></span></div><div class="presentation-track" role="progressbar" aria-label="Lure presentation" aria-valuemin="0" aria-valuemax="100" id="presentation-meter"><div class="presentation-window"></div><div class="presentation-needle" id="presentation-needle"></div></div><p id="presentation-note"></p></div>
         <div class="bite-window" id="bite-window" hidden><div class="reel-labels"><span id="bite-tip">Clean hook window</span><span id="bite-seconds"></span></div><div class="progress-track" role="progressbar" aria-label="Bite time remaining" aria-valuemin="0" aria-valuemax="100" id="bite-meter"><div class="progress-fill" id="bite-fill"></div></div></div>
@@ -76,7 +77,7 @@ export function createUI(callbacks = {}) {
     <dialog class="game-dialog" id="game-dialog" aria-labelledby="dialog-title"></dialog>`;
 
   const $ = (id) => document.getElementById(id);
-  const dom = Object.fromEntries(['location-name','location-subtitle','clock','day-period','day-label','period-label','season-label','weather-icon','action-zone','phase-tag','action-heading','action-subtitle','action-button','action-label','reel-panel','cast-planner','rig-choice','rig-hint','presentation-panel','presentation-cue','presentation-meter','presentation-needle','presentation-note','bite-window','bite-tip','bite-seconds','bite-meter','bite-fill','fight-style','fight-move','stamina-label','stamina-meter','stamina-fill','hook-status','strain-status','cancel-cast','progress-label','progress-fill','catch-progress','tension-tip','tension-needle','tension-meter','catch-card','journal-count','coin-amount','sound-button','toast-stack','game-dialog'].map(id=>[id,$(id)]));
+  const dom = Object.fromEntries(['location-name','location-subtitle','clock','day-period','day-label','period-label','season-label','weather-icon','action-zone','phase-tag','action-heading','action-subtitle','action-button','action-label','reel-panel','cast-planner','rig-choice','rig-hint','target-slip','presentation-panel','presentation-cue','presentation-meter','presentation-needle','presentation-note','bite-window','bite-tip','bite-seconds','bite-meter','bite-fill','fight-style','fight-move','stamina-label','stamina-meter','stamina-fill','hook-status','strain-status','cancel-cast','progress-label','progress-fill','catch-progress','tension-tip','tension-needle','tension-meter','catch-card','journal-count','coin-amount','sound-button','toast-stack','game-dialog'].map(id=>[id,$(id)]));
   const dialog = dom['game-dialog'];
   const invoke = (name, ...args) => callbacks[name]?.(...args);
   const speciesCount = () => Object.keys(state.collection || {}).filter(id => (state.collection[id]?.count || 0) > 0).length;
@@ -106,6 +107,21 @@ export function createUI(callbacks = {}) {
       (goal.complete?'Recorded':('+'+goal.reward+' tokens'))+'</span></div><p>'+esc(goal.description)+'</p><div class="fieldwork-progress"><progress max="'+goal.target+
       '" value="'+goal.progress+'" aria-label="'+esc(goal.title)+' progress">'+goal.progress+' / '+goal.target+'</progress><span>'+goal.progress+' / '+goal.target+'</span></div></article>';
   }
+  function targetContent(options,canApply) {
+    const fish=FISH.find(item=>item.id===state.targetFishId&&state.collection?.[item.id]?.count>0);
+    if(!fish)return '<p class="fieldwork-note">Looking for a personal best? Select a discovered fish in your journal to plan a repeat catch.</p>';
+    const chance=speciesChance(options),plan=speciesPlan(options,environment.castRangesBySpot||{});
+    const improved=plan&&plan.chance>chance+1e-10;
+    const location=SPOTS.find(item=>item.id===plan?.spot);
+    const suggested=plan?[location?.name,cap(plan.season),lightLabel(plan.period),getRig(plan.rig).name+' rig',plan.zone?CAST_LABELS[plan.zone]+' cast':'Current aim'].filter(Boolean).join(' · '):'';
+    const guide=plan?.chance>0?
+      '<p>'+ (improved?'Best reachable conditions':'Best conditions already selected') +': <strong>'+esc(chanceLabel(plan.chance))+'</strong></p><p>'+esc(suggested)+'</p>'+
+      ((improved||environment.autoTime)?'<button type="button" class="primary-button" data-action="apply-species-plan"'+(canApply&&environment.castRangesBySpot?'':' disabled')+'>Use target conditions</button><small>Sets the fishing spot, tackle, season and light as needed; pauses automatic time. You still make the cast.</small>':'<small>Ready for a cast, or change conditions yourself.</small>'):
+      '<p>No reachable conditions for this species yet. Unlock more water or finish the tutorial.</p>';
+    return '<section class="fieldwork-forecast species-target" aria-label="Tracked species"><p class="section-label">Target species</p><div class="fieldwork-chance"><strong>'+esc(chanceLabel(chance))+'</strong><span>chance to encounter<br><strong>'+esc(fish.name)+'</strong></span></div>'+
+      '<div class="fieldwork-plan">'+guide+'<button type="button" class="secondary-button" data-action="clear-species-target"'+(canApply?'':' disabled')+'>Clear target</button>'+
+      (!canApply?'<small>Finish the active cast or catch to change targets or conditions.</small>':'')+'</div><p class="fieldwork-note">Tracking is optional. Other fish can still bite, and every catch keeps its normal rewards.</p></section>';
+  }
   function fieldworkContent() {
     const options=forecastOptions();
     const forecast=fishingForecast(options),plan=discoveryPlan(options,environment.castRanges||[]);
@@ -131,6 +147,7 @@ export function createUI(callbacks = {}) {
       return '<article class="fieldwork-log-row">'+fishIllustration(fish)+'<div><strong>'+esc(fish.name)+'</strong><span>'+Number(entry.weight).toFixed(2)+' kg · '+Number(entry.length).toFixed(1)+' cm</span><small>'+esc(location)+' · '+esc(cap(entry.season))+' · '+esc(lightLabel(entry.period))+'</small><small>'+esc(getRig(entry.rig).name)+' rig'+(entry.zone?' · '+esc(CAST_LABELS[entry.zone])+' cast':'')+'</small></div></article>';
     }).join('');
     return '<div class="fieldwork-nav"><button class="secondary-button" data-panel="journal">'+icon('book')+'Fish journal</button><button class="secondary-button" data-panel="places">'+icon('pin')+'Lake map</button></div>'+
+      targetContent(options,canApply)+
       '<section class="fieldwork-forecast" aria-label="Next-cast forecast"><p class="section-label">Next-cast forecast · '+esc(spot.name)+'</p><div class="fieldwork-chance"><strong>'+esc(chanceLabel(forecast.unknownChance))+'</strong><span>chance of a new species<br><small>'+forecast.unknownCount+' undiscovered in these conditions</small></span></div><p class="fieldwork-conditions">'+esc(conditions)+'</p>'+
       (state.totalCatches<2?'<p class="fieldwork-note">Your first two catches use a forgiving common-fish pool. More possibilities open afterward.</p>':'')+
       '<details class="fieldwork-details"><summary>See the bite odds</summary><div class="fieldwork-odds">'+breakdown+'</div></details>'+guide+
@@ -146,7 +163,7 @@ export function createUI(callbacks = {}) {
   function journalContent() {
     const selected = FISH.find(fish => fish.id === selectedFish);
     const record = selected && state.collection?.[selected.id];
-    const detail = selected && record ? `<div class="journal-detail">${fishIllustration(selected)}<h3>${esc(selected.name)}</h3><p>${esc(selected.lore)}</p><p class="habitat">${esc(selected.spots.map(id=>SPOTS.find(spot=>spot.id===id).name).join(' · '))}<br>${selected.seasons.map(cap).join(' · ')} / ${selected.periods.map(cap).join(' · ')}</p><div class="journal-detail-stats"><span>Largest · ${Number(record.bestWeight || 0).toFixed(2)} kg</span><span>Longest · ${Number(record.bestLength || 0).toFixed(1)} cm</span><span>${record.count} ${record.count === 1 ? 'encounter' : 'encounters'}</span><span>${esc(getFightProfile(selected.id).label)} · ${esc({near:'near casts',mid:'mid-range casts',far:'far casts'}[getFightProfile(selected.id).preferredZone])}</span><span>Preferred rig · ${esc(preferredRig(selected.id).name)}</span></div></div>` : '';
+    const detail = selected && record ? `<div class="journal-detail">${fishIllustration(selected)}<h3>${esc(selected.name)}</h3><p>${esc(selected.lore)}</p><p class="habitat">${esc(selected.spots.map(id=>SPOTS.find(spot=>spot.id===id).name).join(' · '))}<br>${selected.seasons.map(cap).join(' · ')} / ${selected.periods.map(cap).join(' · ')}</p><div class="journal-detail-stats"><span>Largest · ${Number(record.bestWeight || 0).toFixed(2)} kg</span><span>Longest · ${Number(record.bestLength || 0).toFixed(1)} cm</span><span>${record.count} ${record.count === 1 ? 'encounter' : 'encounters'}</span><span>${esc(getFightProfile(selected.id).label)} · ${esc({near:'near casts',mid:'mid-range casts',far:'far casts'}[getFightProfile(selected.id).preferredZone])}</span><span>Preferred rig · ${esc(preferredRig(selected.id).name)}</span></div><button type="button" class="secondary-button journal-target" data-action="track-species" ${state.targetFishId===selected.id||(['idle','escaped'].includes(state.phase)&&!environment.photoMode)?'':'disabled'}>${state.targetFishId===selected.id?'View target plan':'Track this species'}</button></div>` : '';
     return `${fieldworkLink()}<div class="journal-progress-row"><span class="journal-progress-title">${speciesCount()} of ${FISH.length} little discoveries</span><div class="progress-track"><div class="progress-fill" style="width:${speciesCount()/FISH.length*100}%"></div></div></div>${detail}<div class="journal-grid">${FISH.map(fish => {
       const entry = state.collection?.[fish.id];
       const found = !!entry?.count;
@@ -226,7 +243,7 @@ export function createUI(callbacks = {}) {
   }
 
   function panelSignature() {
-    return [panel, state.phase, state.coins, state.totalCatches, state.persistenceAvailable, state.spot, state.rig, environment.castRange, (environment.castRanges||[]).join(','), JSON.stringify(state.gear), JSON.stringify(state.collection), environment.season, environment.period, environment.autoTime, environment.sound, environment.music, environment.musicLevel, environment.quality, environment.reducedMotion].join('|');
+    return [panel, state.phase, state.coins, state.totalCatches, state.persistenceAvailable, state.spot, state.rig, state.targetFishId, JSON.stringify(environment.castRangesBySpot||{}), environment.castRange, (environment.castRanges||[]).join(','), JSON.stringify(state.gear), JSON.stringify(state.collection), environment.season, environment.period, environment.autoTime, environment.sound, environment.music, environment.musicLevel, environment.quality, environment.reducedMotion].join('|');
   }
 
   function openPanel(name) {
@@ -275,7 +292,7 @@ export function createUI(callbacks = {}) {
         <div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} cm</strong><small>Length</small></div>
         <div class="catch-stat"><strong>+${result.reward||0}</strong><small>Tokens</small></div>
       </div>
-      ${result.skillBonus ? `<p class="catch-skill">${result.hookRating==='clean'?'Clean hook':''}${result.hookRating==='clean'&&result.skillBonus===4?' · ':''}${result.skillBonus===4||result.hookRating!=='clean'?'Controlled fight':''} · +${result.skillBonus} skill tokens (included)</p>` : ''}<p class="catch-tackle">${esc(getRig(result.rig).name)} rig${result.castZone?' · '+esc(CAST_LABELS[result.castZone])+' cast':''}${result.lureWorked?' · timed twitch':''}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('release')}Release</button><button class="primary-button" data-action="keep">${icon('check')}Keep</button></div>`;
+      ${result.skillBonus ? `<p class="catch-skill">${result.hookRating==='clean'?'Clean hook':''}${result.hookRating==='clean'&&result.skillBonus===4?' · ':''}${result.skillBonus===4||result.hookRating!=='clean'?'Controlled fight':''} · +${result.skillBonus} skill tokens (included)</p>` : ''}<p class="catch-tackle">${esc(getRig(result.rig).name)} rig${result.castZone?' · '+esc(CAST_LABELS[result.castZone])+' cast':''}${result.lureWorked?' · timed twitch':''}${result.targetMatched?' · Target caught':''}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('release')}Release</button><button class="primary-button" data-action="keep">${icon('check')}Keep</button></div>`;
     dom['catch-card'].classList.add('visible');
     dom['action-zone'].style.display = 'none';
     pressedReel=false;
@@ -376,6 +393,9 @@ export function createUI(callbacks = {}) {
         button.disabled=!(environment.castRanges||[]).includes(button.dataset.range);
         button.setAttribute('aria-pressed',String(environment.castRange===button.dataset.range));
       }
+      const target=FISH.find(item=>item.id===state.targetFishId&&state.collection?.[item.id]?.count>0);
+      dom['target-slip'].hidden=!target;
+      if(target)setText(dom['target-slip'],'Target: '+target.name+' · '+chanceLabel(speciesChance(forecastOptions())));
       dom['rig-choice'].hidden=!state.rigUnlocked;
       dom['rig-hint'].hidden=!state.rigUnlocked;
       if(state.rigUnlocked){
@@ -508,6 +528,22 @@ export function createUI(callbacks = {}) {
       case 'keep': invoke('onKeep'); break;
       case 'release': invoke('onRelease'); break;
       case 'cancel-cast': invoke('onCancel'); break;
+      case 'track-species': {
+        if(!state.collection?.[selectedFish]?.count)break;
+        if(state.targetFishId===selectedFish||invoke('onTrackSpecies',selectedFish))openPanel('fieldwork');
+        break;
+      }
+      case 'clear-species-target': {
+        if(invoke('onTrackSpecies',null))toast('Species target cleared.');
+        break;
+      }
+      case 'apply-species-plan': {
+        if(invoke('onApplySpeciesPlan')){
+          closePanel();
+          toast('Target conditions set. Ready for your next cast.');
+        }else toast('Target conditions are not available right now.');
+        break;
+      }
       case 'apply-fieldwork-plan': {
         if(!['idle','escaped'].includes(state.phase)||environment.photoMode)break;
         const current=forecastOptions();
