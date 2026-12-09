@@ -125,6 +125,44 @@ async function waitForBite(page){
     throw new Error('Waiting for bite failed: '+JSON.stringify(snapshot?.fishing??null),{cause:error});
   }
 }
+// Read actual scene mesh visibility through the read-only diagnostics.
+// Pause with the normal settings dialog so a slow screenshot cannot use
+// up the hook window on software WebGL.
+function assertApproachHidden(snapshot){
+  assert.equal(snapshot.approach.shadowVisible,false,'stray fish shadow');
+  assert.equal(snapshot.approach.wakeVisible,false,'stray fish wake');
+}
+async function captureApproach(page,name){
+  // Open the actual settings control in the same browser task as the
+  // matching frame. A second remote click can race the bite on a busy GPU.
+  await page.waitForFunction(()=>{
+    const d=window.stillwaterDiagnostics?.();
+    if(d?.phase!=='waiting'||!d.approach.wakeVisible||!d.approach.shadowVisible||d.approach.progress<.32)return false;
+    const settings=document.querySelector('button[aria-label="Open settings"]');
+    if(!settings)return false;
+    settings.click();
+    return true;
+  },null,{timeout:90000});
+  const snap=await state(page);
+  assert.equal(snap.phase,'waiting','approach passed before capture');
+  assert.equal(snap.approach.mode,'glide');
+  assert.ok(snap.approach.shadowVisible&&snap.approach.wakeVisible);
+  assert.ok(snap.approach.wakeOpacity>0&&snap.approach.shadowOpacity>0);
+  assert.ok(snap.approach.shadowPosition.every(Number.isFinite));
+  await page.locator('#scene-viewport').screenshot({path:output+'/'+name+'-approach.png',animations:'disabled',timeout:90000});
+  const frozen=await state(page);
+  assert.equal(frozen.approach.progress,snap.approach.progress,'paused encounter advanced');
+  assert.equal(frozen.approach.tailBeat,snap.approach.tailBeat,'paused tail advanced');
+  assert.deepEqual(frozen.approach.shadowPosition,snap.approach.shadowPosition,'paused shadow moved');
+  await page.locator('[data-action="close"]').click();
+}
+async function enableApproachMotion(page){
+  await page.getByRole('button',{name:'Open settings'}).click();
+  const toggle=page.getByRole('switch',{name:'Reduce motion'});
+  if(await toggle.getAttribute('aria-checked')==='true')await toggle.click();
+  await page.locator('[data-action="close"]').click();
+  await nextFrame(page,s=>assert.equal(s.reducedMotion,false));
+}
 async function screenshot(page,name){
   const png=await page.screenshot({path:output+'/'+name+'.png',animations:'disabled',timeout:90000});
   const metrics=await page.evaluate(async base64=>{
@@ -300,11 +338,17 @@ try{
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.presentation?.used===true,null,{timeout:15000});
         // Exercise the real fishing HUD and physical input, not a debug mutation.
         await waitForBite(page);
+        const stillBite=await state(page);
+        assert.equal(stillBite.reducedMotion,true);
+        assert.equal(stillBite.approach.mode,'stationary');
+        assert.equal(stillBite.approach.wakeVisible,false);
+        assert.equal(stillBite.approach.shadowVisible,true);
         await assertDeskControls(page,['#bite-window','#action-button']);
         await page.keyboard.down('Space');
         await page.waitForFunction(()=>{const f=window.stillwaterDiagnostics?.().fishing;return f?.phase==='reeling'&&f.holding&&f.progress>.1;},null,{timeout:30000});
         await page.keyboard.up('Space');
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
+        assertApproachHidden(await state(page));
         assert.ok(await page.locator('#stamina-meter').isVisible());
         assert.equal((await state(page)).closeView,true,'hook should automatically focus the fishing camera');
         await page.keyboard.press('KeyC');
@@ -321,12 +365,16 @@ try{
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
         await page.locator('#cancel-cast').click();
         await nextFrame(page,s=>{assert.equal(s.phase,'escaped');assert.equal(s.closeView,false);assert.equal(s.fishing.escapeReason,'cancelled');assert.equal(s.fishing.totalCatches,12);assert.equal(s.fishing.coins,0);});
+        assertApproachHidden(await state(page));
         // Complete a second cast through the actual DOM and keyboard input.
+        await enableApproachMotion(page);
         await page.locator('[data-rig="float"]').click();
         assert.equal(await page.locator('[data-rig="float"]').getAttribute('aria-pressed'),'true');
         await page.locator('#action-button').click();
         await nextFrame(page,s=>{assert.ok(['casting','waiting','bite'].includes(s.phase),'second cast did not start: '+s.phase);assert.equal(s.fishing.activeRig,'float');});
+        await captureApproach(page,name+'-night');
         await waitForBite(page);
+        assert.equal((await state(page)).approach.wakeVisible,false);
         await page.keyboard.down('Space');
         let held=true;
         try{
@@ -393,11 +441,14 @@ try{
         await nextFrame(page,s=>assert.equal(s.photoMode,false));
         await assertDock(page);
         await assertDeskControls(page,['#cast-planner','#action-button','[data-rig="spinner"]'],{fullyVisible:true});
+        await enableApproachMotion(page);
         await page.locator('[data-rig="bottom"]').click();
         await page.locator('[data-range="near"]').click();
         await page.locator('#action-button').click();
         await nextFrame(page,s=>{assert.ok(['casting','waiting','bite'].includes(s.phase));assert.equal(s.fishing.activeRig,'bottom');assert.equal(s.fishing.castZone,'near');});
+        await captureApproach(page,name+'-golden-hour');
         await waitForBite(page);
+        assert.equal((await state(page)).approach.wakeVisible,false);
         await assertDeskControls(page,['#bite-window','#action-button'],{fullyVisible:true});
         await page.locator('#action-button').hover();
         await page.mouse.down();
@@ -407,7 +458,7 @@ try{
         await assertDeskControls(page,['#reel-panel','#action-button','#cancel-cast','.hud-bottom','.photo-button','#sound-button'],{fullyVisible:true});
         await page.screenshot({path:output+'/'+name+'-fight.png',animations:'disabled',timeout:90000});
         await page.locator('#cancel-cast').click();
-        await nextFrame(page,s=>assert.equal(s.fishing.escapeReason,'cancelled'));
+        await nextFrame(page,s=>{assert.equal(s.fishing.escapeReason,'cancelled');assertApproachHidden(s);});
       }
       assert.deepEqual(sceneErrors,[]);
       report.push({name,status:'pass',snapshot:snap,metrics});

@@ -209,6 +209,8 @@ async function boot(){
       renderedFrames,quality:environment.quality,season:environment.season,hour:environment.hour,
       spot:game.getState().spot,phase:game.getState().phase,photoMode:environment.photoMode,closeView:environment.closeView,cameraFov:camera.fov,
       fishing:game.getState(),
+      approach:lake.approachDiagnostics(),
+      reducedMotion:environment.reducedMotion,
       contextLost:renderer.getContext().isContextLost(),
       camera:camera.position.toArray(),target:lookBase.toArray(),
       viewport:[sceneViewport.clientWidth,sceneViewport.clientHeight],cameraAspect:camera.aspect,
@@ -257,7 +259,7 @@ function tick(dt){
   syncFishingPeriod();
   visualTime+=dt*(environment.reducedMotion?.25:1);
   const light=lightingAt(environment.hour,environment.season),state=game.getState();
-  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,lake.target);lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion);
+  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,lake.target);lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused);
   const pan=soundPosition.copy(lake.target).project(camera).x;
   audio.setEnvironment({night:light.night,wind:light.wind,spot:state.spot,season:light.season,pan});
   audio.update(elapsed);if(state.holding && !paused)audio.event('reel',state);

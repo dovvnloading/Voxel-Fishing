@@ -72,3 +72,11 @@ Added checks project the player and float across 54 spot/viewport/zoom combinati
 Cross-check follow-up: added deterministic invalid-catch and manual-aim cases, exact 0/100% odds, a seeded real discovery-plan apply test on desktop and phone, an active-cast apply guard test, and a bonus-bearing receipt at 390×844. The receipt keeps the bonus compact and the mobile deck reserves space for both resolution controls and navigation.
 
 CI repair: the portrait fight deck reserves room for the cancel control, and intrinsic grid tracks keep the footer separate from fishing controls even when the desk must scroll. The phone browser regression checks actual hit targets and navigation overlap, clicks the fight cancel button, and resolves a bonus receipt at phone size. The receipt assertion checks the rendered uppercase label and its accessible bonus description.
+
+
+## Approaching fish — review gate
+
+The encounter is a curved swim, with a soft procedural body and deforming tail, plus a feathered surface wake following the same curved path. The sampled body and wake envelopes avoid terrain; narrow casts use a smaller stationary cue where safe. A pause freezes the pose and tail; reduced motion is stationary for the rest of the cast. The existing bite cues remain authoritative.
+
+- Unit coverage: curved path/tangent, body/wake terrain clearance, constrained fallback, spinner jumps, low frame rates, pause, reduced-motion transitions, arrival, phase cleanup, mask and mesh topology.
+- Browser review captures the actual encounter in night desktop and golden-hour portrait play, pauses through the real settings control in the matching frame, and verifies that position, progress and tail phase do not drift during capture. Review the screenshots for readability, composition and believable motion before approval. Mesh diagnostics alone are not visual sign-off.

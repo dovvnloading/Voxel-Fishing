@@ -46,3 +46,8 @@ Vite and Three.js, static GitHub Pages deployment, no backend. Modules separate 
 ## Scope and quality
 
 Aim for a polished, cohesive playable release with a strong artistic identity. AAA is an ambition for care and presentation, not a claim of studio-scale content or hardware coverage.
+
+
+### The approaching fish
+
+A species-neutral underwater silhouette appears gradually, follows a bowed swim path, flexes its tail, and slows to the float. A pair of feathered surface crests follows its path rather than sliding as a rigid decal. Terrain sampling protects the body and wake footprint; narrow casts and reduced motion use a stationary cue where safe. Pausing freezes the encounter, and re-enabling motion applies on the next cast. Presentation follows the existing cast progress without selecting fish, consuming gameplay randomness or altering bite windows, rewards or controls.
