@@ -76,8 +76,7 @@ CI repair: the portrait fight deck reserves room for the cancel control, and int
 
 ## Approaching fish — review gate
 
-The encounter is presentation-only. The shadow is a procedurally feathered alpha plate and the two wake crests fade across their width as well as along their length. Sampled terrain corridors include the shadow nose, tail and wake; tight casts use a smaller stationary cue, or the unchanged float and splash when no safe silhouette fits.
+The encounter is a curved swim, with a soft procedural body and deforming tail, plus a feathered surface wake following the same curved path. The sampled body and wake envelopes avoid terrain; narrow casts use a smaller stationary cue where safe. A pause freezes the pose and tail; reduced motion is stationary for the rest of the cast. The existing bite cues remain authoritative.
 
-- Deterministic coverage: open and tight water, fallback, mask symmetry and edge alpha, wake topology, spinner clock jumps, normal/slow frame rates, reduced motion, direct bite entry and cleanup through all fishing phases.
-- Production browser review: capture the actual moving shadow/wake during a nighttime desktop Float cast and a golden-hour portrait Bottom cast; pause using the real settings panel for a stable capture. Assert visible meshes, positive opacity, reduced-motion stationary bite, and cleanup after hook/cancel. Inspect the generated approach screenshots before approval; read-only diagnostics are not a substitute for visual inspection.
-- The existing full tests and production build remain required. No production deployment or visual sign-off is implied by these checks being authored.
+- Unit coverage: curved path/tangent, body/wake terrain clearance, constrained fallback, spinner jumps, low frame rates, pause, reduced-motion transitions, arrival, phase cleanup, mask and mesh topology.
+- Browser review captures the actual encounter in night desktop and golden-hour portrait play, pauses through the real settings control in the matching frame, and verifies that position, progress and tail phase do not drift during capture. Review the screenshots for readability, composition and believable motion before approval. Mesh diagnostics alone are not visual sign-off.

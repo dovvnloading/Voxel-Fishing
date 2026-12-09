@@ -50,4 +50,4 @@ Aim for a polished, cohesive playable release with a strong artistic identity. A
 
 ### The approaching fish
 
-The waiting phase has a species-neutral shadow that approaches the float, leaves a feathered pair of surface crests, and settles at the bite. It uses presentation progress, not gameplay randomness. The rendered effect is suppressed if its sampled footprint would cross the bank; tight casts and reduced motion use a stationary silhouette where safe. No new controls, species spoilers, probabilities or reward rules.
+A species-neutral underwater silhouette appears gradually, follows a bowed swim path, flexes its tail, and slows to the float. A pair of feathered surface crests follows its path rather than sliding as a rigid decal. Terrain sampling protects the body and wake footprint; narrow casts and reduced motion use a stationary cue where safe. Pausing freezes the encounter, and re-enabling motion applies on the next cast. Presentation follows the existing cast progress without selecting fish, consuming gameplay randomness or altering bite windows, rewards or controls.

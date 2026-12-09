@@ -133,11 +133,16 @@ function assertApproachHidden(snapshot){
   assert.equal(snapshot.approach.wakeVisible,false,'stray fish wake');
 }
 async function captureApproach(page,name){
+  // Open the actual settings control in the same browser task as the
+  // matching frame. A second remote click can race the bite on a busy GPU.
   await page.waitForFunction(()=>{
     const d=window.stillwaterDiagnostics?.();
-    return d?.phase==='waiting'&&d.approach.wakeVisible&&d.approach.shadowVisible&&d.approach.progress>=.32;
+    if(d?.phase!=='waiting'||!d.approach.wakeVisible||!d.approach.shadowVisible||d.approach.progress<.32)return false;
+    const settings=document.querySelector('button[aria-label="Open settings"]');
+    if(!settings)return false;
+    settings.click();
+    return true;
   },null,{timeout:90000});
-  await page.getByRole('button',{name:'Open settings'}).click();
   const snap=await state(page);
   assert.equal(snap.phase,'waiting','approach passed before capture');
   assert.equal(snap.approach.mode,'glide');
@@ -145,6 +150,10 @@ async function captureApproach(page,name){
   assert.ok(snap.approach.wakeOpacity>0&&snap.approach.shadowOpacity>0);
   assert.ok(snap.approach.shadowPosition.every(Number.isFinite));
   await page.locator('#scene-viewport').screenshot({path:output+'/'+name+'-approach.png',animations:'disabled',timeout:90000});
+  const frozen=await state(page);
+  assert.equal(frozen.approach.progress,snap.approach.progress,'paused encounter advanced');
+  assert.equal(frozen.approach.tailBeat,snap.approach.tailBeat,'paused tail advanced');
+  assert.deepEqual(frozen.approach.shadowPosition,snap.approach.shadowPosition,'paused shadow moved');
   await page.locator('[data-action="close"]').click();
 }
 async function enableApproachMotion(page){

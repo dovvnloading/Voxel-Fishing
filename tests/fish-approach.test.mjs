@@ -1,162 +1,166 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planApproach, planStationary, advanceApproachProgress, approachPose, createFishApproach, shadowMask, wakeRibbon } from '../src/fish-approach.js';
+import { SHADOW_LENGTH,SHADOW_WIDTH,MASK_WIDTH,MASK_HEIGHT,TAIL_SWING,samplePath,planApproach,planStationary,
+  advanceApproachProgress,approachPose,createFishApproach,shadowMask,bendShadow,wakeRibbon,writeWakePositions } from '../src/fish-approach.js';
 
-const target = {x:0,z:0}, origin = {x:-8,z:0};
-const water = () => -1;
+const target={x:0,z:0},origin={x:-8,z:0},water=()=>-1;
+const near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<tol, a+' != '+b);
+const makeTick=()=>{const cue=createFishApproach();return (phase,desired=.4,overrides={})=>
+  cue.update({phase,desired,dt:.25,target,origin,groundHeight:water,...overrides});};
 
-test('open-water approaches alternate sides and point their nose toward the float', () => {
-  const a = planApproach(target, origin, water, 0);
-  const b = planApproach(target, origin, water, 1);
-  assert.equal(a.distance, 2.8);
-  assert.ok(a.z > 0 && b.z < 0);
-  assert.ok(Math.abs(a.x - b.x) < 1e-10);
-  assert.ok(Math.abs(Math.cos(a.heading) - a.x) < 1e-10);
-  assert.ok(Math.abs(Math.sin(a.heading) + a.z) < 1e-10);
+test('open water has four varied, curved approaches and a continuous tangent',()=>{
+  const plans=[0,1,2,3].map(i=>planApproach(target,origin,water,i));
+  assert.equal(plans[0].distance,3.8);
+  assert.ok(plans[0].z>0&&plans[1].z<0);
+  assert.ok(plans[0].curve!==plans[2].curve);
+  for(const plan of plans){
+    const first=samplePath(plan,plan.distance),rest=approachPose(plan,1).distance;
+    const end=samplePath(plan,rest),mid=samplePath(plan,(rest+plan.distance)/2);
+    near(first.tx,plan.x);near(first.tz,plan.z);near(end.tx,plan.x);near(end.tz,plan.z);
+    assert.ok(Math.abs(mid.x*plan.z-mid.z*plan.x)>.3);
+    for(let d=rest+.02;d<plan.distance-.02;d+=.07){
+      const p=samplePath(plan,d),a=samplePath(plan,d-.0001),b=samplePath(plan,d+.0001);
+      const len=Math.hypot(b.x-a.x,b.z-a.z);
+      near(p.tx,(b.x-a.x)/len,1e-6);near(p.tz,(b.z-a.z)/len,1e-6);
+    }
+  }
 });
 
-test('the full wake corridor avoids land, with shorter and absent approaches as fallbacks', () => {
-  const bank = (x,z) => z > .9 ? 1 : -1;
-  const a = planApproach(target, origin, bank);
-  assert.ok(a && a.z < 0);
-  const pool = (x,z) => Math.hypot(x,z) < 2.7 ? -1 : 1;
-  const b = planApproach(target, origin, pool);
-  assert.equal(b.distance, 1.1);
-  assert.equal(planApproach(target, origin, () => 1), null);
-  assert.equal(planApproach(target, origin, () => NaN), null);
-  assert.equal(planApproach({x:NaN,z:0}, origin, water), null);
-  assert.equal(approachPose(null, .8), null);
+test('shore corridors include bent tail, full wake and narrow-water fallback',()=>{
+  const bank=(x,z)=>z>1.1?1:-1;
+  const plan=planApproach(target,origin,bank);
+  assert.ok(plan&&plan.z<0);
+  const rest=approachPose(plan,1).distance;
+  const wake=wakeRibbon();
+  for(let d=rest;d<=plan.distance;d+=.04){
+    const p=samplePath(plan,d);
+    for(const a of [-SHADOW_LENGTH/2,0,SHADOW_LENGTH/2])
+      for(const b of [-SHADOW_WIDTH/2-TAIL_SWING,0,SHADOW_WIDTH/2+TAIL_SWING])
+        assert.ok(bank(p.x+p.tx*a-p.tz*b,p.z+p.tz*a+p.tx*b)<0);
+    writeWakePositions(wake.positions,plan,d);
+    for(let k=0;k<wake.positions.length;k+=3)assert.ok(bank(wake.positions[k],wake.positions[k+2])<0);
+  }
+  const pool=r=>(x,z)=>Math.hypot(x,z)<r?-1:1;
+  assert.equal(planApproach(target,origin,pool(3.6)).distance,1.1);
+  assert.equal(planApproach(target,origin,pool(.85)),null);
+  assert.ok(planStationary(target,origin,pool(.85)).scale<1);
+  assert.equal(planStationary(target,origin,pool(.50)),null);
+  assert.equal(planApproach(target,origin,()=>NaN),null);
+  assert.equal(planApproach({x:NaN,z:0},origin,water),null);
 });
 
-test('the encounter starts quietly, reaches the nibble, and settles at the bite', () => {
-  const plan = planApproach(target, origin, water);
-  const initial = approachPose(plan, 0);
-  assert.equal(initial.shadow, 0);
-  assert.equal(initial.wake, 0);
-  const glide = approachPose(plan, .39);
-  assert.ok(glide.shadow > .5 && glide.wake > .5);
-  assert.ok(glide.distance < plan.distance);
-  const nibble = approachPose(plan, .52);
-  assert.ok(nibble.distance < 1);
-  assert.ok(nibble.shadow > 0);
-  const bite = approachPose(plan, 1, {biting:true});
-  assert.ok(Math.abs(bite.distance - .44) < 1e-10);
-  assert.equal(bite.shadow, 1);
-  assert.equal(bite.wake, 0);
-  // A slow renderer or an abrupt state transition cannot hide a live bite.
-  assert.equal(approachPose(plan, 0, {biting:true}).shadow, 1);
-  assert.equal(approachPose(plan, 0, {biting:true}).distance, bite.distance);
-  assert.equal(approachPose(plan, 0, {biting:true}).wake, 0);
-  let previous = initial.distance;
+test('glide reveals, slows, settles and extinguishes its trail',()=>{
+  const plan=planApproach(target,origin,water);
+  const start=approachPose(plan,0),mid=approachPose(plan,.39),rest=approachPose(plan,1);
+  assert.equal(start.shadow,0);assert.equal(start.wake,0);
+  assert.ok(mid.wake>.5&&mid.shadow>.5&&mid.distance<plan.distance);
+  assert.ok(approachPose(plan,.52).distance<1.1);
+  near(rest.distance,.86);assert.equal(rest.shadow,1);assert.equal(rest.wake,0);assert.equal(rest.swim,0);
+  let prev=start.distance;
   for(let i=0;i<=100;i++){
-    const pose = approachPose(plan, i/100);
-    assert.ok(pose.distance <= previous + 1e-10);
-    assert.ok(pose.shadow >= 0 && pose.shadow <= 1);
-    assert.ok(pose.wake >= 0 && pose.wake <= 1);
-    previous = pose.distance;
+    const p=approachPose(plan,i/100);
+    assert.ok(p.distance<=prev+1e-10);
+    for(const v of [p.shadow,p.wake,p.swim])assert.ok(v>=0&&v<=1);
+    prev=p.distance;
   }
+  assert.equal(approachPose(null,.5),null);
 });
 
-test('a spinner twitch advances the visual clock smoothly and cannot rewind it', () => {
-  let p = .35;
-  const jump = advanceApproachProgress(p, .59, .016);
-  assert.ok(jump > p && jump < .39);
-  assert.equal(advanceApproachProgress(jump, .25, .016), jump);
-  p = jump;
-  for(let i=0;i<60;i++)p = advanceApproachProgress(p, .59, 1/60);
-  assert.ok(Math.abs(p - .59) < 1e-10);
-  assert.equal(advanceApproachProgress(p, 1, 0), p);
-  assert.equal(advanceApproachProgress(p, 1, NaN), p);
-  assert.ok(advanceApproachProgress(p, 1, 10) <= p + .45 + 1e-10);
+test('spinner timing is smoothed, cannot rewind and respects slow frame cap',()=>{
+  const a=advanceApproachProgress(.35,.59,.016);
+  assert.ok(a>.35&&a<.39);
+  assert.equal(advanceApproachProgress(a,.25,.016),a);
+  let p=a;for(let i=0;i<60;i++)p=advanceApproachProgress(p,.59,1/60);
+  near(p,.59);
+  assert.equal(advanceApproachProgress(p,1,NaN),p);
+  assert.ok(advanceApproachProgress(p,1,10)<=p+.45+1e-10);
 });
 
-test('reduced motion preserves a stationary silhouette without a traveling wake', () => {
-  const plan = planApproach(target, origin, water);
-  const first = approachPose(plan, .2, {reducedMotion:true});
-  const last = approachPose(plan, 1, {reducedMotion:true,biting:true});
-  assert.equal(first.distance, last.distance);
-  assert.equal(first.shadow, 0);
-  assert.equal(last.shadow, 1);
-  for(let i=0;i<=100;i++){
-    const pose = approachPose(plan, i/100, {reducedMotion:true});
-    assert.equal(pose.distance, last.distance);
-    assert.equal(pose.wake, 0);
-  }
+test('visible late approach finishes smoothly while the bite cue stays immediate',()=>{
+  const tick=makeTick(),before=tick('waiting',.4);
+  const bite=tick('bite',0,{dt:0});
+  near(before.distance,bite.distance);
+  assert.equal(bite.shadow,1);assert.equal(bite.wake,0);
+  const later=tick('bite',0,{dt:.15}),end=tick('bite',0,{dt:.15});
+  assert.ok(later.distance<bite.distance&&later.distance>=end.distance);
+  near(end.distance,.86);
+  const fresh=makeTick()('bite',0);
+  near(fresh.distance,.86);assert.equal(fresh.shadow,1);
 });
 
-test('the wake fades across its width as well as at the transparent tips', () => {
-  const {positions,colors,indices}=wakeRibbon();
-  assert.equal(positions.length/3,30);
-  assert.equal(colors.length/4,30);
-  assert.equal(indices.length,96);
-  for(const index of indices)assert.ok(index>=0&&index<30);
-  for(let i=0;i<15;i++){
-    assert.equal(positions[i*3],positions[(i+15)*3]);
-    assert.equal(positions[i*3+2],-positions[(i+15)*3+2]);
-    assert.equal(colors[i*4+3],colors[(i+15)*4+3]);
-  }
-  for(let i=0;i<30;i++)if(i%3!==1)assert.equal(colors[i*4+3],0);
-  for(const i of [1,13,16,28])assert.equal(colors[i*4+3],0);
-  assert.ok(colors[4*4+3]>.9);
+test('pause freezes progress, path position and tail exactly',()=>{
+  const tick=makeTick(),before=tick('waiting',.4);
+  for(let i=0;i<20;i++)assert.deepEqual(tick('waiting',.9,{paused:true}),before);
+  assert.ok(tick('waiting',.9).progress>before.progress);
 });
 
-test('a confined cast can use a smaller stationary cue, never a wake on land', () => {
-  const pool=(x,z)=>Math.hypot(x,z)<.68?-1:1;
-  assert.equal(planApproach(target,origin,pool),null);
-  const a=planStationary(target,origin,pool);
-  assert.ok(a&&a.scale<1&&a.mode==='stationary');
-  assert.equal(approachPose(a,.5).wake,0);
-  assert.equal(approachPose(a,1,{biting:true}).shadow,1);
-  assert.equal(planStationary(target,origin,()=>1),null);
+test('reduced motion is latched for the cast and cannot reverse the fish',()=>{
+  const tick=makeTick();
+  const moving=tick('waiting',.4);
+  assert.ok(moving.wake>0&&moving.tailSwing>0);
+  const stationary=tick('waiting',.7,{reducedMotion:true,paused:true});
+  assert.equal(stationary.mode,'stationary');assert.equal(stationary.wake,0);assert.equal(stationary.tailSwing,0);assert.equal(stationary.shadow,0);
+  const resumed=tick('waiting',.8,{reducedMotion:false});
+  assert.equal(resumed.mode,'stationary');near(stationary.x,resumed.x);near(stationary.z,resumed.z);
+  assert.equal(tick('bite').shadow,1);
+  assert.equal(tick('casting'),null);
+  assert.equal(tick('waiting').mode,'glide');
 });
 
-test('the procedural silhouette has a soft edge and a translucent forked tail', () => {
-  const bytes=shadowMask(),w=64,h=32,alpha=(x,y)=>bytes[(y*w+x)*4+3];
-  assert.equal(bytes.length,w*h*4);
-  for(let i=0;i<w;i++){assert.equal(alpha(i,0),0);assert.equal(alpha(i,h-1),0);}
-  for(let j=0;j<h;j++){assert.equal(alpha(0,j),0);assert.equal(alpha(w-1,j),0);}
-  assert.ok(alpha(24,16)>240);
-  assert.ok(alpha(24,26)>0&&alpha(24,26)<255);
-  assert.ok(alpha(59,16)<alpha(59,10),'tail fork should be less opaque along its center');
-  assert.ok(bytes.some((value,i)=>i%4===3&&value>0&&value<255));
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++)assert.equal(alpha(x,y),alpha(x,h-1-y));
-});
-
-test('encounter lifecycle clears on cancel, hook, landing, escape and spot changes', () => {
-  const cue=createFishApproach();
-  const tick=(phase,desired=.4,overrides={})=>cue.update({phase,desired,dt:.25,target,origin,groundHeight:water,...overrides});
+test('lifecycle resets on hook, cancel, land, escape and target change',()=>{
+  const tick=makeTick();
   assert.equal(tick('idle'),null);
   assert.equal(tick('casting'),null);
   const first=tick('waiting');
-  assert.ok(first.wake>0&&first.shadow>0&&first.z>0);
-  assert.equal(tick('idle'),null);
-  assert.equal(tick('casting'),null);
-  const second=tick('waiting');
-  assert.ok(second.z<0&&second.wake>0);
-  assert.equal(tick('bite').wake,0);
+  assert.ok(first.shadow>0&&first.wake>0&&first.z>0);
   for(const phase of ['reeling','caught','idle','escaped'])assert.equal(tick(phase),null);
-  const directBite=tick('bite',0);
-  assert.equal(directBite.shadow,1);
-  assert.equal(directBite.progress,1);
-  const moved=tick('waiting',.4,{target:{x:100,z:100},groundHeight:()=>1});
-  assert.equal(moved,null);
+  const next=tick('waiting');assert.ok(next.z<0);
+  assert.equal(tick('waiting',.4,{target:{x:100,z:100},groundHeight:()=>1}),null);
 });
 
-test('normal and slow visible frames converge; reduced motion can be toggled safely', () => {
+test('frame rates converge on the same visual arrival',()=>{
   for(const fps of [4,10,60,240]){
-    const cue=createFishApproach();
-    let pose;
-    for(let i=1;i<=fps*4;i++){
-      pose=cue.update({phase:'waiting',desired:i/(fps*4),dt:1/fps,target,origin,groundHeight:water});
-    }
-    assert.ok(Math.abs(pose.distance-.44)<1e-10&&pose.wake===0);
+    const tick=makeTick();let pose;
+    for(let i=1;i<=fps*4;i++)pose=tick('waiting',i/(fps*4),{dt:1/fps});
+    near(pose.distance,.86);assert.equal(pose.wake,0);assert.equal(pose.tailSwing,0);
   }
-  const cue=createFishApproach(),tick=(desired,reducedMotion)=>cue.update({
-    phase:'waiting',desired,dt:.25,target,origin,groundHeight:water,reducedMotion,
-  });
-  const a=tick(.45,true),b=tick(.7,true);
-  assert.equal(a.x,b.x);assert.equal(a.z,b.z);assert.equal(b.wake,0);
-  const normal=tick(.7,false);
-  assert.ok(normal.distance>=b.distance);
-  assert.equal(normal.mode,'glide');
+});
+
+test('alpha plate has transparent borders, soft fins, a dense body and forked tail',()=>{
+  const bytes=shadowMask(),w=MASK_WIDTH,h=MASK_HEIGHT,alpha=(x,y)=>bytes[(y*w+x)*4+3];
+  assert.equal(bytes.length,w*h*4);
+  for(let i=0;i<w;i++){assert.equal(alpha(i,0),0);assert.equal(alpha(i,h-1),0);}
+  for(let j=0;j<h;j++){assert.equal(alpha(0,j),0);assert.equal(alpha(w-1,j),0);}
+  assert.ok(alpha(48,32)>240&&alpha(48,48)>0&&alpha(48,48)<255);
+  assert.ok(alpha(118,32)<alpha(118,20));
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)assert.equal(alpha(x,y),alpha(x,h-1-y));
+});
+
+test('tail deformation is bounded, preserves the nose and is reversible without drift',()=>{
+  const rest=new Float32Array([-SHADOW_LENGTH/2,0,0,0,0,.1,SHADOW_LENGTH/2,0,.1]);
+  const out=rest.slice();
+  bendShadow(out,rest,1,TAIL_SWING);
+  near(out[2],rest[2]);assert.ok(Math.abs(out[8]-rest[8])<=TAIL_SWING+1e-6);
+  const first=out.slice();
+  bendShadow(out,rest,3,TAIL_SWING);bendShadow(out,rest,1,TAIL_SWING);
+  assert.deepEqual(out,first);
+  bendShadow(out,rest,2,0);assert.deepEqual(out,rest);
+});
+
+test('wake follows the curved trail with feathered edges and valid geometry',()=>{
+  const {positions,colors,indices}=wakeRibbon();
+  const n=positions.length/3,half=n/2;
+  assert.equal(n,90);assert.equal(indices.length,336);
+  assert.equal(colors.length/4,n);
+  for(const index of indices)assert.ok(index>=0&&index<n);
+  for(let i=0;i<n;i++)if(i%3!==1)assert.equal(colors[i*4+3],0);
+  for(const i of [1,half-2,half+1,n-2])assert.equal(colors[i*4+3],0);
+  const plan=planApproach(target,origin,water);
+  writeWakePositions(positions,plan,1.6);
+  assert.ok(positions.every(Number.isFinite));
+  const first=positions.slice();
+  writeWakePositions(positions,{...plan,curve:0},1.6);
+  assert.ok(first.some((v,i)=>Math.abs(v-positions[i])>.1));
+  writeWakePositions(positions,plan,1.6);
+  assert.deepEqual(first,positions);
 });
