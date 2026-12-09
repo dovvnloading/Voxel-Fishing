@@ -51,3 +51,8 @@ Aim for a polished, cohesive playable release with a strong artistic identity. A
 ### The approaching fish
 
 A species-neutral underwater silhouette appears gradually, follows a bowed swim path, flexes its tail, and slows to the float. A pair of feathered surface crests follows its path rather than sliding as a rigid decal. Terrain sampling protects the body and wake footprint; narrow casts and reduced motion use a stationary cue where safe. Pausing freezes the encounter, and re-enabling motion applies on the next cast. Presentation follows the existing cast progress without selecting fish, consuming gameplay randomness or altering bite windows, rewards or controls.
+
+
+### Water and tackle detail
+
+A symmetric shoreline-distance texture (not physical depth) controls reflected shallows, restrained moving caustic patterns and wind-driven bank crests. Feathered ripples stretch along a moving line, stop growing near shore, and share a bounded pool. Ambient shadows use prevalidated swim loops, and glints stay in water. Float, spinner and bottom rigs have distinct settling, nibble and twitch motions; slack line sags and bows, a loaded line straightens, and the attachment follows the actual tilted float. Dash, dive and head-shake attacks have distinct body motion; a separate submerged silhouette makes dives legible without leaking a species before hooking. The hooked and landed fish model uses the same measured length as the journal. These visual refinements do not change RNG, forecast weights, hook windows, fight difficulty, rewards or save format. Reduced-motion settings dampen new effects; the paused encounter remains independent of ambient water time.

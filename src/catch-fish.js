@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fishModelScale } from './water-detail.js';
 
 const platesRoot = import.meta.env?.BASE_URL || './';
 
@@ -123,7 +124,7 @@ export function createCatchFish(scene) {
     if (!fish || (fish.id===current && plateReady)) return;
     current=fish.id;plateReady=false;
     actor.geometry=fallback;material.map=null;material.color.set(fish.color);material.needsUpdate=true;
-    length=THREE.MathUtils.clamp(fish.length[1]*.015,.40,2.15);
+    length=fishModelScale(fish.length[1]);
     if (!plates.has(current)) {
       plates.set(current,loader.loadAsync(platesRoot+'art/fish/'+current+'.webp').then(texture=>{
         texture.colorSpace=THREE.SRGBColorSpace;
@@ -143,5 +144,6 @@ export function createCatchFish(scene) {
     actor.position.set(x,y,z);actor.rotation.set(roll,heading,0,'YXZ');
     actor.scale.setScalar(length);phase.value=beat;amplitude.value=strength;
   }
-  return {setSpecies,swim};
+  function setLength(cm){if(Number.isFinite(cm)&&cm>0)length=fishModelScale(cm);}
+  return {setSpecies,setLength,swim};
 }
