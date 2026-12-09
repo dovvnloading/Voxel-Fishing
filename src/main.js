@@ -209,6 +209,8 @@ async function boot(){
       renderedFrames,quality:environment.quality,season:environment.season,hour:environment.hour,
       spot:game.getState().spot,phase:game.getState().phase,photoMode:environment.photoMode,closeView:environment.closeView,cameraFov:camera.fov,
       fishing:game.getState(),
+      approach:lake.approachDiagnostics(),
+      reducedMotion:environment.reducedMotion,
       contextLost:renderer.getContext().isContextLost(),
       camera:camera.position.toArray(),target:lookBase.toArray(),
       viewport:[sceneViewport.clientWidth,sceneViewport.clientHeight],cameraAspect:camera.aspect,

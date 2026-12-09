@@ -46,3 +46,8 @@ Vite and Three.js, static GitHub Pages deployment, no backend. Modules separate 
 ## Scope and quality
 
 Aim for a polished, cohesive playable release with a strong artistic identity. AAA is an ambition for care and presentation, not a claim of studio-scale content or hardware coverage.
+
+
+### The approaching fish
+
+The waiting phase has a species-neutral shadow that approaches the float, leaves a feathered pair of surface crests, and settles at the bite. It uses presentation progress, not gameplay randomness. The rendered effect is suppressed if its sampled footprint would cross the bank; tight casts and reduced motion use a stationary silhouette where safe. No new controls, species spoilers, probabilities or reward rules.

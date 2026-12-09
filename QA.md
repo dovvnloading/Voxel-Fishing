@@ -72,3 +72,12 @@ Added checks project the player and float across 54 spot/viewport/zoom combinati
 Cross-check follow-up: added deterministic invalid-catch and manual-aim cases, exact 0/100% odds, a seeded real discovery-plan apply test on desktop and phone, an active-cast apply guard test, and a bonus-bearing receipt at 390×844. The receipt keeps the bonus compact and the mobile deck reserves space for both resolution controls and navigation.
 
 CI repair: the portrait fight deck reserves room for the cancel control, and intrinsic grid tracks keep the footer separate from fishing controls even when the desk must scroll. The phone browser regression checks actual hit targets and navigation overlap, clicks the fight cancel button, and resolves a bonus receipt at phone size. The receipt assertion checks the rendered uppercase label and its accessible bonus description.
+
+
+## Approaching fish — review gate
+
+The encounter is presentation-only. The shadow is a procedurally feathered alpha plate and the two wake crests fade across their width as well as along their length. Sampled terrain corridors include the shadow nose, tail and wake; tight casts use a smaller stationary cue, or the unchanged float and splash when no safe silhouette fits.
+
+- Deterministic coverage: open and tight water, fallback, mask symmetry and edge alpha, wake topology, spinner clock jumps, normal/slow frame rates, reduced motion, direct bite entry and cleanup through all fishing phases.
+- Production browser review: capture the actual moving shadow/wake during a nighttime desktop Float cast and a golden-hour portrait Bottom cast; pause using the real settings panel for a stable capture. Assert visible meshes, positive opacity, reduced-motion stationary bite, and cleanup after hook/cancel. Inspect the generated approach screenshots before approval; read-only diagnostics are not a substitute for visual inspection.
+- The existing full tests and production build remain required. No production deployment or visual sign-off is implied by these checks being authored.

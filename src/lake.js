@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Water } from 'three/addons/objects/Water.js';
 import { createCatchFish } from './catch-fish.js';
-import { planApproach, advanceApproachProgress, approachPose, wakeRibbon } from './fish-approach.js';
+import { createFishApproach, shadowMask, wakeRibbon, SHADOW_LENGTH, SHADOW_WIDTH } from './fish-approach.js';
 
 export function createLake(scene, mobile = false, groundHeight) {
   const n=256, bytes=new Uint8Array(n*n*4);
@@ -75,14 +75,20 @@ export function createLake(scene, mobile = false, groundHeight) {
   const lineGeo=new THREE.BufferGeometry();lineGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(99),3));
   const line=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:'#f5e8bb',transparent:true,opacity:.63,depthWrite:false}));line.frustumCulled=false;line.renderOrder=4;scene.add(line);line.visible=false;
   const fishGeo=new THREE.BufferGeometry();fishGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-.65,0,0,-.25,0,.2,.5,0,0, -.65,0,0,.5,0,0,-.25,0,-.2, .4,0,0,.8,0,.18,.8,0,-.18]),3));fishGeo.computeVertexNormals();
-  const hookedShadow=new THREE.Mesh(fishGeo,new THREE.MeshBasicMaterial({color:'#102f35',side:THREE.DoubleSide,transparent:true,opacity:.35,depthWrite:false}));
-  hookedShadow.visible=false;hookedShadow.renderOrder=3;scene.add(hookedShadow);
+  const shadowTexture=new THREE.DataTexture(shadowMask(),64,32,THREE.RGBAFormat);
+  shadowTexture.minFilter=THREE.LinearMipmapLinearFilter;shadowTexture.magFilter=THREE.LinearFilter;
+  shadowTexture.generateMipmaps=true;shadowTexture.needsUpdate=true;
+  const shadowGeo=new THREE.PlaneGeometry(SHADOW_LENGTH,SHADOW_WIDTH);shadowGeo.rotateX(-Math.PI/2);
+  const hookedShadow=new THREE.Mesh(shadowGeo,new THREE.MeshBasicMaterial({
+    color:'#102f35',map:shadowTexture,transparent:true,opacity:0,depthWrite:false,
+  }));
+  hookedShadow.name='Approaching fish shadow';hookedShadow.visible=false;hookedShadow.renderOrder=3;scene.add(hookedShadow);
   const wakeData=wakeRibbon(),wakeGeo=new THREE.BufferGeometry();
   wakeGeo.setAttribute('position',new THREE.Float32BufferAttribute(wakeData.positions,3));
   wakeGeo.setAttribute('color',new THREE.Float32BufferAttribute(wakeData.colors,4));
   wakeGeo.setIndex(wakeData.indices);
   const approachWake=new THREE.Mesh(wakeGeo,new THREE.MeshBasicMaterial({
-    color:'#c3e5da',vertexColors:true,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide,
+    color:'#c3e5da',vertexColors:true,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
   }));
   approachWake.name='Approaching fish wake';approachWake.visible=false;approachWake.renderOrder=4;scene.add(approachWake);
   const lineCalm=new THREE.Color('#f5e8bb'),lineStrained=new THREE.Color('#e7a17e');
@@ -96,9 +102,14 @@ export function createLake(scene, mobile = false, groundHeight) {
   const hookedFish=createCatchFish(scene),landing=new THREE.Vector3(),flightStart=new THREE.Vector3();
   let lastAmbient=0,lastBobber=0,phase='idle',lastNibble=0,lastMove='',lastTwitchAge=null,releaseAge=10;
   const target=new THREE.Vector3(-4,0,-5),castOrigin=new THREE.Vector3();
-  let approach=null,approachProgress=0,approachVariant=0;
+  const encounter=createFishApproach(),terrainHeight=groundHeight;
+  let approachCue=null;
   return {
     water,bobber,target,splash,ripple,
+    approachDiagnostics(){return {mode:approachCue?.mode??null,progress:approachCue?.progress??0,
+      distance:approachCue?.distance??null,shadowVisible:hookedShadow.visible,wakeVisible:approachWake.visible,
+      shadowOpacity:hookedShadow.visible?hookedShadow.material.opacity:0,wakeOpacity:approachWake.visible?approachWake.material.opacity:0,
+      shadowPosition:hookedShadow.visible?hookedShadow.position.toArray():null};},
     release(){
       releaseAge=0;splash(landing.x,landing.z,.65);
     },
@@ -106,11 +117,8 @@ export function createLake(scene, mobile = false, groundHeight) {
     update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false){
       water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;
       if(state.phase!==phase){
-        if(state.phase==='casting'){castOrigin.copy(rodTip);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;approach=null;approachProgress=0;}
-        if(state.phase==='waiting'){
-          splash(target.x,target.z,.65);
-          approach=planApproach(target,castOrigin,groundHeight,approachVariant++);
-        }
+        if(state.phase==='casting'){castOrigin.copy(rodTip);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;}
+        if(state.phase==='waiting')splash(target.x,target.z,.65);
         if(state.phase==='bite')splash(target.x,target.z,.55);
         if(state.phase==='caught'){landing.copy(bobber.position);splash(landing.x,landing.z,1.05);}
         phase=state.phase;
@@ -122,7 +130,21 @@ export function createLake(scene, mobile = false, groundHeight) {
       const beat=state.phaseTime*cadence;
       const active=['casting','waiting','bite','reeling'].includes(state.phase);
       bobber.visible=line.visible=active;
-      hookedShadow.visible=false;approachWake.visible=false;
+      approachCue=encounter.update({phase:state.phase,desired:state.presentation?.progress,dt,target,
+        origin:rodTip,groundHeight:groundHeight??terrainHeight,reducedMotion});
+      hookedShadow.visible=Boolean(approachCue&&approachCue.shadow>.005);
+      approachWake.visible=Boolean(approachCue&&approachCue.wake>.005);
+      if(hookedShadow.visible){
+        hookedShadow.position.set(approachCue.x,.025,approachCue.z);
+        hookedShadow.rotation.y=approachCue.heading;hookedShadow.scale.setScalar(approachCue.scale);
+        hookedShadow.material.opacity=(.25+env.daylight*.20)*approachCue.shadow;
+      }
+      if(approachWake.visible){
+        approachWake.position.set(approachCue.x,.032,approachCue.z);
+        approachWake.rotation.y=approachCue.heading;
+        // Moonlit crests retain contrast when the darker shadow is subtle.
+        approachWake.material.opacity=(.50-env.daylight*.10)*approachCue.wake;
+      }
       if(active){
         const casting=state.phase==='casting', reeling=state.phase==='reeling';
         const motion=reducedMotion?.45:1;
@@ -160,30 +182,6 @@ export function createLake(scene, mobile = false, groundHeight) {
           }
         }
         bobber.rotation.z=Math.sin(t*2)*.09*motion+(state.phase==='bite'?Math.sin(state.phaseTime*16)*.2*motion:0)+(reeling?(state.fight?.sway||0)*.25*motion:0);
-        if(state.phase==='waiting'||state.phase==='bite'){
-          const biting=state.phase==='bite';
-          approachProgress=advanceApproachProgress(approachProgress,biting?1:state.presentation?.progress??0,dt);
-          const pose=approachPose(approach,approachProgress,{biting,reducedMotion});
-          if(pose){
-            const x=target.x+approach.x*pose.distance,z=target.z+approach.z*pose.distance;
-            hookedShadow.visible=pose.shadow>.005;
-            hookedShadow.position.set(x,.025,z);
-            hookedShadow.rotation.y=approach.heading;
-            hookedShadow.scale.setScalar(1);
-            hookedShadow.material.opacity=(.18+env.daylight*.18)*pose.shadow;
-            approachWake.visible=pose.wake>.005;
-            approachWake.position.set(x,.032,z);
-            approachWake.rotation.y=approach.heading;
-            approachWake.material.opacity=(.27+env.daylight*.16)*pose.wake;
-          }else if(biting){
-            // Very tight shoreline casts still get the original stationary bite cue.
-            hookedShadow.visible=true;
-            hookedShadow.position.set(bobber.position.x,.025,bobber.position.z);
-            hookedShadow.rotation.y=Math.atan2(-dz,dx);
-            hookedShadow.scale.setScalar(1);
-            hookedShadow.material.opacity=.18+env.daylight*.18;
-          }
-        }
         const pos=lineGeo.attributes.position.array;
         const sag=casting?.25:reeling?THREE.MathUtils.lerp(.85,.035,state.tension):.55;
         for(let i=0;i<33;i++){const f=i/32,j=i*3;pos[j]=THREE.MathUtils.lerp(rodTip.x,bobber.position.x,f);pos[j+1]=THREE.MathUtils.lerp(rodTip.y,bobber.position.y+.32,f)-Math.sin(f*Math.PI)*sag;pos[j+2]=THREE.MathUtils.lerp(rodTip.z,bobber.position.z,f);}
