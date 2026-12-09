@@ -163,7 +163,7 @@ export function createLake(scene, mobile = false, groundHeight) {
         if(state.phase==='waiting'||state.phase==='bite'){
           const biting=state.phase==='bite';
           approachProgress=advanceApproachProgress(approachProgress,biting?1:state.presentation?.progress??0,dt);
-          const pose=approachPose(approach,approachProgress,{biting,biteAge:state.phaseTime,reducedMotion});
+          const pose=approachPose(approach,approachProgress,{biting,reducedMotion});
           if(pose){
             const x=target.x+approach.x*pose.distance,z=target.z+approach.z*pose.distance;
             hookedShadow.visible=pose.shadow>.005;

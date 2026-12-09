@@ -6,6 +6,7 @@ const smooth = (a, b, value) => {
   return t * t * (3 - 2 * t);
 };
 const END = .42;
+const NOSE_CLEARANCE = .25;
 const WAKE_LENGTH = 1.42;
 const HALF_WIDTH = .65;
 
@@ -25,9 +26,9 @@ export function planApproach(target, origin, groundHeight, variant = 0) {
       const extent = distance + WAKE_LENGTH;
       let clear = true;
       if (typeof groundHeight === 'function') {
-        const steps = Math.ceil(extent / .25);
+        const steps = Math.ceil((extent + NOSE_CLEARANCE) / .25);
         for (let i = 0; i <= steps && clear; i++) {
-          const d = extent * i / steps;
+          const d = -NOSE_CLEARANCE + (extent + NOSE_CLEARANCE) * i / steps;
           for (const across of [-HALF_WIDTH, 0, HALF_WIDTH]) {
             if (!(groundHeight(target.x + x * d - z * across, target.z + z * d + x * across) < 0)) {
               clear = false;
@@ -55,19 +56,21 @@ export function advanceApproachProgress(previous, desired, dt) {
 // First glide, then linger alongside the float, then close the last few
 // centimeters. The wake dies away as the fish slows. The bite itself
 // retains the existing splash, bobber dip and audio cue.
-export function approachPose(plan, progress, { biting = false, biteAge = 0, reducedMotion = false } = {}) {
+export function approachPose(plan, progress, { biting = false, reducedMotion = false } = {}) {
   if (!plan) return null;
+  // The bite must remain immediately readable even after a dropped frame.
+  // Its splash masks the last small shift to the float.
+  if (biting) return { distance: END, shadow: 1, wake: 0 };
   const p = Number.isFinite(progress) ? clamp01(progress) : 0;
   const visibility = smooth(.18, .36, p);
   const glide = smooth(.16, .59, p);
   const settle = smooth(.60, 1, p);
   const distance = .68 + (plan.distance - .68) * (1 - glide) - (.68 - END) * settle;
   const shadow = visibility * (.70 + .30 * smooth(.53, .94, p));
-  const wake = visibility * (1 - smooth(.40, .72, p)) *
-    (biting ? 1 - smooth(0, .28, biteAge) : 1);
+  const wake = visibility * (1 - smooth(.40, .72, p));
   if (reducedMotion) {
     // Keep a stationary, softly appearing silhouette, with no traveling wake.
-    return { distance: END, shadow: biting ? 1 : smooth(.48, .68, p) * .75, wake: 0 };
+    return { distance: END, shadow: smooth(.48, .68, p) * .75, wake: 0 };
   }
   return { distance, shadow, wake };
 }

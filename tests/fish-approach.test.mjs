@@ -43,6 +43,10 @@ test('the encounter starts quietly, reaches the nibble, and settles at the bite'
   assert.ok(Math.abs(bite.distance - .42) < 1e-10);
   assert.equal(bite.shadow, 1);
   assert.equal(bite.wake, 0);
+  // A slow renderer or an abrupt state transition cannot hide a live bite.
+  assert.equal(approachPose(plan, 0, {biting:true}).shadow, 1);
+  assert.equal(approachPose(plan, 0, {biting:true}).distance, bite.distance);
+  assert.equal(approachPose(plan, 0, {biting:true}).wake, 0);
   let previous = initial.distance;
   for(let i=0;i<=100;i++){
     const pose = approachPose(plan, i/100);
