@@ -83,6 +83,7 @@ test('dive, dash and head shake have distinct visual signatures',()=>{
   const shake=fightPose({...state,fight:{...state.fight,attack:'shake'}},2,3);
   const quiet=fightPose({...state,fight:{...state.fight,attack:'shake'}},2,3,true);
   assert.ok(dive.y<dash.y);
+  assert.ok(dive.pitch>dash.pitch&&shake.rate>dash.rate);
   assert.ok(shake.beat>dash.beat&&shake.roll!==dash.roll);
   assert.ok(quiet.strength<shake.strength);
 });
@@ -121,6 +122,9 @@ test('water shader anchors match the pinned Three Water material',()=>{
     const patched=detailWaterShader(water.material.fragmentShader);
     assert.ok(patched.includes('uniform sampler2D bankDepth;'));
     assert.ok(patched.includes('float shore=mix'));
+    assert.ok(patched.includes('uniform vec4 waveCenters[8]'));
+    assert.ok(patched.includes('uniform vec4 waveAxes[8]'));
+    assert.ok(patched.indexOf('response+=gradient')<patched.indexOf('sunLight( surfaceNormal, eyeDirection,'));
     assert.ok(patched.includes('float caustic='));
     assert.ok(patched.includes('#include <fog_fragment>'));
     assert.ok(patched.includes('gl_FragColor = vec4( outgoingLight, alpha );'));

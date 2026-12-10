@@ -348,7 +348,10 @@ try{
         await page.waitForFunction(()=>{const f=window.stillwaterDiagnostics?.().fishing;return f?.phase==='reeling'&&f.holding&&f.progress>.1;},null,{timeout:30000});
         await page.keyboard.up('Space');
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
-        assertApproachHidden(await state(page));
+        const reducedFight=await state(page);
+        assertApproachHidden(reducedFight);
+        assert.equal(reducedFight.surface.wakeTriangles,0,'reduced-motion retrieval produced a wake');
+        assert.ok(reducedFight.surface.activeWaves<=reducedFight.surface.waveLimit);
         assert.ok(await page.locator('#stamina-meter').isVisible());
         assert.equal((await state(page)).closeView,true,'hook should automatically focus the fishing camera');
         await page.keyboard.press('KeyC');
@@ -399,6 +402,11 @@ try{
         }finally{await page.keyboard.up('Space');}
         const landed=(await state(page)).fishing;
         assert.equal(landed.phase,'caught');assert.equal(landed.totalCatches,13);
+        const surface=(await state(page)).surface;
+        assert.equal(surface.wakeTriangles,0,'landed fish left a retrieval wake');
+        assert.ok(surface.peakWakeTriangles>0&&surface.peakWakeTriangles<=152,'normal-motion retrieval wake did not render within its bound');
+        assert.ok(surface.peakActiveWaves>0&&surface.peakActiveWaves<=surface.waveLimit,'wave response slots did not activate within quality limit');
+        assert.ok(Number.isFinite(surface.tailPhase));
         assert.equal((await state(page)).closeView,true,'landed fish should retain close framing');
         assert.ok(landed.coins>0);assert.equal(landed.coins,landed.catchResult.reward);
         assert.equal(landed.catchResult.expeditionBonus,12);

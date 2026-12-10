@@ -138,10 +138,10 @@ export function createCatchFish(scene) {
     actor.geometry=plate.geometry;material.map=plate.texture;material.color.set(0xffffff);material.needsUpdate=true;
     plateReady=true;
   }
-  function swim(x,y,z,heading,roll,beat,strength,visible) {
+  function swim(x,y,z,heading,roll,beat,strength,visible,pitch=0) {
     actor.visible=visible && Boolean(current);
     if (!actor.visible) return;
-    actor.position.set(x,y,z);actor.rotation.set(roll,heading,0,'YXZ');
+    actor.position.set(x,y,z);actor.rotation.set(roll,heading,pitch,'YXZ');
     actor.scale.setScalar(length);phase.value=beat;amplitude.value=strength;
   }
   function setLength(cm){if(Number.isFinite(cm)&&cm>0)length=fishModelScale(cm);}

@@ -1,4 +1,5 @@
 /** Lake presentation math. No renderer, clock, random source or gameplay writes. */
+import { WAVE_SLOTS } from './surface-response.js';
 const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
 export const SHORE_RANGE=18;
 export const LAKE_GRID=Object.freeze({side:192,cell:1,minX:-96,minZ:-116});
@@ -68,13 +69,37 @@ function replaceOnce(source,anchor,replacement){
   return source.slice(0,at)+replacement+source.slice(at+anchor.length);
 }
 export function detailWaterShader(source){
-  source=replaceOnce(source,'uniform float alpha;','uniform float alpha; uniform float uDaylight; uniform sampler2D bankDepth; uniform vec4 lakeBounds;');
+  source=replaceOnce(source,'uniform float alpha;',`uniform float alpha; uniform float uDaylight; uniform sampler2D bankDepth; uniform vec4 lakeBounds;
+    uniform vec4 waveCenters[${WAVE_SLOTS}]; uniform vec4 waveAxes[${WAVE_SLOTS}];`);
   source=replaceOnce(source,'float rf0 = 0.02;','float rf0 = 0.027;');
   source=replaceOnce(source,'100.0, 2.0, 0.5','118.0, 0.24, 0.5');
-  source=replaceOnce(source,'vec3 scatter =',[
+  // Match the visible crest before evaluating reflection, light and Fresnel.
+  source=replaceOnce(source,'vec3 surfaceNormal = normalize( noise.xzy * vec3( 1.5, 1.0, 1.5 ) );',[
     'vec2 lakeUV=(worldPosition.xz-lakeBounds.xy)/lakeBounds.zw;',
     'float inside=step(0.,lakeUV.x)*step(lakeUV.x,1.)*step(0.,lakeUV.y)*step(lakeUV.y,1.);',
     'float shore=mix(18.,texture2D(bankDepth,lakeUV).r*18.,inside);',
+    'vec2 response=vec2(0.);',
+    'float localFade=(1.-smoothstep(35.,100.,length(eye.xz-worldPosition.xz)))*smoothstep(.1,.65,shore);',
+    'if(localFade>.001){',
+    `  for(int i=0;i<${WAVE_SLOTS};i++){`,
+    '    vec4 wave=waveCenters[i], axis=waveAxes[i];',
+    '    if(wave.w<=.001)continue;',
+    '    vec2 delta=worldPosition.xz-wave.xy;',
+    '    float bound=wave.z*axis.z*1.1;',
+    '    if(abs(delta.x)>bound||abs(delta.y)>bound)continue;',
+    '    vec2 waveLocal=vec2(axis.x*delta.x-axis.y*delta.y,axis.y*delta.x+axis.x*delta.y);',
+    '    vec2 ellipse=waveLocal/vec2(axis.z,1.);',
+    '    float dist=length(ellipse);',
+    '    float q=(dist/max(.05,wave.z)-.86)*7.;',
+    '    if(abs(q)>=1.||dist<.001)continue;',
+    '    vec2 radial=(ellipse/dist)/vec2(axis.z,1.);',
+    '    vec2 gradient=vec2(axis.x*radial.x+axis.y*radial.y,-axis.y*radial.x+axis.x*radial.y);',
+    '    response+=gradient*(q*(1.-abs(q))*4.*wave.w);',
+    '  }',
+    '}',
+    'vec3 surfaceNormal = normalize(noise.xzy*vec3(1.5,1.,1.5)+vec3(clamp(response.x,-.18,.18)*localFade,0.,clamp(response.y,-.18,.18)*localFade));'
+  ].join('\n'));
+  source=replaceOnce(source,'vec3 scatter =',[
     'float deep=smoothstep(.5,14.,shore);',
     'vec3 shallows=mix(vec3(.10,.19,.13),vec3(.018,.08,.085),deep);',
     'vec3 scatter ='
@@ -172,6 +197,8 @@ export function fightPose(state,t,cadence,reducedMotion=false){
     heading:(sway*.72+Math.sin(beat)*(run&&attack==='shake'?.52:.18))*motion,
     roll:(.18+lift+(run&&attack==='shake'?Math.sin(beat*3)*.52:0))*motion,
     beat:t*cadence*(run?attack==='shake'?5.2:4:2.9),
+    rate:cadence*(run?attack==='shake'?5.2:4:2.9),
+    pitch:(run&&attack==='dive'?.35+depth*.48:-lift*.55)*motion,
     strength:(run?attack==='dive'?.15:.23:.11)*motion,
   };
 }

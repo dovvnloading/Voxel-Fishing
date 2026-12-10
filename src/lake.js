@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Water } from 'three/addons/objects/Water.js';
 import { createCatchFish } from './catch-fish.js';
+import { WAVE_SLOTS, WAKE_VERTEX_CAPACITY, visualRandom, writeWaveSlots, createRetrieveWake, writeRetrieveWake, advanceTailPhase } from './surface-response.js';
 import { buildShoreMap, shoreDistanceAt, waterFootprint, clearWaterPath, detailWaterShader, floatMotion, writeFishingLine, ambientFishPose, ambientRouteClear, fishModelScale, fightPose } from './water-detail.js';
 import { createFishApproach, shadowMask, wakeRibbon, writeWakePositions, bendShadow, SHADOW_LENGTH, SHADOW_WIDTH, MASK_WIDTH, MASK_HEIGHT } from './fish-approach.js';
 
@@ -28,6 +29,10 @@ export function createLake(scene, mobile = false, groundHeight) {
   water.material.uniforms.uDaylight={value:1};
   water.material.uniforms.bankDepth={value:mask};
   water.material.uniforms.lakeBounds={value:new THREE.Vector4(shoreMap.minX,shoreMap.minZ,extent,extent)};
+  const waveCenters=Array.from({length:WAVE_SLOTS},()=>new THREE.Vector4(0,0,0,0));
+  const waveAxes=Array.from({length:WAVE_SLOTS},()=>new THREE.Vector4(1,0,1,0));
+  water.material.uniforms.waveCenters={value:waveCenters};
+  water.material.uniforms.waveAxes={value:waveAxes};
   water.material.fragmentShader=detailWaterShader(water.material.fragmentShader);
   // The sky and shore move slowly. Reusing the reflection on alternate frames
   // halves its scene cost while surface normals still animate every frame.
@@ -46,18 +51,30 @@ export function createLake(scene, mobile = false, groundHeight) {
   }
   ringGeo.setAttribute('color',new THREE.BufferAttribute(ringColors,4));
   for(let i=0;i<28;i++){
-    const mesh=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color:'#c3e5da',vertexColors:true,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true}));mesh.visible=false;mesh.renderOrder=5;scene.add(mesh);rings.push({mesh,age:10,life:1,size:1,stretch:1,clearance:0});
+    const mesh=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color:'#c3e5da',vertexColors:true,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true}));mesh.visible=false;mesh.renderOrder=5;scene.add(mesh);rings.push({mesh,age:10,life:1,size:1,stretch:1,clearance:0,waveStrength:0,serial:0});
   }
+  const retrieveWake=createRetrieveWake(),wakeVertices=new Float32Array(WAKE_VERTEX_CAPACITY*3),wakeColors=new Float32Array(WAKE_VERTEX_CAPACITY*4);
+  const retrieveGeometry=new THREE.BufferGeometry();
+  retrieveGeometry.setAttribute('position',new THREE.BufferAttribute(wakeVertices,3).setUsage(THREE.DynamicDrawUsage));
+  retrieveGeometry.setAttribute('color',new THREE.BufferAttribute(wakeColors,4).setUsage(THREE.DynamicDrawUsage));
+  retrieveGeometry.setDrawRange(0,0);
+  const retrieveMesh=new THREE.Mesh(retrieveGeometry,new THREE.MeshBasicMaterial({
+    color:'#c3e5da',vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
+  }));
+  retrieveMesh.name='Float retrieval wake';retrieveMesh.frustumCulled=false;retrieveMesh.renderOrder=4;retrieveMesh.visible=false;scene.add(retrieveMesh);
+  const clearance=(x,z)=>shoreDistanceAt(shoreMap,x,z);
+  let activeWaves=0,wakeVerticesUsed=0,peakWakeTriangles=0,peakActiveWaves=0,tailPhase=0;
+  const splashRandom=visualRandom();
   const splashCount=100;
   const splashMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(.065,.085,.065),new THREE.MeshBasicMaterial({color:'#d4f7ed',transparent:true,opacity:.8}),splashCount);
   splashMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);splashMesh.frustumCulled=false;scene.add(splashMesh);
   const drops=Array.from({length:splashCount},()=>({active:false,x:0,y:-20,z:0,vx:0,vy:0,vz:0,age:0,life:1}));
   const dummy=new THREE.Object3D();let nextDrop=0,nextRing=0;
-  function ripple(x,z,size=1,life=2,heading=0,stretch=1){
+  function ripple(x,z,size=1,life=2,heading=0,stretch=1,ambient=false){
     if(!waterFootprint(groundHeight,x,z))return;
     const r=rings[nextRing++%rings.length];
     const clearance=shoreDistanceAt(shoreMap,x,z);
-    Object.assign(r,{age:0,life,size,stretch,clearance});
+    Object.assign(r,{age:0,life,size,stretch,clearance,x,z,heading,ambient,serial:nextRing,waveStrength:0,radius:.12});
     r.mesh.position.set(x,.035+(nextRing%4)*.002,z);
     r.mesh.rotation.y=heading;r.mesh.visible=true;
     r.mesh.scale.set(.12*stretch,1,.12);r.mesh.material.opacity=0;
@@ -66,8 +83,8 @@ export function createLake(scene, mobile = false, groundHeight) {
     if(!waterFootprint(groundHeight,x,z))return;
     ripple(x,z,strength*1.8,2.3);ripple(x,z,strength*.85,1.6);
     for(let i=0;i<Math.min(26,Math.round(15*strength));i++){
-      const d=drops[nextDrop++%drops.length],a=Math.random()*Math.PI*2,s=(.4+Math.random()*1.2)*strength;
-      Object.assign(d,{active:true,x,y:.05,z,vx:Math.cos(a)*s,vy:(1.7+Math.random()*2.4)*strength,vz:Math.sin(a)*s,age:0,life:1.6});
+      const d=drops[nextDrop++%drops.length],a=splashRandom()*Math.PI*2,s=(.4+splashRandom()*1.2)*strength;
+      Object.assign(d,{active:true,x,y:.05,z,vx:Math.cos(a)*s,vy:(1.7+splashRandom()*2.4)*strength,vz:Math.sin(a)*s,age:0,life:1.6,echo:i%6===0});
     }
   }
   const bobber=new THREE.Group();
@@ -122,6 +139,8 @@ export function createLake(scene, mobile = false, groundHeight) {
   let approachCue=null;
   return {
     water,bobber,target,splash,ripple,
+    surfaceDiagnostics(){return {activeWaves,waveLimit:water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS,
+      wakePoints:retrieveWake.points.length,wakeTriangles:wakeVerticesUsed/3,peakWakeTriangles,peakActiveWaves,tailPhase};},
     approachDiagnostics(){return {mode:approachCue?.mode??null,progress:approachCue?.progress??0,
       distance:approachCue?.distance??null,shadowVisible:hookedShadow.visible,wakeVisible:approachWake.visible,
       shadowOpacity:hookedShadow.visible?hookedShadow.material.opacity:0,wakeOpacity:approachWake.visible?approachWake.material.opacity:0,
@@ -136,10 +155,14 @@ export function createLake(scene, mobile = false, groundHeight) {
       if(!paused)fishingTime+=dt*(reducedMotion?.25:1);
       const terrain=groundHeight??terrainHeight;
       if(state.phase!==phase){
-        if(state.phase==='casting'){castOrigin.copy(rodTip);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;}
+        if(state.phase==='casting'){castOrigin.copy(rodTip);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;tailPhase=0;peakWakeTriangles=0;peakActiveWaves=0;}
         if(state.phase==='waiting')splash(target.x,target.z,reducedMotion?.35:state.activeRig==='bottom'?.82:state.activeRig==='spinner'?.48:.65);
         if(state.phase==='bite')splash(target.x,target.z,reducedMotion?.28:.55);
-        if(state.phase==='reeling'&&Number.isFinite(state.fishLength))hookedFish.setLength(state.fishLength);
+        if(state.phase==='reeling'){
+          if(Number.isFinite(state.fishLength))hookedFish.setLength(state.fishLength);
+          splash(bobber.position.x,bobber.position.z,reducedMotion?.25:.48);
+          retrieveWake.reset();
+        }
         if(state.phase==='caught'){landing.copy(bobber.position);splash(landing.x,landing.z,1.05);}
         phase=state.phase;
       }
@@ -216,21 +239,28 @@ export function createLake(scene, mobile = false, groundHeight) {
         lineGeo.attributes.position.needsUpdate=true;
         line.material.color.lerpColors(lineCalm,lineStrained,reeling?THREE.MathUtils.smoothstep(state.tension,.72,1):0);
         line.material.opacity=reeling?.75+state.tension*.15:.63;
-        if(!paused&&!casting&&fishingTime-lastBobber>(reeling?(state.rush?.16:.42):state.phase==='bite'?.22:1.35)){
+        // A moving float leaves a continuous path, not stamped circles.
+        if(!paused&&!casting&&fishingTime-lastBobber>(reeling?(state.rush?.32:.68):state.phase==='bite'?.22:1.35)){
           const vx=bobber.position.x-oldX,vz=bobber.position.z-oldZ;
           const moving=reeling&&!reducedMotion&&Math.hypot(vx,vz)>.006;
-          ripple(bobber.position.x,bobber.position.z,state.phase==='waiting'?.55:state.rush?1.15:.8,1.7,
+          if(!moving||state.rush)ripple(bobber.position.x,bobber.position.z,state.phase==='waiting'?.55:state.rush?1.05:.7,1.7,
             moving?-Math.atan2(vz,vx):0,moving?1.65:1);
           lastBobber=fishingTime;
         }
       }
+      if(!paused||state.phase!=='reeling'||reducedMotion)retrieveWake.update(bobber.position.x,bobber.position.z,fishingTime,state.phase==='reeling'&&!reducedMotion);
+      wakeVerticesUsed=writeRetrieveWake(wakeVertices,wakeColors,retrieveWake.points,fishingTime,clearance,env.daylight);
+      retrieveGeometry.setDrawRange(0,wakeVerticesUsed);retrieveMesh.visible=wakeVerticesUsed>0;
+      peakWakeTriangles=Math.max(peakWakeTriangles,wakeVerticesUsed/3);
+      if(retrieveMesh.visible){retrieveGeometry.attributes.position.needsUpdate=true;retrieveGeometry.attributes.color.needsUpdate=true;}
       // The paintings face left. Local -X is the snout in both the fight and release.
       const homeHeading=Math.atan2(castOrigin.z-target.z,target.x-castOrigin.x);
       fightShadow.visible=false;
       if(state.phase==='reeling'){
         const pose=fightPose(state,fishingTime,cadence,reducedMotion);
+        tailPhase=advanceTailPhase(tailPhase,pose.rate,paused?0:dt,reducedMotion);
         hookedFish.swim(bobber.position.x,pose.y,bobber.position.z,homeHeading+pose.heading,
-          pose.roll,pose.beat,pose.strength,true);
+          pose.roll,tailPhase,pose.strength,true,pose.pitch);
         const shadowScale=fishModelScale(state.fishLength??state.fish?.length[1]??30)*1.15/SHADOW_LENGTH;
         const submerged=THREE.MathUtils.smoothstep(-pose.y,.03,.38);
         if(submerged>.01&&shoreDistanceAt(shoreMap,bobber.position.x,bobber.position.z)>shadowScale*1.3+.65){
@@ -250,13 +280,13 @@ export function createLake(scene, mobile = false, groundHeight) {
       }
       if(fishCount&&!reducedMotion&&t-lastAmbient>3.1){
         const f=ambientFishPose(fishSeeds[Math.floor((t*.73)%fishCount)],t);
-        if(shoreDistanceAt(shoreMap,f.x,f.z)>2)ripple(f.x,f.z,1.1,3.6,f.heading,1.35);
+        if(shoreDistanceAt(shoreMap,f.x,f.z)>2)ripple(f.x,f.z,1.1,3.6,f.heading,1.35,true);
         lastAmbient=t;
       }
       for(const r of rings){
         if(!r.mesh.visible)continue;
-        r.age+=dt;const p=r.age/r.life;
-        if(p>=1){r.mesh.visible=false;continue;}
+        r.age+=paused&&!r.ambient?0:dt;const p=r.age/r.life;
+        if(p>=1){r.mesh.visible=false;r.waveStrength=0;continue;}
         const radius=(.12+p*r.size)*1.2;
         // Shorten and fade a crest before its footprint reaches the shore.
         // The conservative atlas margin also avoids blinking on voxel banks.
@@ -265,8 +295,25 @@ export function createLake(scene, mobile = false, groundHeight) {
         r.mesh.scale.set(extent*r.stretch,1,extent);
         r.mesh.material.opacity=Math.sin(p*Math.PI)*(1-p)*(.36+env.daylight*.18)*
           Math.min(1,limit/Math.max(.12,radius))*(reducedMotion?.60:1);
+        r.radius=extent;r.waveStrength=r.mesh.material.opacity*.58*(reducedMotion?.35:1);
       }
-      for(let i=0;i<drops.length;i++){const d=drops[i];if(d.active){d.age+=dt;d.vy-=8*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;if(d.y<0||d.age>d.life||shoreDistanceAt(shoreMap,d.x,d.z)<=0)d.active=false;}dummy.position.set(d.x,d.active?d.y:-30,d.z);dummy.scale.setScalar(d.active?1-d.age/d.life:0);dummy.rotation.set(d.age*2,i,d.age);dummy.updateMatrix();splashMesh.setMatrixAt(i,dummy.matrix);}splashMesh.instanceMatrix.needsUpdate=true;
+      let echoes=0;
+      for(let i=0;i<drops.length;i++){
+        const d=drops[i];
+        if(d.active&&!paused){
+          d.age+=dt;d.vy-=8*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;
+          const wet=shoreDistanceAt(shoreMap,d.x,d.z)>0;
+          if(d.y<0&&wet&&d.echo&&echoes<3&&!reducedMotion){
+            ripple(d.x,d.z,.27,.65);echoes++;
+          }
+          if(d.y<0||d.age>d.life||!wet)d.active=false;
+        }
+        dummy.position.set(d.x,d.active?d.y:-30,d.z);
+        dummy.scale.setScalar(d.active?1-d.age/d.life:0);dummy.rotation.set(d.age*2,i,d.age);dummy.updateMatrix();splashMesh.setMatrixAt(i,dummy.matrix);
+      }
+      splashMesh.instanceMatrix.needsUpdate=true;
+      activeWaves=writeWaveSlots(rings,waveCenters,waveAxes,water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS);
+      if(active)peakActiveWaves=Math.max(peakActiveWaves,activeWaves);
       for(let i=0;i<fishCount;i++){
         const f=ambientFishPose(fishSeeds[i],t),scale=.37+(i%4)*.085;
         dummy.position.set(f.x,.018,f.z);dummy.rotation.set(0,f.heading,0);
