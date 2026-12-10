@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SCENE_SPOTS } from './composition.js';
+import { SCENE_SPOTS, SCENE_DOCKS, dockCovers } from './composition.js';
 import { createBankMesh } from './bank.js';
 import { buildRidgeData, createMountainBackdrop, emitBroadleaf, RIDGES, ridgeHeight } from './landscape.js';
 import { createConiferForest, prepareConifers } from './forest.js';
@@ -387,9 +387,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     }
   }
 
-  dock(-8, 18.1, 24.1, 3.65, 0, true);
-  dock(-49.5, -22, 18, 2.8, -Math.PI / 2, false);
-  dock(40, -40, 11.4, 2.8, Math.PI / 2, false);
+  for(const d of SCENE_DOCKS)dock(d.x,d.z,d.length,d.width,d.angle,d.hero);
 
   // A stool, tackle box, thermos, and hand-built little landing net.
   box('woodDark', -8.7, 1.2, 10.7, .8, .5, .8);
@@ -787,5 +785,6 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   }
   setSeason(initialSeason);
   movePlayer('willow');
-  return { group, update, setSeason, movePlayer, player, rodTip, spots, lanterns, lanternPositions, groundHeight, materials };
+  const fishingHeight=(x,z)=>dockCovers(x,z)?1:groundHeight(x,z);
+  return { group, update, setSeason, movePlayer, player, rodTip, spots, lanterns, lanternPositions, groundHeight, fishingHeight, materials };
 }

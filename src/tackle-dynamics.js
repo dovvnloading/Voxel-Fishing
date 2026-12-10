@@ -9,8 +9,14 @@ function boundedSpring(x,v,target,omega,dt,lo,hi){
   const next=target+(error+a*dt)*decay, velocity=(v-omega*a*dt)*decay;
   return next<lo?[lo,0]:next>hi?[hi,0]:[next,velocity];
 }
+// Shared cast frame: reserve water in front of the pier, rather than
+// reeling the fish underneath the deck. The 14% far-cast floor remains.
+export function retrieveRadius(distance,progress){
+  const landing=Math.min(distance,Math.max(3.2,distance*.14));
+  return landing+(distance-landing)*(1-clamp(progress));
+}
 function geometry(distance,progress,sway,depth){
-  const radial=distance-clamp(progress)*Math.min(distance*.86,Math.max(0,distance-1.7));
+  const radial=retrieveRadius(distance,progress);
   const lateral=sway*Math.min(1.8,distance*.12)*(1-clamp(progress)*.65);
   return {radial,lateral,path:Math.hypot(radial,lateral,depth*.85)};
 }

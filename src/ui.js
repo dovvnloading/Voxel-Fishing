@@ -459,8 +459,11 @@ export function createUI(callbacks = {}) {
       const fight = state.fight;
       if (fight) {
         const stamina = Math.round(clamp(fight.stamina)*100);
-        const move = fight.landingReady?'At the bank':fight.finalSurge ? 'Final surge · '+(fight.attackName||'Run') : {cruise:'Steady',tell:(fight.attackName||'Run')+' incoming',run:fight.attackName||'Running',recover:fight.recoveryBoost>0?'Opening · reel':'Recovering'}[fight.move];
-        const tip = tension>=94?'Release now':tension>76?'Ease off':fight.slackWarning?'Reel in slack':tension>=22?'Safe pull':'Light tension';
+        // The mobile deck hides the longer subtitle: retain the actual
+        // response in the compact fight cue, including the landing window.
+        const response=fight.attack==='shake'?'Gentle pull':'Ease off';
+        const move = fight.landingReady?'At bank · reel':fight.finalSurge ? 'Final · '+response : {cruise:fight.atBank?'At bank · take up line':'Steady',tell:(fight.attackName||'Run')+' · '+response,run:(fight.attackName||'Run')+' · '+response,recover:fight.recoveryBoost>0?'Opening · reel':fight.atBank?'At bank · take up line':'Recovering'}[fight.move];
+        const tip = state.tension>=.94?'Release now':state.tension>.76?'Ease off':fight.slackWarning?'Reel in slack':state.tension>=.22?'Safe pull':'Light tension';
         setText(dom['action-subtitle'],state.message);
         setText(dom['fight-style'],fight.tutorial?'Learning the rhythm':fight.style);
         setText(dom['fight-move'],move);

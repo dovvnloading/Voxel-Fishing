@@ -67,7 +67,7 @@ test('fight path remains in connected water and follows a fixed cast frame',()=>
   assert.ok(p.x>=4);
   assert.ok(clearWaterPath(terrain,previous.x,previous.z,p.x,p.z));
   const q=resolveFightPosition(()=>-2,origin,target,previous,.5,1);
-  near(q.x,9-9*.5*Math.min(.86,1-1.7/9));near(q.z,1);
+  near(q.x,9-(9-3.2)*.5);near(q.z,1);
 });
 
 test('vibrating line maintains both attachment points',()=>{

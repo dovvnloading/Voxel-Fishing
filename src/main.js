@@ -37,6 +37,7 @@ let world,lake,renderer,composer,ui,scene,camera,atmosphere;
 let castTargets={};
 let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,shadowAccumulator=0,lastPeriod='',running=true;
 let renderedFrames=0,lastUiPhase='',fovGoal=59,framedClose=false;
+let renderWidth=0,renderHeight=0,renderRatio=0,renderedPhase='idle';
 let fishingCamera=createFishingCamera();
 const soundPosition=new THREE.Vector3();
 const pointer=new THREE.Vector2(),cameraGoal=new THREE.Vector3(36,32,62),lookGoal=new THREE.Vector3(0,5,-18),cameraBase=cameraGoal.clone(),lookBase=lookGoal.clone();
@@ -44,7 +45,8 @@ const game=createFishingGame({onEvent(event){
   audio.event(event.type,event);
   fishingCamera=fishingCameraTransition(fishingCamera,event.type);
   environment.closeView=fishingCamera.close;
-  if(event.type==='fieldwork')ui?.toast(`Fieldwork complete · +${event.bonus} lake tokens`);
+  // The catch receipt already includes the fieldwork bonus. A toast over
+  // that receipt can obscure Keep / Release on compact desks.
   if(event.type==='upgrade')ui?.toast(`${event.name} is ready for the next cast.`);
   if(event.type==='escape')ui?.toast(({tension:'The line gave way. Release sooner on the next run.',slack:'The hook slipped free. Keep a little tension next time.',missed:'The bite passed. Watch the float for the next one.',cancelled:'The fish swam free.'})[event.reason]||'Ready for another cast.');
   if(event.type==='release'&&lake)lake.release();
@@ -120,7 +122,7 @@ function setPhoto(enabled){
 }
 function moveToSpot(id){
   if(!world)return;const aliases={pines:'pine',moonfall:'moon'};const spot=world.spots.find(s=>s.id===id)||world.spots.find(s=>s.id===aliases[id])||world.spots[0];
-  world.movePlayer(spot.id);castTargets=planCastTargets(spot,world.groundHeight);
+  world.movePlayer(spot.id);castTargets=planCastTargets(spot,world.fishingHeight);
   const authoredRange=castZone(Math.hypot(spot.cast.x-spot.position.x,spot.cast.z-spot.position.z));
   const target=castTargets[authoredRange]||castTargets.mid||Object.values(castTargets)[0]||spot.cast;
   lake.setTarget(target.x,target.z);environment.castRange=castZone(castDistance());environment.castRanges=Object.keys(castTargets);
@@ -134,7 +136,7 @@ ui=createUI({onAction:act,onRange:planRange,onRig:selectRig,onTrackSpecies:track
 ui.setLoading(12,'Finding a quiet placeâ€¦');ui.update(game.getState(),environment);
 function applyQuality(){
   if(!renderer)return;const quality=environment.quality;
-  renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;if(lake)lake.water.userData.reflectionInterval=quality==='low'?4:2;
+  renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;if(lake)lake.water.userData.reflectionInterval=quality==='low'?4:2;
   if(atmosphere){atmosphere.setQuality(quality);const size=quality==='high'?2048:1024;if(atmosphere.sun.shadow.mapSize.x!==size){atmosphere.sun.shadow.mapSize.setScalar(size);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;}atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
 function frameSpot(spot,state=game.getState()){
@@ -169,10 +171,23 @@ function resize(){
   camera.aspect=w/h;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld(true);
-  // CSS owns the scene rectangle; Three.js owns only the drawing buffer.
+  // ResizeObserver may run after a frame has rendered. Do not clear the
+  // drawing buffer here: a blank canvas can be painted before the next tick.
+}
+function syncRenderSize(){
+  const w=sceneViewport.clientWidth,h=sceneViewport.clientHeight;
+  if(!w||!h)return;
+  const ratio=Math.min(devicePixelRatio,environment.quality==='high'?1.75:environment.quality==='low'?1:1.25);
+  if(w===renderWidth&&h===renderHeight&&ratio===renderRatio)return;
+  resize();
+  // Commit buffer changes in the same animation callback that renders them.
+  if(ratio!==renderRatio){
+    renderer.setPixelRatio(ratio);
+    composer?.setPixelRatio(ratio);
+  }
   renderer.setSize(w,h,false);
-  composer?.setPixelRatio(renderer.getPixelRatio());
   composer?.setSize(w,h);
+  renderWidth=w;renderHeight=h;renderRatio=ratio;
 }
 async function boot(){
   try{
@@ -194,19 +209,19 @@ async function boot(){
     const surfaces=await surfacesReady;
     if(diagnostics)performance.mark('lake-surfaces-ready');
     world=buildWorld(scene,surfaces,ridgeData,environment.season);
-    environment.castRangesBySpot=Object.fromEntries(world.spots.map(spot=>[spot.id,Object.keys(planCastTargets(spot,world.groundHeight))]));
+    environment.castRangesBySpot=Object.fromEntries(world.spots.map(spot=>[spot.id,Object.keys(planCastTargets(spot,world.fishingHeight))]));
     if(diagnostics)performance.mark('landscape-ready');
     ui.setLoading(64,'Waking the lakeâ€¦');lake=createLake(scene,mobile,world.groundHeight);
     moveToSpot(game.getState().spot);cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     const grading=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float v=1.-dot(vUv-.5,vUv-.5)*.18;float l=dot(c.rgb,vec3(.2126,.7152,.0722));c.rgb=mix(vec3(l),c.rgb,1.06)*v;gl_FragColor=c;}'});
-    composer.addPass(grading);composer.addPass(new OutputPass());applyQuality();game.setEnvironment({season:environment.season});syncFishingPeriod();
+    composer.addPass(grading);composer.addPass(new OutputPass());applyQuality();syncRenderSize();game.setEnvironment({season:environment.season});syncFishingPeriod();
     const light=lightingAt(environment.hour,environment.season);atmosphere.update(0,0,light);world.update(0,0,light);lake.update(0,0,light,game.getState(),world.rodTip);
     // The first rendered frame must use the actual selected spot camera.
     cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     camera.fov=fovGoal;camera.updateProjectionMatrix();
     camera.position.copy(cameraBase);camera.lookAt(lookBase);camera.updateMatrixWorld(true);
     if(diagnostics)Object.defineProperty(window,'stillwaterDiagnostics',{configurable:true,value:()=>({
-      renderedFrames,quality:environment.quality,season:environment.season,hour:environment.hour,
+      renderedFrames,renderedPhase,renderedViewport:[renderWidth,renderHeight],quality:environment.quality,season:environment.season,hour:environment.hour,
       spot:game.getState().spot,phase:game.getState().phase,photoMode:environment.photoMode,closeView:environment.closeView,cameraFov:camera.fov,
       fishing:game.getState(),
       approach:lake.approachDiagnostics(),surface:lake.surfaceDiagnostics(),
@@ -254,12 +269,13 @@ async function boot(){
   }catch(error){console.error('Stillwater could not initialize',error);ui.hideLoading();const message=document.createElement('section');message.className='render-error';message.setAttribute('role','alert');message.innerHTML='<h1>A little trouble reaching the lake.</h1><p>Stillwater needs WebGL 2. Try a current browser with hardware acceleration enabled.</p><button type="button">Try again</button>';message.querySelector('button').addEventListener('click',()=>location.reload());document.body.append(message);}
 }
 function tick(dt){
+  syncRenderSize();
   elapsed+=dt;const paused=ui.isModalOpen()||environment.photoMode;
   if(!paused){advanceFishing(game,dt);if(environment.autoTime){environment.hour+=dt*24/1080;if(environment.hour>=24){environment.hour-=24;environment.day++;if(environment.day%3===0)setSeason(SEASONS[(SEASONS.indexOf(environment.season)+1)%4]);}}}
   syncFishingPeriod();
   visualTime+=dt*(environment.reducedMotion?.25:1);
   const light=lightingAt(environment.hour,environment.season),state=game.getState();
-  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,state.phase==='reeling'?lake.bobber.position:lake.target,{reducedMotion:environment.reducedMotion,paused});lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused,world.player.position);
+  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,state.phase==='reeling'?lake.bobber.position:lake.target,{reducedMotion:environment.reducedMotion,paused});lake.update(visualTime,dt,light,state,world.rodTip,world.fishingHeight,environment.reducedMotion,paused,world.player.position);
   const pan=soundPosition.copy(['waiting','bite','reeling'].includes(state.phase)?lake.bobber.position:lake.target).project(camera).x;
   audio.setEnvironment({night:light.night,wind:light.wind,spot:state.spot,season:light.season,pan});
   audio.update(elapsed);if(!paused&&state.phase==='reeling'){if(state.holding)audio.event('reel',state);else if(state.fight?.tackle?.dragRate>.06)audio.event('drag',state);}
@@ -274,7 +290,7 @@ function tick(dt){
   if(!environment.reducedMotion&&!framedClose){camera.position.x+=pointer.x*.48;camera.position.y+=pointer.y*.22;}
   camera.lookAt(lookBase);renderer.toneMappingExposure=1.04+light.night*.04;
   shadowAccumulator+=dt;if(shadowAccumulator>.4){renderer.shadowMap.needsUpdate=true;shadowAccumulator=0;}
-  composer.render();renderedFrames++;
+  composer.render();renderedFrames++;renderedPhase=state.phase;
   uiAccumulator+=dt;if(uiAccumulator>.08||state.phase!==lastUiPhase){ui.update(state,environment);uiAccumulator=0;lastUiPhase=state.phase;}
 }
 function setupInput(canvas){
@@ -290,7 +306,7 @@ function setupInput(canvas){
       ray.setFromCamera(new THREE.Vector2(x,y),camera);
       const hit=ray.ray.intersectPlane(plane,intersection);
       const distance=hit?Math.hypot(intersection.x-world.player.position.x,intersection.z-world.player.position.z):0;
-      if(hit&&distance<26&&distance>4&&world.groundHeight(intersection.x,intersection.z)<0){
+      if(hit&&distance<26&&distance>4&&world.fishingHeight(intersection.x,intersection.z)<0){
         lake.setTarget(intersection.x,intersection.z);
         environment.castRange=castZone(castDistance());
         const spot=world.spots.find(item=>item.id===s.spot);

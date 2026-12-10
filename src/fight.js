@@ -152,11 +152,10 @@ function advance(f, dt, holding) {
   if (holding) {
     f.tension += dt * (.075 + difficulty*.055) * power * pull * (1-gear.line*.15);
     const sweet = f.tension>=.22 && f.tension<=.72;
-    const reelEfficiency = tutorial ? 1 : (running ? pattern.efficiency : recovering ? 1.24*(1+.25*f.recoveryBoost) : 1) * (.86+.42*(1-f.stamina)) * (sweet ? 1.12 : f.tension>.76 ? .44 : .9);
+    const reelEfficiency = tutorial ? 1 : (running ? pattern.efficiency : recovering ? 1.24*(1+.25*f.recoveryBoost) : 1) * (.86+.42*(1-f.stamina)) * (sweet ? 1.12 : f.tension>.76 ? .44 : f.tension<=.10 ? .35 : .9);
     f.progress += dt * (.085+gear.rod*.019)/difficulty * reelEfficiency;
     f.stamina -= dt * (tutorial ? .055 : (.042 + (sweet ? .025 : 0) + (recovering ? .025 : 0))*p.drain);
-    f.slackTime = 0;
-    if (f.tension<.85) f.security += dt*.055;
+    if (f.tension<.85&&(tutorial||f.tension>=.16)) f.security += dt*.055;
   } else {
     f.tension -= dt * (.30+gear.line*.035) * (running ? pattern.releaseRate : 1);
     if (!tutorial && running) {
@@ -166,18 +165,20 @@ function advance(f, dt, holding) {
     } else if (!tutorial && move==='cruise') {
       f.stamina += dt*.009;
     }
-    const shaking=running&&id==='shake';
-    if (!tutorial && f.tension<=.10 && move!=='tell' && (!running||shaking)) {
-      f.slackTime += dt;
-      const grace=shaking?.55+gear.line*.10:p.slack+gear.line*.15;
-      if (f.slackTime > grace) {
-        f.clean = false;
-        f.security -= dt*(shaking?.13:.22);
-        if(!shaking)f.progress -= dt*.036;
-      }
-    } else {
-      f.slackTime = 0;
+  }
+  // A tiny reel tap must not erase slack history or magically secure a hook.
+  // Yielding to a dash/dive remains protected, as in the original fight.
+  const shaking=running&&id==='shake';
+  if (!tutorial && f.tension<=.10 && move!=='tell' && (!running||shaking)) {
+    f.slackTime += dt;
+    const grace=shaking?.55+gear.line*.10:p.slack+gear.line*.15;
+    if (f.slackTime > grace) {
+      f.clean = false;
+      f.security -= dt*(shaking?.13:.22);
+      if(!shaking)f.progress -= dt*.036;
     }
+  } else {
+    f.slackTime = 0;
   }
   if(!tutorial&&running){
     f.readTime+=dt;
@@ -209,7 +210,7 @@ function advance(f, dt, holding) {
 }
 
 function safeLanding(f){
-  return f.tension<=.76&&f.move!=='tell'&&f.move!=='run'&&!f.finalSurge&&(!f.trophy||f.finalRun);
+  return f.tension>=.16&&f.tension<=.76&&f.move!=='tell'&&f.move!=='run'&&!f.finalSurge&&(!f.trophy||f.finalRun);
 }
 
 /** Integrate move boundaries without discarding the remainder of a frame. */
@@ -255,7 +256,10 @@ export function fightMessage(f, holding) {
   if (slackWarning(f)) return 'Too much slack — reel to secure the hook.';
   if (f.move==='tell') return (f.finalSurge?'Final surge! ':'')+({dash:'A dash is coming. Give it room.',dive:'A deep dive is coming. Ease off early.',shake:'Head shake coming. Keep a little tension.'}[f.attack]||'Be ready to release.');
   if (f.move==='run') return {dash:'Let it run. A little line will pay out.',dive:'Let the deep pull ease. Don’t force it.',shake:'Keep gentle tension. Don’t let the hook go slack.'}[f.attack]||'Let it run.';
-  if (!f.tutorial&&f.progress>=.98&&safeLanding(f)) return 'At the bank — reel gently to land the fish.';
+  if (!f.tutorial&&f.progress>=.98) {
+    if(safeLanding(f))return 'At the bank — reel gently to land the fish.';
+    if(f.tension<.16)return 'Take up the slack to land the fish.';
+  }
   if (f.move==='recover') return f.recoveryBoost>0?'Good read — reel while the fish rests.':'It’s tiring. Reel while the water is calm.';
   return holding ? 'Keep a steady pull.' : 'Hold to reel; release when tension rises.';
 }

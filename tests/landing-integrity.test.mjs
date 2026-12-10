@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FISH, SAVE_KEY, createFishingGame } from '../src/fishing.js';
 import { createFight, stepFight, fightSnapshot } from '../src/fight.js';
-import { createTackleDynamics, moveTackle, finishTackle } from '../src/tackle-dynamics.js';
+import { createTackleDynamics, moveTackle, finishTackle, retrieveRadius } from '../src/tackle-dynamics.js';
 import { resolveFightPosition, clearWaterPath } from '../src/water-detail.js';
+import { SCENE_DOCKS, SCENE_SPOTS, dockCovers } from '../src/composition.js';
 const make=(id='bluegill',catches=12)=>createFight({
   fish:FISH.find(f=>f.id===id),size:.5,gear:{rod:0,line:0,lure:0},catches,rating:'clean',random:()=>.5,distance:14,
 });
@@ -34,6 +35,46 @@ test('bank finish requires safe tension and a deliberate reel after a run',()=>{
   const running=make();
   Object.assign(running,{progress:.999,tension:.3,move:'run',attack:'shake',remaining:1,duration:1});
   stepFight(running,.05,true);assert.equal(running.outcome,null);
+});
+
+test('slack at the bank is not a valid landing condition',()=>{
+  const f=make();
+  Object.assign(f,{progress:.999,tension:.04,move:'recover',remaining:2,duration:2});
+  stepFight(f,.05,true);
+  assert.equal(f.outcome,null);assert.equal(fightSnapshot(f).landingReady,false);
+  for(let i=0;i<40&&!f.outcome;i++)stepFight(f,.05,true);
+  assert.equal(f.outcome,'land');assert.ok(f.tension>=.16);
+});
+
+test('a tiny reel tap cannot erase slack history or repair the hook',()=>{
+  const f=make();
+  Object.assign(f,{tension:.04,slackTime:2,security:.5,move:'cruise',remaining:2,duration:2});
+  stepFight(f,.01,true);
+  assert.ok(f.slackTime>2);assert.ok(f.security<.5);assert.equal(f.clean,false);
+});
+
+test('simulation and renderer use the same radial path and keep landing outside the pier',()=>{
+  for(const distance of [4,5,14,24,26])for(const progress of [0,.3,.7,1]){
+    const origin={x:0,z:0},target={x:distance,z:0};
+    const p=resolveFightPosition(()=>-4,origin,target,target,progress,0);
+    near(p.x,retrieveRadius(distance,progress));
+    assert.ok(p.x>=3.2);
+    const f=createTackleDynamics(distance,progress,.4,0);
+    near(f.radialDistance,p.x);
+  }
+});
+
+test('authored dock footprints are blocked and forward landing positions stay off the deck',()=>{
+  for(const d of SCENE_DOCKS){
+    assert.ok(dockCovers(d.x,d.z));assert.equal(dockCovers(d.x+100,d.z+100),false);
+  }
+  const terrain=(x,z)=>dockCovers(x,z)?1:-4;
+  for(const spot of SCENE_SPOTS){
+    assert.ok(dockCovers(spot.position.x,spot.position.z));
+    const point=resolveFightPosition(terrain,spot.position,spot.cast,spot.cast,1,0);
+    assert.ok(!dockCovers(point.x,point.z),spot.id);
+    assert.ok(clearWaterPath(terrain,spot.cast.x,spot.cast.z,point.x,point.z));
+  }
 });
 
 test('event details are captured at the transition rather than taken from a later move',()=>{

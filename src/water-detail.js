@@ -1,5 +1,6 @@
 /** Lake presentation math. No renderer, clock, random source or gameplay writes. */
 import { WAVE_SLOTS } from './surface-response.js';
+import { retrieveRadius } from './tackle-dynamics.js';
 import { BED_WORLD_SIZE } from './water-habitat.js';
 const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
 export const SHORE_RANGE=18;
@@ -140,8 +141,8 @@ export function detailWaterShader(source){
 export function resolveFightPosition(terrain,origin,target,previous,progress,lateral){
   const dx=target.x-origin.x,dz=target.z-origin.z;
   const distance=Math.max(.01,Math.hypot(dx,dz));
-  const f=clamp(progress)*Math.min(.86,Math.max(0,1-1.7/distance));
-  const center={x:target.x-dx*f,z:target.z-dz*f};
+  const radial=retrieveRadius(distance,progress);
+  const center={x:origin.x+dx/distance*radial,z:origin.z+dz/distance*radial};
   const desired={x:center.x-dz/distance*lateral,z:center.z+dx/distance*lateral};
   const from=waterFootprint(terrain,previous.x,previous.z)?previous:target;
   const clear=p=>clearWaterPath(terrain,from.x,from.z,p.x,p.z);
@@ -149,7 +150,8 @@ export function resolveFightPosition(terrain,origin,target,previous,progress,lat
   if(clear(center))return center;
   // Walk the prefix in order. A binary search of full paths can sample
   // different grid points at each trial and skip a thin intervening bank.
-  const steps=Math.max(1,Math.ceil(Math.hypot(center.x-from.x,center.z-from.z)/.18));
+  const travel=Math.hypot(center.x-from.x,center.z-from.z);
+  const steps=Math.max(1,Math.ceil(travel/.18));
   const at=t=>({x:from.x+(center.x-from.x)*t,z:from.z+(center.z-from.z)*t});
   let lo=0;
   for(let i=1;i<=steps;i++){
@@ -159,7 +161,7 @@ export function resolveFightPosition(terrain,origin,target,previous,progress,lat
       const m=(lo+hi)*.5,q=at(m);
       if(waterFootprint(terrain,q.x,q.z))lo=m;else hi=m;
     }
-    return at(lo);
+    return lo*travel<.002?{x:from.x,z:from.z}:at(lo);
   }
   return at(lo);
 }
