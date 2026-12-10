@@ -122,3 +122,82 @@ test('substep bounds hold even immediately above an exact frame multiple', () =>
   assert.ok(updates.every(dt => dt <= 1 / 60));
   assert.ok(Math.abs(updates.reduce((sum, dt) => sum + dt, 0) - elapsed) < 1e-15);
 });
+
+test('a throwing nibble listener cannot leave the frame update guard latched', () => {
+  const sentinel = new Error('listener failure');
+  let thrown = false;
+  const game = createFishingGame({ storage: null, random: () => .4, onEvent(event) {
+    if (event.type === 'nibble' && !thrown) {
+      thrown = true;
+      throw sentinel;
+    }
+  } });
+  game.cast();
+  let observed;
+  for (let i = 0; i < 160 && !observed; i++) {
+    try { game.update(.05); }
+    catch (error) { observed = error; }
+  }
+  assert.equal(observed, sentinel);
+  assert.equal(game.getState().phase, 'waiting');
+  until(game, 'bite');
+});
+
+test('cancelling and recasting during a fight notification abandons the old frame', () => {
+  let game, recast = false;
+  const events = [];
+  game = createFishingGame({ storage: memory({ version: 1, totalCatches: 12 }), random: () => .4, onEvent(event) {
+    events.push(event.type);
+    if (event.type === 'tell' && !recast) {
+      recast = true;
+      assert.equal(game.cancelCast(), true);
+      assert.equal(game.cast({ distance: 22 }), true);
+      game.update(.1);
+    }
+  } });
+  game.cast({ distance: 8 });
+  until(game, 'bite');
+  game.setReeling(true);
+  for (let i = 0; i < 500 && !recast; i++) game.update(.05);
+  assert.ok(recast);
+  assert.equal(game.getState().phase, 'casting');
+  assert.equal(game.getState().phaseTime, 0);
+  assert.equal(game.getState().castZone, 'far');
+  assert.equal(game.getState().totalCatches, 12);
+  assert.equal(game.getState().coins, 0);
+  assert.deepEqual(events.slice(-3), ['tell', 'escape', 'cast']);
+});
+
+test('release and recast from a catch listener preserve exactly one landed transaction', () => {
+  const storage = memory({ version: 1 });
+  let game, receipt, reward;
+  game = createFishingGame({ storage, random: () => .4, onEvent(event) {
+    if (event.type === 'catch') {
+      receipt = event.result;
+      assert.equal(game.releaseCatch(), true);
+      assert.equal(game.releaseCatch(), false);
+      assert.equal(game.cast({ distance: 22 }), true);
+      game.update(.1);
+    }
+    if (event.type === 'reward') reward = { amount: event.amount, coins: event.coins };
+  } });
+  game.cast({ distance: 8 });
+  until(game, 'bite');
+  game.setReeling(true);
+  for (let i = 0; i < 3000 && !receipt; i++) game.update(.05);
+  assert.ok(receipt);
+  assert.deepEqual(reward, { amount: receipt.reward, coins: receipt.reward });
+  const state = game.getState();
+  assert.equal(state.phase, 'casting');
+  assert.equal(state.phaseTime, 0);
+  assert.equal(state.castZone, 'far');
+  assert.equal(state.totalCatches, 1);
+  assert.equal(state.released, 1);
+  assert.equal(state.coins, receipt.reward);
+  assert.equal(state.fieldwork.recent.length, 1);
+  const restored = createFishingGame({ storage }).getState();
+  assert.equal(restored.totalCatches, 1);
+  assert.equal(restored.released, 1);
+  assert.equal(restored.coins, receipt.reward);
+  assert.deepEqual(restored.fieldwork, state.fieldwork);
+});

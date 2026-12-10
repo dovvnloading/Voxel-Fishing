@@ -300,7 +300,7 @@
 .fieldwork-log-row strong,.fieldwork-log-row span,.fieldwork-log-row small { display:block; }
 .fieldwork-log-row span { font-size:12px;font-variant-numeric:tabular-nums; }
 .fieldwork-log-row small { font-size:11px;color:#555057;margin-top:2px; }
-.fieldwork-catch-bonus { color:#c6d5b4;white-space:nowrap; }
+.fieldwork-catch-bonus { color:inherit;font-weight:700;white-space:nowrap; }
 @media (max-width:559px) {
   .fieldwork-entry { padding:10px;gap:8px; }
   .fieldwork-entry small { font-size:11px; }

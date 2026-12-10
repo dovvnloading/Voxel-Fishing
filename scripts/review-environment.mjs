@@ -437,6 +437,8 @@ try{
         assert.equal(landed.catchResult.expeditionBonus,12);
         const bonus=page.locator('.fieldwork-catch-bonus');
         assert.equal(await bonus.innerText(),'FIELDWORK +12'); // receipt uses CSS uppercase
+        // The bonus sits on a light, textured cloth tab, not the dark desk.
+        assert.ok(await bonus.evaluate(node=>getComputedStyle(node).color===getComputedStyle(node.closest('.catch-kicker')).color),'fieldwork bonus must inherit the readable catch badge ink');
         assert.equal(await bonus.getAttribute('aria-label'),'Pier regular: 12 bonus tokens included');
         assert.equal(landed.collection[landed.catchResult.id].count,1);
         await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]'],{fullyVisible:true});
@@ -448,6 +450,7 @@ try{
         await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]','.hud-bottom','.photo-button','#close-view-button'],{fullyVisible:true});
         const receiptOverlap=await page.evaluate(()=>document.querySelector('.catch-card').getBoundingClientRect().bottom-document.querySelector('.hud-bottom').getBoundingClientRect().top);
         assert.ok(receiptOverlap<=1,'Bonus receipt overlaps navigation');
+        assert.ok(await bonus.isVisible(),'fieldwork bonus is missing on the phone receipt');
         await screenshot(page,name+'-390x844-bonus-catch','caught');
         // The same toggle must remain usable alongside the phone catch receipt.
         await page.locator('#close-view-button').click();
