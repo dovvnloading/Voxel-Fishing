@@ -1,4 +1,4 @@
-name = "stillwater-mechanics"
+name = "stillwater_mechanics"
 version = "0.1.0"
 defaultTargets = ["Stillwater"]
 
