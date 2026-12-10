@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { fishModelScale } from './water-detail.js';
+import { mouthFromMask } from './tackle-motion.js';
 
 const platesRoot = import.meta.env?.BASE_URL || './';
 
@@ -82,6 +84,7 @@ export function buildFishGeometry(mask, width, height) {
   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  geometry.userData.mouth=mouthFromMask(mask,width,height);
   return geometry;
 }
 
@@ -115,7 +118,7 @@ export function createCatchFish(scene) {
   };
   // The fallback keeps landing and release visible if a plate fails to load.
   const fallback=new THREE.SphereGeometry(.5,12,8);
-  fallback.scale(1,.37,.24);
+  fallback.scale(1,.37,.24);fallback.userData.mouth={x:-.48,y:0,z:0};
   const actor=new THREE.Mesh(fallback,material);
   actor.name='Hooked fish';actor.visible=false;scene.add(actor);
   let current,plateReady=false, length=1;
@@ -123,7 +126,7 @@ export function createCatchFish(scene) {
     if (!fish || (fish.id===current && plateReady)) return;
     current=fish.id;plateReady=false;
     actor.geometry=fallback;material.map=null;material.color.set(fish.color);material.needsUpdate=true;
-    length=THREE.MathUtils.clamp(fish.length[1]*.015,.40,2.15);
+    length=fishModelScale(fish.length[1]);
     if (!plates.has(current)) {
       plates.set(current,loader.loadAsync(platesRoot+'art/fish/'+current+'.webp').then(texture=>{
         texture.colorSpace=THREE.SRGBColorSpace;
@@ -137,11 +140,21 @@ export function createCatchFish(scene) {
     actor.geometry=plate.geometry;material.map=plate.texture;material.color.set(0xffffff);material.needsUpdate=true;
     plateReady=true;
   }
-  function swim(x,y,z,heading,roll,beat,strength,visible) {
+  function swim(x,y,z,heading,roll,beat,strength,visible,pitch=0) {
     actor.visible=visible && Boolean(current);
     if (!actor.visible) return;
-    actor.position.set(x,y,z);actor.rotation.set(roll,heading,0,'YXZ');
+    actor.position.set(x,y,z);actor.rotation.set(roll,heading,pitch,'YXZ');
     actor.scale.setScalar(length);phase.value=beat;amplitude.value=strength;
   }
-  return {setSpecies,swim};
+  function setLength(cm){if(Number.isFinite(cm)&&cm>0)length=fishModelScale(cm);}
+  function mouthWorld(out){
+    if(!actor.visible)return null;
+    const mouth=actor.geometry.userData.mouth??fallback.userData.mouth;
+    // Mirror the shader's small tail deformation at the anchor, including
+    // the fallback and any asymmetrically cropped fish painting.
+    const along=THREE.MathUtils.clamp(mouth.x+.5,0,1);
+    const z=mouth.z+amplitude.value*along**3*Math.sin(phase.value-along*5.2);
+    return actor.localToWorld(out.set(mouth.x,mouth.y,z));
+  }
+  return {setSpecies,setLength,swim,mouthWorld};
 }

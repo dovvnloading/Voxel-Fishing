@@ -296,12 +296,14 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     emit('escape', { reason, fish });
   }
 
+  const hookedLength=()=>fish?round(fish.length[0]+size*(fish.length[1]-fish.length[0]),1):null;
+
   function land() {
     if (phase !== 'reeling' || !fish) return;
     holding = false;
     rush = false;
     const weight = round(fish.weight[0] + size * (fish.weight[1] - fish.weight[0]));
-    const length = round(fish.length[0] + size * (fish.length[1] - fish.length[0]), 1);
+    const length = hookedLength();
     const record = saved.collection[fish.id];
     const newSpecies = !record;
     const personalBest = !record || weight > record.bestWeight;
@@ -492,6 +494,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     getState() {
       return {
         phase, phaseTime, tension, progress, holding, fish,
+        fishLength:phase==='reeling'||phase==='caught'?hookedLength():null,
         catchResult: catchResult ? { ...catchResult, unlocked: [...catchResult.unlocked], fieldworkCompleted:[...catchResult.fieldworkCompleted] } : null,
         coins: saved.coins, totalCatches: saved.totalCatches, released: saved.released,
         collection: Object.fromEntries(Object.entries(saved.collection).map(([id, item]) => [id, { ...item }])),
