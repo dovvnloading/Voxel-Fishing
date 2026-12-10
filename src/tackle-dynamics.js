@@ -21,7 +21,8 @@ function geometry(distance,progress,sway,depth){
   return {radial,lateral,path:Math.hypot(radial,lateral,depth*.85)};
 }
 function compliance(line){return .90+.15*clamp(line,0,3);}
-function lineState(path,tension,line){
+/** Pure line geometry at a normalized load; shared by simulation and verification. */
+export function lineState(path,tension,line){
   // Slack warning starts at 10% load. Model excess deployed line below
   // that point; above it the line stretches. The two cannot coexist.
   const extension=compliance(line)*clamp((tension-.10)/.90);
