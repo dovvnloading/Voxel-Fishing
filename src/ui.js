@@ -459,7 +459,7 @@ export function createUI(callbacks = {}) {
       const fight = state.fight;
       if (fight) {
         const stamina = Math.round(clamp(fight.stamina)*100);
-        const move = fight.finalSurge ? 'Final surge · '+(fight.attackName||'Run') : {cruise:'Steady',tell:(fight.attackName||'Run')+' incoming',run:fight.attackName||'Running',recover:fight.recoveryBoost>0?'Opening · reel':'Recovering'}[fight.move];
+        const move = fight.landingReady?'At the bank':fight.finalSurge ? 'Final surge · '+(fight.attackName||'Run') : {cruise:'Steady',tell:(fight.attackName||'Run')+' incoming',run:fight.attackName||'Running',recover:fight.recoveryBoost>0?'Opening · reel':'Recovering'}[fight.move];
         const tip = tension>=94?'Release now':tension>76?'Ease off':fight.slackWarning?'Reel in slack':tension>=22?'Safe pull':'Light tension';
         setText(dom['action-subtitle'],state.message);
         setText(dom['fight-style'],fight.tutorial?'Learning the rhythm':fight.style);
@@ -481,8 +481,8 @@ export function createUI(callbacks = {}) {
       dom['catch-progress'].setAttribute('aria-valuenow',progress);
       dom['tension-meter'].setAttribute('aria-valuenow',tension);
       dom['action-button'].classList.toggle('is-held',!!state.holding);
-      setText(dom['action-label'],state.holding?'Reeling…':'Hold to reel');
-      dom['action-button'].setAttribute('aria-label',state.holding?'Reeling, release to ease tension':'Hold to reel');
+      setText(dom['action-label'],state.holding?'Reeling…':fight?.landingReady?'Hold to land':'Hold to reel');
+      dom['action-button'].setAttribute('aria-label',state.holding?'Reeling, release to ease tension':fight?.landingReady?'Hold to land':'Hold to reel');
     }
     if (state.phase === 'caught' && state.catchResult) {
       const catchKey = `${state.totalCatches}|${state.catchResult.id}|${state.catchResult.weight}`;

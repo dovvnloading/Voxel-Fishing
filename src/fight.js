@@ -84,7 +84,14 @@ function chooseAttack(f) {
   return ATTACK_IDS.at(-1);
 }
 
-function enterMove(f,move,events) {
+// Preserve event payloads at the boundary, even if one update crosses
+// multiple moves. Keep the public string-event return for existing callers.
+function moveEvent(f,type,events,details){
+  events.push(type);
+  if(details)details.push({type,style:f.profile.label,attack:f.attack,
+    finalSurge:f.finalSurge,recoveryBoost:f.recoveryBoost});
+}
+function enterMove(f,move,events,details) {
   f.move=move;
   const p=f.profile;
   const seconds={cruise:p.cruise,tell:p.tell,run:p.run,recover:p.recovery}[move];
@@ -96,10 +103,10 @@ function enterMove(f,move,events) {
     f.lastRead=null;
     f.recoveryBoost=0;
     f.direction=f.random()<.5?-1:1;
-    events.push(f.finalSurge?'final':'tell');
+    moveEvent(f,f.finalSurge?'final':'tell',events,details);
   }else if(move==='run'){
     f.readTime=0;f.readCorrect=0;
-    events.push('rush');
+    moveEvent(f,'rush',events,details);
   }else if(move==='recover'){
     // Responding well creates an opening rather than adding a new input or
     // failure condition. Score time, not taps or rendered frames.
@@ -107,15 +114,15 @@ function enterMove(f,move,events) {
     f.recoveryBoost=f.lastRead!==null&&f.lastRead>=.70-1e-9?f.lastRead:0;
     f.stamina=clamp(f.stamina-.08*f.recoveryBoost*p.drain);
     f.finalSurge=false;
-    events.push('recover');
+    moveEvent(f,'recover',events,details);
   }else{
     f.attack=null;
     f.recoveryBoost=0;
     f.lastRead=null;
   }
 }
-function nextMove(f,events) {
-  enterMove(f,MOVES[(MOVES.indexOf(f.move)+1)%MOVES.length],events);
+function nextMove(f,events,details) {
+  enterMove(f,MOVES[(MOVES.indexOf(f.move)+1)%MOVES.length],events,details);
 }
 
 /** Envelope shapes create distinct loads, not merely different timers. */
@@ -175,7 +182,7 @@ function advance(f, dt, holding) {
   if(!tutorial&&running){
     f.readTime+=dt;
     // Dash/dive: yield line. Shake: maintain a gentle load, not simply a hold.
-    const correct=id==='shake'?f.tension>=.16&&f.tension<=.72:!holding;
+    const correct=id==='shake'?f.tension>=.16&&f.tension<=.72:!holding&&f.tension<=.76;
     if(correct)f.readCorrect+=dt;
   }
   f.stamina = clamp(f.stamina);
@@ -184,6 +191,10 @@ function advance(f, dt, holding) {
   f.progress = clamp(f.progress);
   // A trophy's final telegraph/run must resolve before the fish can land.
   if((f.trophy&&!f.finalRun)||f.finalSurge)f.progress=Math.min(.98,f.progress);
+  // Retrieval is not landing. A fish at the bank must be out of its attack
+  // and the line must be safe before a deliberate final reel can finish it.
+  // The first two tutorial fights retain their original forgiving finish.
+  if(!tutorial&&(!holding||!safeLanding(f)))f.progress=Math.min(.99,f.progress);
   if (f.tension >= .94) {
     f.clean = false;
     f.strain += dt;
@@ -197,20 +208,25 @@ function advance(f, dt, holding) {
   else if (f.progress>=1) f.outcome = 'land';
 }
 
+function safeLanding(f){
+  return f.tension<=.76&&f.move!=='tell'&&f.move!=='run'&&!f.finalSurge&&(!f.trophy||f.finalRun);
+}
+
 /** Integrate move boundaries without discarding the remainder of a frame. */
-export function stepFight(f, dt, holding) {
+export function stepFight(f, dt, holding, details=null) {
   const events = [];
   if(!Number.isFinite(dt)||dt<=0)return events;
   let left = dt;
   while (left > 1e-9 && !f.outcome) {
+    if(f.remaining<=1e-9){nextMove(f,events,details);continue;}
     const step = Math.min(left, f.remaining);
     advance(f,step,holding);
     left -= step;
     f.remaining -= step;
-    if (f.remaining<=1e-9 && !f.outcome) nextMove(f,events);
+    if (f.remaining<=1e-9 && !f.outcome) nextMove(f,events,details);
     if(f.trophy&&!f.finalRun&&!f.outcome&&f.progress>=.82&&!['tell','run'].includes(f.move)){
       f.finalRun=true;f.finalSurge=true;
-      enterMove(f,'tell',events);
+      enterMove(f,'tell',events,details);
     }
   }
   return events;
@@ -225,6 +241,7 @@ export function fightSnapshot(f) {
     attack:f.attack, attackName:f.attack?ATTACKS[f.attack].label:null, finalSurge:f.finalSurge,
     readQuality:f.move==='recover'?f.lastRead:null, recoveryBoost:f.move==='recover'?f.recoveryBoost:0,
     tackle:tackleSnapshot(f.tackle),
+    atBank:!f.tutorial&&f.progress>=.98, landingReady:!f.tutorial&&f.progress>=.98&&safeLanding(f),
   };
 }
 
@@ -238,6 +255,7 @@ export function fightMessage(f, holding) {
   if (slackWarning(f)) return 'Too much slack — reel to secure the hook.';
   if (f.move==='tell') return (f.finalSurge?'Final surge! ':'')+({dash:'A dash is coming. Give it room.',dive:'A deep dive is coming. Ease off early.',shake:'Head shake coming. Keep a little tension.'}[f.attack]||'Be ready to release.');
   if (f.move==='run') return {dash:'Let it run. A little line will pay out.',dive:'Let the deep pull ease. Don’t force it.',shake:'Keep gentle tension. Don’t let the hook go slack.'}[f.attack]||'Let it run.';
+  if (!f.tutorial&&f.progress>=.98&&safeLanding(f)) return 'At the bank — reel gently to land the fish.';
   if (f.move==='recover') return f.recoveryBoost>0?'Good read — reel while the fish rests.':'It’s tiring. Reel while the water is calm.';
   return holding ? 'Keep a steady pull.' : 'Hold to reel; release when tension rises.';
 }

@@ -437,11 +437,16 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       } else if (phase === 'bite' && phaseTime >= biteDuration) {
         escape('missed');
       } else if (phase === 'reeling') {
-        const events = stepFight(fight, dt, holding);
+        const details=[];
+        stepFight(fight, dt, holding, details);
         tension = fight.tension;
         progress = fight.progress;
         rush = fight.move === 'run';
-        for (const type of events) emit(type, { style: fight.profile.label, attack:fight.attack, finalSurge:fight.finalSurge, recoveryBoost:fight.recoveryBoost });
+        for (const {type,...data} of details) {
+          emit(type,data);
+          // Event listeners may cancel the current encounter synchronously.
+          if(phase!=='reeling')return;
+        }
         if (fight.outcome === 'land') land();
         else if (fight.outcome) escape(fight.outcome);
       } else if (phase === 'escaped' && phaseTime >= 3.2) {

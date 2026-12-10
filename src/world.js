@@ -641,7 +641,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     mesh.scale.y=forearmAxis.length();
     mesh.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,forearmAxis.normalize());
   }
-  let bend=0;
+  let bend=0,reelBaseAngle=0;
   const rodTip = new THREE.Vector3().copy(localRodTip).add(player.position);
 
   const smokeCount = 7;
@@ -722,8 +722,11 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     materials.lantern.emissiveIntensity = 1.8 + glow * 2;
     materials.window.emissiveIntensity = .6 + glow * 2.5;
     cabinGlow.intensity = 1.2 + glow * 18;
-    player.position.y = currentSpot.position.y + Math.sin(t * 1.6) * .012;
     const fighting=state.phase==='reeling',casting=state.phase==='casting';
+    const active=fighting||casting||state.phase==='waiting'||state.phase==='bite';
+    const poseTime=active?state.phaseTime:t;
+    const poseMotion=motion.reducedMotion?.25:1;
+    player.position.y=currentSpot.position.y+Math.sin(poseTime*1.6)*.012*poseMotion;
     const castTime=casting?state.phaseTime:0;
     const windup=Math.sin(Math.PI*Math.min(1,castTime/.27));
     const forward=Math.sin(Math.PI*THREE.MathUtils.clamp((castTime-.2)/.77,0,1));
@@ -733,10 +736,12 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     const quiver=motion.reducedMotion?0:(tackle?.rodVibration??0)*.035;
     const aim=target?Math.atan2(player.position.x-target.x,player.position.z-target.z):currentSpot.facing;
     const turn=Math.atan2(Math.sin(aim-player.rotation.y),Math.cos(aim-player.rotation.y));
-    player.rotation.y+=turn*(1-Math.exp(-7*dt));
+    if(!active||!motion.paused)player.rotation.y+=turn*(1-Math.exp(-7*dt));
     const lift=fighting?.18+state.tension*.30:0;
-    rodArm.rotation.x=windup*1.02-forward*.48+lift+Math.sin(t*1.7)*.022;
-    if(fighting&&state.holding&&!motion.paused)reel.rotation.x+=dt*(tackle?Math.max(.5,tackle.reelRate*6):5+state.tension*3);
+    rodArm.rotation.x=windup*1.02-forward*.48+lift+Math.sin(poseTime*1.7)*.022*poseMotion;
+    if(!fighting)reelBaseAngle=reel.rotation.x%(2*Math.PI);
+    else if(tackle)reel.rotation.x=reelBaseAngle+tackle.reelAngle;
+    else if(state.holding&&!motion.paused)reel.rotation.x+=dt*(5+state.tension*3);
     reel.updateMatrix();rodArm.updateMatrix();
     wrist.copy(crankGrip.position).applyMatrix4(reel.matrix).applyMatrix4(rodArm.matrix);
     elbow.lerpVectors(shoulder,wrist,.45);

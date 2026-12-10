@@ -32,13 +32,13 @@ test('line extension, payout and retrieval share the simulated load',()=>{
   const f=setup('mirror-carp',22,2);
   for(let i=0;i<10;i++)stepFight(f,.05,true);
   let t=fightSnapshot(f).tackle;
-  near(t.pathLength-t.lineLength,t.extension);
-  near(t.extension,f.tension*1.2);
+  near(t.pathLength-t.lineLength,t.extension-t.slack);
+  near(t.extension,Math.max(0,(f.tension-.1)/.9)*1.2);
   assert.ok(t.reelRate>0&&t.dragRate===0);
   Object.assign(f,{move:'run',attack:'dash',duration:1,remaining:1,tension:.6});
   stepFight(f,.05,false);
   t=fightSnapshot(f).tackle;
-  near(t.pathLength-t.lineLength,t.extension);
+  near(t.pathLength-t.lineLength,t.extension-t.slack);
   assert.ok(t.dragRate>0&&t.reelRate===0);
   assert.ok(t.rodBend>=0&&t.rodBend<=1.5);
   assert.ok(Math.abs(t.rodVibration)<=1);
@@ -95,7 +95,7 @@ test('late hooks and every range remain landable with base gear in deterministic
       const t=fightSnapshot(f).tackle;
       for(const v of Object.values(t))assert.ok(Number.isFinite(v),fish.id);
       assert.ok(t.lineLength>0&&t.extension>=0&&t.reelRate>=0&&t.dragRate>=0);
-      near(t.pathLength-t.lineLength,t.extension);
+      near(t.pathLength-t.lineLength,t.extension-t.slack);
     }
     assert.equal(f.outcome,'land',fish.id+' seed '+seed);
   }

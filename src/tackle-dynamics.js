@@ -15,22 +15,29 @@ function geometry(distance,progress,sway,depth){
   return {radial,lateral,path:Math.hypot(radial,lateral,depth*.85)};
 }
 function compliance(line){return .90+.15*clamp(line,0,3);}
+function lineState(path,tension,line){
+  // Slack warning starts at 10% load. Model excess deployed line below
+  // that point; above it the line stretches. The two cannot coexist.
+  const extension=compliance(line)*clamp((tension-.10)/.90);
+  const slack=Math.min(.45,.12+path*.025)*clamp((.10-tension)/.06);
+  return {extension,slack,length:path-extension+slack};
+}
 export function createTackleDynamics(distance,progress,tension,line){
   const castDistance=Number.isFinite(distance)?clamp(distance,4,26):14;
   const g=geometry(castDistance,progress,0,0);
-  const stretch=compliance(line)*tension;
+  const {extension,slack,length}=lineState(g.path,tension,line);
   return {castDistance,sway:0,depth:0,swayVelocity:0,depthVelocity:0,
     radialDistance:g.radial,lateralDistance:g.lateral,pathLength:g.path,
-    lineLength:g.path-stretch,extension:stretch,priorLength:g.path-stretch,
+    lineLength:length,extension,slack,priorLength:length,
     priorTension:tension,rodBend:tension,rodVelocity:0,reelRate:0,dragRate:0,
-    vibration:0,phase:0};
+    vibration:0,phase:0,reelAngle:0,dragAngle:0};
 }
 /** Integrate a critically damped swim response; the change in transverse path
  * contributes a bounded extension impulse before the normal tension rules.
  */
 export function moveTackle(t,dt,{sway,depth,progress,tension,line,tutorial}){
   const before=geometry(t.castDistance,progress,t.sway,t.depth);
-  t.priorLength=before.path-compliance(line)*tension;
+  t.priorLength=lineState(before.path,tension,line).length;
   t.priorTension=tension;
   [t.sway,t.swayVelocity]=boundedSpring(t.sway,t.swayVelocity,clamp(sway,-1,1),8,dt,-1,1);
   [t.depth,t.depthVelocity]=boundedSpring(t.depth,t.depthVelocity,clamp(depth),8,dt,0,1);
@@ -43,11 +50,13 @@ export function moveTackle(t,dt,{sway,depth,progress,tension,line,tutorial}){
 export function finishTackle(t,dt,{progress,tension,pull,line,holding,running}){
   const g=geometry(t.castDistance,progress,t.sway,t.depth);
   t.radialDistance=g.radial;t.lateralDistance=g.lateral;t.pathLength=g.path;
-  t.extension=compliance(line)*tension;
-  t.lineLength=g.path-t.extension;
+  const length=lineState(g.path,tension,line);
+  t.extension=length.extension;t.slack=length.slack;t.lineLength=length.length;
   const speed=(t.priorLength-t.lineLength)/dt,reference=t.castDistance*.10;
   t.reelRate=holding?clamp(Math.max(0,speed)/reference,0,1.8):0;
-  t.dragRate=!holding&&running?clamp(Math.max(0,-speed)/reference,0,1.8):0;
+  t.dragRate=!holding&&running&&t.extension>0?clamp(Math.max(0,-speed)/reference,0,1.8):0;
+  t.reelAngle+=dt*t.reelRate*6;
+  t.dragAngle+=dt*t.dragRate*14;
   const load=clamp(tension*(.87+.21*pull),0,1.5);
   [t.rodBend,t.rodVelocity]=boundedSpring(t.rodBend,t.rodVelocity,load,12,dt,0,1.5);
   const shock=clamp(Math.abs(tension-t.priorTension)/dt*.14+
@@ -57,7 +66,8 @@ export function finishTackle(t,dt,{progress,tension,pull,line,holding,running}){
 }
 export function tackleSnapshot(t){
   return {castDistance:t.castDistance,radialDistance:t.radialDistance,lateralDistance:t.lateralDistance,
-    pathLength:t.pathLength,lineLength:t.lineLength,extension:t.extension,
+    pathLength:t.pathLength,lineLength:t.lineLength,extension:t.extension,slack:t.slack,
+    reelAngle:t.reelAngle,dragAngle:t.dragAngle,
     rodBend:t.rodBend,rodVibration:t.vibration*Math.sin(t.phase),
     vibration:t.vibration,phase:t.phase,reelRate:t.reelRate,dragRate:t.dragRate,
     swayVelocity:t.swayVelocity,depthVelocity:t.depthVelocity};

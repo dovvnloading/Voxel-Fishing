@@ -127,7 +127,7 @@ function moveToSpot(id){
   frameSpot(spot);desiredZoom=1;syncFishingUI();
 }
 ui=createUI({onAction:act,onRange:planRange,onRig:selectRig,onTrackSpecies:trackSpecies,onApplySpeciesPlan:applySpeciesPlan,onCancel:cancelFishing,onReelStart:reelStart,onReelEnd:reelEnd,onKeep:()=>{game.keepCatch();syncFishingUI();},onRelease:()=>{game.releaseCatch();syncFishingUI();},onSeason:setSeason,onTime:setTime,onAutoTime:value=>{environment.autoTime=Boolean(value);saveSettings();},onSpot:id=>{if(!game.setSpot(id))ui.toast('Finish this cast before finding another spot.');},onUpgrade:id=>{if(!game.purchase(id))ui.toast('A few more catches will get you there.');},
-  onPanelOpen:name=>{wakeAudio();if(name==='journal'||name==='fieldwork'||name==='gear') audio.event(name==='gear'?'tackle':'journal');},
+  onPanelOpen:name=>{game.setReeling(false);wakeAudio();if(name==='journal'||name==='fieldwork'||name==='gear') audio.event(name==='gear'?'tackle':'journal');},
   onMusic:id=>{environment.music=scoreId(id);audio.setMusic(environment.music);wakeAudio();saveSettings();},
   onMusicLevel:value=>{if(Object.hasOwn(SCORE_LEVELS,value)){environment.musicLevel=value;audio.setMusicLevel(value);wakeAudio();saveSettings();}},
   onSound:value=>{environment.sound=typeof value==='boolean'?value:!environment.sound;audio.setEnabled(environment.sound);if(environment.sound)audio.unlock();saveSettings();},onQuality:quality=>{environment.quality=quality;applyQuality();saveSettings();},onMotion:value=>{environment.reducedMotion=Boolean(value);saveSettings();},onPhoto:value=>setPhoto(value),onCloseView:toggleCloseView});
@@ -259,7 +259,7 @@ function tick(dt){
   syncFishingPeriod();
   visualTime+=dt*(environment.reducedMotion?.25:1);
   const light=lightingAt(environment.hour,environment.season),state=game.getState();
-  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,state.phase==='reeling'?lake.bobber.position:lake.target,{reducedMotion:environment.reducedMotion,paused});lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused);
+  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,state.phase==='reeling'?lake.bobber.position:lake.target,{reducedMotion:environment.reducedMotion,paused});lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused,world.player.position);
   const pan=soundPosition.copy(['waiting','bite','reeling'].includes(state.phase)?lake.bobber.position:lake.target).project(camera).x;
   audio.setEnvironment({night:light.night,wind:light.wind,spot:state.spot,season:light.season,pan});
   audio.update(elapsed);if(!paused&&state.phase==='reeling'){if(state.holding)audio.event('reel',state);else if(state.fight?.tackle?.dragRate>.06)audio.event('drag',state);}
@@ -288,7 +288,9 @@ function setupInput(canvas){
     if(s.phase==='idle'||s.phase==='escaped'){
       const {x,y}=localPointer(event);
       ray.setFromCamera(new THREE.Vector2(x,y),camera);
-      if(ray.ray.intersectPlane(plane,intersection)&&intersection.distanceTo(world.player.position)<26&&intersection.distanceTo(world.player.position)>4&&world.groundHeight(intersection.x,intersection.z)<0){
+      const hit=ray.ray.intersectPlane(plane,intersection);
+      const distance=hit?Math.hypot(intersection.x-world.player.position.x,intersection.z-world.player.position.z):0;
+      if(hit&&distance<26&&distance>4&&world.groundHeight(intersection.x,intersection.z)<0){
         lake.setTarget(intersection.x,intersection.z);
         environment.castRange=castZone(castDistance());
         const spot=world.spots.find(item=>item.id===s.spot);

@@ -158,7 +158,8 @@ export function createLake(scene, mobile = false, groundHeight) {
     surfaceDiagnostics(){return {activeWaves,waveLimit:water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS,
       wakePoints:retrieveWake.points.length,wakeTriangles:wakeVerticesUsed/3,peakWakeTriangles,peakActiveWaves,tailPhase,
       seasonWater:seasonUniform.toArray(),tackle:tackle.diagnostics(),
-      mouthPosition:phase==='reeling'?hookedFish.mouthWorld(diagnosticMouth)?.toArray()??null:null};},
+      mouthPosition:phase==='reeling'?hookedFish.mouthWorld(diagnosticMouth)?.toArray()??null:null,
+       castOrigin:castOrigin.toArray(),floatPosition:bobber.position.toArray()};},
     approachDiagnostics(){return {mode:approachCue?.mode??null,progress:approachCue?.progress??0,
       distance:approachCue?.distance??null,shadowVisible:hookedShadow.visible,wakeVisible:approachWake.visible,
       shadowOpacity:hookedShadow.visible?hookedShadow.material.opacity:0,wakeOpacity:approachWake.visible?approachWake.material.opacity:0,
@@ -168,7 +169,7 @@ export function createLake(scene, mobile = false, groundHeight) {
       releaseAge=0;splash(landing.x,landing.z,.65);
     },
     setTarget(x,z){target.set(x,0,z);},
-    update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false,paused=false){
+    update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false,paused=false,anglerOrigin=rodTip){
       water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;
       const seasonal=waterSeason(env.season);
       seasonTarget.set(seasonal.wind,seasonal.clarity,seasonal.plants,seasonal.warmth);
@@ -176,7 +177,7 @@ export function createLake(scene, mobile = false, groundHeight) {
       if(!paused)fishingTime+=dt*(reducedMotion?.25:1);
       const terrain=groundHeight??terrainHeight;
       if(state.phase!==phase){
-        if(state.phase==='casting'){castOrigin.copy(rodTip);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);anatomy=swimStyle(state.fish?.id);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;tailPhase=0;peakWakeTriangles=0;peakActiveWaves=0;}
+        if(state.phase==='casting'){castOrigin.copy(anglerOrigin);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);anatomy=swimStyle(state.fish?.id);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;tailPhase=0;peakWakeTriangles=0;peakActiveWaves=0;}
         if(state.phase==='waiting')splash(target.x,target.z,reducedMotion?.35:state.activeRig==='bottom'?.82:state.activeRig==='spinner'?.48:.65);
         if(state.phase==='bite')splash(target.x,target.z,reducedMotion?.28:.55);
         if(state.phase==='reeling'){
@@ -184,7 +185,11 @@ export function createLake(scene, mobile = false, groundHeight) {
           splash(bobber.position.x,bobber.position.z,reducedMotion?.25:.48);
           retrieveWake.reset();
         }
-        if(state.phase==='caught'){landing.copy(bobber.position);splash(landing.x,landing.z,1.05);}
+        if(state.phase==='caught'){
+          const point=resolveFightPosition(terrain,castOrigin,target,bobber.position,1,0);
+          bobber.position.x=point.x;bobber.position.z=point.z;
+          landing.copy(bobber.position);splash(landing.x,landing.z,reducedMotion?.45:1.05);
+        }
         phase=state.phase;
       }
       if(!paused)releaseAge+=dt;
@@ -237,7 +242,8 @@ export function createLake(scene, mobile = false, groundHeight) {
             lastTwitchAge=age;
           }
           if(reeling){
-            const lateral=(state.fight?.tackle?.lateralDistance??(state.fight?.sway||0)*Math.min(1.8,distance*.12)*(1-state.progress*.65))*motion;
+            // Reduced motion suppresses secondary motion, never the physical path.
+            const lateral=state.fight?.tackle?.lateralDistance??(state.fight?.sway||0)*Math.min(1.8,distance*.12)*(1-state.progress*.65);
             const point=resolveFightPosition(terrain,castOrigin,target,{x:oldX,z:oldZ},state.progress,lateral);
             bobber.position.x=point.x;bobber.position.z=point.z;
             if(state.fight?.move==='run'&&lastMove!=='run'){const force={dash:.90,dive:.48,shake:1.05}[state.fight.attack]||.75;splash(bobber.position.x,bobber.position.z,force*motion*(state.fight.finalSurge?1.3:1));}
@@ -249,7 +255,7 @@ export function createLake(scene, mobile = false, groundHeight) {
         bobber.localToWorld(lineEnd.set(0,.31,.105));
         writeFishingLine(lineGeo.attributes.position.array,rodTip,lineEnd,{
           casting,reeling,tension:state.tension,bow:reeling?(state.fight?.sway??0):Math.sin(fishingTime*.75)*motion,
-          vibration:reducedMotion?0:state.fight?.tackle?.vibration??0,phase:state.fight?.tackle?.phase??0
+          vibration:reducedMotion?0:state.fight?.tackle?.vibration??0,phase:state.fight?.tackle?.phase??0,lineSlack:state.fight?.tackle?.slack
         });
         lineGeo.attributes.position.needsUpdate=true;
         line.material.color.lerpColors(lineCalm,lineStrained,reeling?THREE.MathUtils.smoothstep(state.tension,.72,1):0);

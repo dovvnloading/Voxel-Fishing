@@ -200,7 +200,8 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       }
       if(name==='reel'||name==='drag'){
         const drag=name==='drag', tackle=detail.fight?.tackle;
-        const angularSpeed=tackle?Math.max(.5,(drag?tackle.dragRate*14:tackle.reelRate*6)):5+3*(detail.tension||0);
+        const angularSpeed=tackle?(drag?tackle.dragRate*14:tackle.reelRate*6):5+3*(detail.tension||0);
+        if(angularSpeed<.25)return;
         if(context.currentTime-lastReel<Math.PI*.25/angularSpeed)return;
         lastReel=context.currentTime;
         const level=drag?.12+.09*(detail.tension||0):.23+strength*.07;

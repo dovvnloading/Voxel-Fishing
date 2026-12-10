@@ -147,12 +147,21 @@ export function resolveFightPosition(terrain,origin,target,previous,progress,lat
   const clear=p=>clearWaterPath(terrain,from.x,from.z,p.x,p.z);
   if(clear(desired))return desired;
   if(clear(center))return center;
-  let lo=0,hi=1;
-  for(let i=0;i<9;i++){
-    const m=(lo+hi)*.5,p={x:from.x+(center.x-from.x)*m,z:from.z+(center.z-from.z)*m};
-    if(clear(p))lo=m;else hi=m;
+  // Walk the prefix in order. A binary search of full paths can sample
+  // different grid points at each trial and skip a thin intervening bank.
+  const steps=Math.max(1,Math.ceil(Math.hypot(center.x-from.x,center.z-from.z)/.18));
+  const at=t=>({x:from.x+(center.x-from.x)*t,z:from.z+(center.z-from.z)*t});
+  let lo=0;
+  for(let i=1;i<=steps;i++){
+    let hi=i/steps,p=at(hi);
+    if(waterFootprint(terrain,p.x,p.z)){lo=hi;continue;}
+    for(let j=0;j<8;j++){
+      const m=(lo+hi)*.5,q=at(m);
+      if(waterFootprint(terrain,q.x,q.z))lo=m;else hi=m;
+    }
+    return at(lo);
   }
-  return {x:from.x+(center.x-from.x)*lo,z:from.z+(center.z-from.z)*lo};
+  return at(lo);
 }
 
 /** All three rigs keep a readable float. Only their visible motion differs. */
@@ -188,10 +197,12 @@ export function floatMotion(state,t,reducedMotion=false){
 
 /** The end points stay attached. Taut line straightens; slack bows sideways
  * and sags, with a bounded amount of movement on long casts. */
-export function writeFishingLine(positions,start,end,{tension=0,casting=false,reeling=false,bow=0,vibration=0,phase=0}={}){
+export function writeFishingLine(positions,start,end,{tension=0,casting=false,reeling=false,bow=0,vibration=0,phase=0,lineSlack}={}){
   const dx=end.x-start.x,dz=end.z-start.z,d=Math.hypot(dx,dz);
   const slack=1-clamp(tension);
-  const sag=casting?.25:reeling?.035+Math.min(1.05,.12+d*.044)*slack**1.6:Math.min(.68,.18+d*.025);
+  const loadSag=Math.min(1.05,.12+d*.044)*slack**1.6;
+  const extraSlack=Number.isFinite(lineSlack)?Math.min(.35,lineSlack*.8):0;
+  const sag=casting?.25:reeling?.035+loadSag+extraSlack:Math.min(.68,.18+d*.025);
   const lateral=(casting?.10:reeling?.32*slack:.28)*clamp(bow,-1,1);
   const ux=d>.001?-dz/d:0,uz=d>.001?dx/d:0;
   const count=positions.length/3;
