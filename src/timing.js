@@ -31,9 +31,12 @@ export function createFrameClock() {
     sample(now, visible = true) {
       if (!visible) { previous = null; return 0; }
       if (!Number.isFinite(now)) return 0;
-      const elapsed = previous === null ? 0 : (now - previous) / 1000;
+      if (previous === null) { previous = now; return 0; }
+      // Ignore duplicate or out-of-order timestamps without moving the clock
+      // backwards and counting the same interval again on the next sample.
+      if (now <= previous) return 0;
+      const elapsed = (now - previous) / 1000;
       previous = now;
-      if (elapsed <= 0) return 0;
       return Math.max(MIN_FRAME, Math.min(MAX_FRAME, elapsed));
     },
   };
@@ -48,7 +51,10 @@ export function createFrameClock() {
 export function advanceFishing(game, dt) {
   const elapsed = frameDelta(dt);
   if (elapsed === 0) return 0;
-  const steps = Math.ceil(elapsed / MAX_STEP - 1e-10);
+  let steps = Math.ceil(elapsed / MAX_STEP - 1e-10);
+  // The tolerance avoids extra steps at roundoff-level exact multiples, but
+  // never permit it to create a step larger than the actual safety bound.
+  if (elapsed / steps > MAX_STEP) steps += 1;
   const step = elapsed / steps;
   for (let i = 0; i < steps; i++) game.update(step);
   return elapsed;

@@ -2,6 +2,7 @@
  * Archetypes are independent of rarity, so even common fish have personality.
  */
 import { createTackleDynamics, moveTackle, finishTackle, tackleSnapshot } from './tackle-dynamics.js';
+import { safeLanding, settleFight } from './fishing-rules.js';
 const clamp = (n, low = 0, high = 1) => Math.max(low, Math.min(high, n));
 const profile = (label, preferredZone, cruise, tell, run, recovery, power, burst, drain, slack, attacks) =>
   Object.freeze({ label, preferredZone, cruise, tell, run, recovery, power, burst, drain, slack, attacks:Object.freeze(attacks) });
@@ -190,27 +191,17 @@ function advance(f, dt, holding) {
   f.security = clamp(f.security);
   f.tension = clamp(f.tension,.04,1);
   f.progress = clamp(f.progress);
-  // A trophy's final telegraph/run must resolve before the fish can land.
-  if((f.trophy&&!f.finalRun)||f.finalSurge)f.progress=Math.min(.98,f.progress);
-  // Retrieval is not landing. A fish at the bank must be out of its attack
-  // and the line must be safe before a deliberate final reel can finish it.
-  // The first two tutorial fights retain their original forgiving finish.
-  if(!tutorial&&(!holding||!safeLanding(f)))f.progress=Math.min(.99,f.progress);
   if (f.tension >= .94) {
     f.clean = false;
     f.strain += dt;
   } else if (f.tension < .88) {
     f.strain = Math.max(0,f.strain-dt*2.5);
   }
+  const settled = settleFight(f, holding, f.strain >= .58 + gear.line*.13, f.security <= 0);
+  f.progress = settled.progress;
+  f.outcome = settled.outcome;
   finishTackle(f.tackle,dt,{progress:f.progress,tension:f.tension,pull:f.pull,
     line:gear.line,holding,running});
-  if (f.strain >= .58 + gear.line*.13) f.outcome = 'tension';
-  else if (f.security<=0) f.outcome = 'slack';
-  else if (f.progress>=1) f.outcome = 'land';
-}
-
-function safeLanding(f){
-  return f.tension>=.16&&f.tension<=.76&&f.move!=='tell'&&f.move!=='run'&&!f.finalSurge&&(!f.trophy||f.finalRun);
 }
 
 /** Integrate move boundaries without discarding the remainder of a frame. */
