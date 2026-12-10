@@ -187,7 +187,7 @@ def settleFight (f : FightInput) (holding broken lost : Bool) : Nat × Outcome :
 
 theorem cap_never_increases (f : FightInput) (holding : Bool) :
     cappedProgress f holding ≤ f.progress := by
-  unfold cappedProgress
+  simp only [cappedProgress]
   split <;> split <;> omega
 
 theorem normalized_progress (f : FightInput) (holding : Bool) (h : f.progress ≤ 1000) :
@@ -215,7 +215,6 @@ theorem slack_priority (f : FightInput) (holding : Bool) :
 theorem terminal_land (p : Nat) (broken lost : Bool) :
     terminal p broken lost = .land ↔ broken = false ∧ lost = false ∧ 1000 ≤ p := by
   cases broken <;> cases lost <;> simp [terminal]
-  split <;> simp_all
 
 theorem land_requires_safe_advanced (f : FightInput) (holding broken lost : Bool)
     (ht : f.tutorial = false) (h : (settleFight f holding broken lost).2 = .land) :
@@ -286,17 +285,17 @@ def substeps (elapsed : Nat) : Nat := (elapsed + 3999) / 4000
 
 theorem clamp_frame_bounds (raw : Nat) : 1000 ≤ clampFrame raw ∧ clampFrame raw ≤ 60000 := by
   unfold clampFrame
-  split <;> try split <;> omega
+  split <;> (try split) <;> omega
 
 theorem frame_bounds (raw : Nat) : frameDelta raw ≤ 60000 := by
   have hc := clamp_frame_bounds raw
   unfold frameDelta
-  split <;> try split <;> omega
+  split <;> (try split) <;> omega
 
 theorem frame_positive (raw : Nat) (h : 0 < raw) : 0 < frameDelta raw := by
   have hc := clamp_frame_bounds raw
   unfold frameDelta
-  split <;> try split <;> omega
+  split <;> (try split) <;> omega
 
 /-- Exact equal-step plan: <=15 steps, each <=1/60s; multiplying the
 average step by the number of steps returns the original elapsed time. -/
