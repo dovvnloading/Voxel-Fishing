@@ -1,5 +1,6 @@
 /** Lake presentation math. No renderer, clock, random source or gameplay writes. */
 import { WAVE_SLOTS } from './surface-response.js';
+import { BED_WORLD_SIZE } from './water-habitat.js';
 const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
 export const SHORE_RANGE=18;
 export const LAKE_GRID=Object.freeze({side:192,cell:1,minX:-96,minZ:-116});
@@ -70,7 +71,8 @@ function replaceOnce(source,anchor,replacement){
 }
 export function detailWaterShader(source){
   source=replaceOnce(source,'uniform float alpha;',`uniform float alpha; uniform float uDaylight; uniform sampler2D bankDepth; uniform vec4 lakeBounds;
-    uniform vec4 waveCenters[${WAVE_SLOTS}]; uniform vec4 waveAxes[${WAVE_SLOTS}];`);
+    uniform vec4 waveCenters[${WAVE_SLOTS}]; uniform vec4 waveAxes[${WAVE_SLOTS}];
+    uniform sampler2D lakeBed; uniform vec4 uWaterSeason;`);
   source=replaceOnce(source,'float rf0 = 0.02;','float rf0 = 0.027;');
   source=replaceOnce(source,'100.0, 2.0, 0.5','118.0, 0.24, 0.5');
   // Match the visible crest before evaluating reflection, light and Fresnel.
@@ -97,11 +99,21 @@ export function detailWaterShader(source){
     '    response+=gradient*(q*(1.-abs(q))*4.*wave.w);',
     '  }',
     '}',
-    'vec3 surfaceNormal = normalize(noise.xzy*vec3(1.5,1.,1.5)+vec3(clamp(response.x,-.18,.18)*localFade,0.,clamp(response.y,-.18,.18)*localFade));'
+    'float windLoad=uWaterSeason.x*mix(.66,1.,smoothstep(.25,8.,shore));',
+    'vec3 surfaceNormal = normalize(noise.xzy*vec3(1.5*windLoad,1.,1.5*windLoad)+vec3(clamp(response.x,-.18,.18)*localFade,0.,clamp(response.y,-.18,.18)*localFade));'
   ].join('\n'));
   source=replaceOnce(source,'vec3 scatter =',[
     'float deep=smoothstep(.5,14.,shore);',
     'vec3 shallows=mix(vec3(.10,.19,.13),vec3(.018,.08,.085),deep);',
+    // A single mipmapped substrate sample; angular attenuation preserves
+    // reflection at a grazing view instead of drawing opaque shore decals.
+    `vec4 bed=texture2D(lakeBed,worldPosition.xz/${BED_WORLD_SIZE}.+surfaceNormal.xz*.065);`,
+    'float bedView=(1.-smoothstep(3.,11.,shore))*smoothstep(.28,1.4,shore)*smoothstep(.10,.52,eyeDirection.y)*(1.-smoothstep(38.,100.,distance))*uWaterSeason.y*uDaylight;',
+    'vec3 sediment=mix(vec3(.095,.126,.092),vec3(.22,.21,.135),bed.r);',
+    'vec3 gravel=mix(vec3(.105,.132,.120),vec3(.27,.275,.235),bed.a);',
+    'vec3 vegetation=mix(vec3(.054,.166,.094),vec3(.19,.154,.055),uWaterSeason.w);',
+    'vec3 substrate=mix(mix(sediment,gravel,bed.g),vegetation,bed.b*uWaterSeason.z);',
+    'shallows=mix(shallows,substrate,bedView*.88);',
     'vec3 scatter ='
   ].join('\n'));
   source=replaceOnce(source,'* waterColor;','* mix(waterColor,shallows,.54*uDaylight);');
@@ -187,18 +199,18 @@ export function fishModelScale(cm){return clamp(.12+cm*.014,.20,2.15);}
 
 /** Distinct movement silhouettes for the existing dash/dive/head-shake
  * attacks. No changes to the actual fight, bite odds or rewards. */
-export function fightPose(state,t,cadence,reducedMotion=false){
+export function fightPose(state,t,cadence,reducedMotion=false,style={lift:1,sweep:1,roll:1,pitch:1}){
   const attack=state.fight?.attack,run=state.fight?.move==='run';
   const motion=reducedMotion?.35:1,beat=state.phaseTime*cadence;
   const sway=state.fight?.sway??0,depth=state.fight?.depth??0;
-  const lift=run&&attack==='dive'?0:Math.max(0,Math.sin(beat*.73))*(run?.44:.29)*motion;
+  const lift=run&&attack==='dive'?0:Math.max(0,Math.sin(beat*.73))*(run?.44:.29)*motion*style.lift;
   return {
     y:-.21+lift-depth*.85,
     heading:(sway*.72+Math.sin(beat)*(run&&attack==='shake'?.52:.18))*motion,
-    roll:(.18+lift+(run&&attack==='shake'?Math.sin(beat*3)*.52:0))*motion,
+    roll:(.18+lift+(run&&attack==='shake'?Math.sin(beat*3)*.52:0))*motion*style.roll,
     beat:t*cadence*(run?attack==='shake'?5.2:4:2.9),
     rate:cadence*(run?attack==='shake'?5.2:4:2.9),
-    pitch:(run&&attack==='dive'?.35+depth*.48:-lift*.55)*motion,
-    strength:(run?attack==='dive'?.15:.23:.11)*motion,
+    pitch:(run&&attack==='dive'?.35+depth*.48:-lift*.55)*motion*style.pitch,
+    strength:(run?attack==='dive'?.15:.23:.11)*motion*style.sweep,
   };
 }

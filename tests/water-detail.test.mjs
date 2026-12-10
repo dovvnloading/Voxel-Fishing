@@ -125,6 +125,11 @@ test('water shader anchors match the pinned Three Water material',()=>{
     assert.ok(patched.includes('uniform vec4 waveCenters[8]'));
     assert.ok(patched.includes('uniform vec4 waveAxes[8]'));
     assert.ok(patched.indexOf('response+=gradient')<patched.indexOf('sunLight( surfaceNormal, eyeDirection,'));
+    assert.ok(patched.includes('uniform sampler2D lakeBed; uniform vec4 uWaterSeason;'));
+    assert.ok(patched.includes('texture2D(lakeBed,worldPosition.xz/12.'));
+    assert.ok(patched.indexOf('float windLoad=')<patched.indexOf('sunLight( surfaceNormal, eyeDirection,'));
+    assert.ok(patched.indexOf('float distance = length(worldToEye);')<patched.indexOf('float bedView='));
+    assert.ok(patched.indexOf('vec3 substrate=')<patched.indexOf('vec3 scatter ='));
     assert.ok(patched.includes('float caustic='));
     assert.ok(patched.includes('#include <fog_fragment>'));
     assert.ok(patched.includes('gl_FragColor = vec4( outgoingLight, alpha );'));

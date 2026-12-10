@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { Water } from 'three/addons/objects/Water.js';
 import { createCatchFish } from './catch-fish.js';
+import { BED_TILE_SIZE, makeBedTexture, waterSeason } from './water-habitat.js';
+import { swimStyle, looseLeader } from './tackle-motion.js';
+import { createTackleActor } from './tackle-actor.js';
 import { WAVE_SLOTS, WAKE_VERTEX_CAPACITY, visualRandom, writeWaveSlots, createRetrieveWake, writeRetrieveWake, advanceTailPhase } from './surface-response.js';
 import { buildShoreMap, shoreDistanceAt, waterFootprint, clearWaterPath, detailWaterShader, floatMotion, writeFishingLine, ambientFishPose, ambientRouteClear, fishModelScale, fightPose } from './water-detail.js';
 import { createFishApproach, shadowMask, wakeRibbon, writeWakePositions, bendShadow, SHADOW_LENGTH, SHADOW_WIDTH, MASK_WIDTH, MASK_HEIGHT } from './fish-approach.js';
@@ -33,6 +36,12 @@ export function createLake(scene, mobile = false, groundHeight) {
   const waveAxes=Array.from({length:WAVE_SLOTS},()=>new THREE.Vector4(1,0,1,0));
   water.material.uniforms.waveCenters={value:waveCenters};
   water.material.uniforms.waveAxes={value:waveAxes};
+  const bedTexture=new THREE.DataTexture(makeBedTexture(),BED_TILE_SIZE,BED_TILE_SIZE,THREE.RGBAFormat);
+  bedTexture.wrapS=bedTexture.wrapT=THREE.RepeatWrapping;bedTexture.magFilter=THREE.LinearFilter;
+  bedTexture.minFilter=THREE.LinearMipmapLinearFilter;bedTexture.generateMipmaps=true;bedTexture.needsUpdate=true;
+  const seasonUniform=new THREE.Vector4(1,1,1,0),seasonTarget=new THREE.Vector4();
+  water.material.uniforms.lakeBed={value:bedTexture};
+  water.material.uniforms.uWaterSeason={value:seasonUniform};
   water.material.fragmentShader=detailWaterShader(water.material.fragmentShader);
   // The sky and shore move slowly. Reusing the reflection on alternate frames
   // halves its scene cost while surface normals still animate every frame.
@@ -91,6 +100,11 @@ export function createLake(scene, mobile = false, groundHeight) {
   const block=(w,h,d,c,y)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.45}));m.position.y=y;m.castShadow=true;bobber.add(m);return m;};
   block(.21,.12,.21,'#fff1c8',.075);block(.19,.16,.19,'#e65e3d',.21);block(.025,.32,.025,'#384942',.42);
   const tip=block(.06,.065,.06,'#ffdd86',.6);tip.material.emissive.set('#ffc46b');tip.material.emissiveIntensity=.65;
+  const eyeMaterial=new THREE.MeshStandardMaterial({color:'#b8c6c0',metalness:.6,roughness:.38});
+  const eyeGeometry=new THREE.TorusGeometry(.028,.008,5,10);
+  for(const [y,z] of [[.31,.105],[-.025,0]]){
+    const eye=new THREE.Mesh(eyeGeometry,eyeMaterial);eye.position.set(0,y,z);bobber.add(eye);
+  }
   scene.add(bobber);bobber.visible=false;
   bobber.scale.setScalar(1.37);
   const lineGeo=new THREE.BufferGeometry();lineGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(99),3).setUsage(THREE.DynamicDrawUsage));
@@ -132,7 +146,9 @@ export function createLake(scene, mobile = false, groundHeight) {
   const glintCount=42;
   const glints=new THREE.InstancedMesh(glintGeo,new THREE.MeshBasicMaterial({color:'#f8e9b2',transparent:true,opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}),glintCount);glints.frustumCulled=false;glints.renderOrder=4;glints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(glints);
   const glintSeeds=Array.from({length:glintCount},(_,i)=>({x:Math.sin(i*9.72)*55,z:-15+Math.cos(i*5.18)*60,p:i*3.79}));
-  const hookedFish=createCatchFish(scene),landing=new THREE.Vector3(),flightStart=new THREE.Vector3();
+  const hookedFish=createCatchFish(scene),tackle=createTackleActor(scene),landing=new THREE.Vector3(),flightStart=new THREE.Vector3();
+  const leaderStart=new THREE.Vector3(),leaderEnd=new THREE.Vector3(),diagnosticMouth=new THREE.Vector3();
+  let anatomy=swimStyle(null);
   let lastAmbient=0,lastBobber=0,fishingTime=0,phase='idle',lastNibble=0,lastMove='',lastTwitchAge=null,releaseAge=10;
   const target=new THREE.Vector3(-4,0,-5),castOrigin=new THREE.Vector3();
   const encounter=createFishApproach(),terrainHeight=groundHeight;
@@ -140,7 +156,9 @@ export function createLake(scene, mobile = false, groundHeight) {
   return {
     water,bobber,target,splash,ripple,
     surfaceDiagnostics(){return {activeWaves,waveLimit:water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS,
-      wakePoints:retrieveWake.points.length,wakeTriangles:wakeVerticesUsed/3,peakWakeTriangles,peakActiveWaves,tailPhase};},
+      wakePoints:retrieveWake.points.length,wakeTriangles:wakeVerticesUsed/3,peakWakeTriangles,peakActiveWaves,tailPhase,
+      seasonWater:seasonUniform.toArray(),tackle:tackle.diagnostics(),
+      mouthPosition:phase==='reeling'?hookedFish.mouthWorld(diagnosticMouth)?.toArray()??null:null};},
     approachDiagnostics(){return {mode:approachCue?.mode??null,progress:approachCue?.progress??0,
       distance:approachCue?.distance??null,shadowVisible:hookedShadow.visible,wakeVisible:approachWake.visible,
       shadowOpacity:hookedShadow.visible?hookedShadow.material.opacity:0,wakeOpacity:approachWake.visible?approachWake.material.opacity:0,
@@ -152,10 +170,13 @@ export function createLake(scene, mobile = false, groundHeight) {
     setTarget(x,z){target.set(x,0,z);},
     update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false,paused=false){
       water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;
+      const seasonal=waterSeason(env.season);
+      seasonTarget.set(seasonal.wind,seasonal.clarity,seasonal.plants,seasonal.warmth);
+      seasonUniform.lerp(seasonTarget,dt>0?1-Math.exp(-dt*2.2):1);
       if(!paused)fishingTime+=dt*(reducedMotion?.25:1);
       const terrain=groundHeight??terrainHeight;
       if(state.phase!==phase){
-        if(state.phase==='casting'){castOrigin.copy(rodTip);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;tailPhase=0;peakWakeTriangles=0;peakActiveWaves=0;}
+        if(state.phase==='casting'){castOrigin.copy(rodTip);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);anatomy=swimStyle(state.fish?.id);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;tailPhase=0;peakWakeTriangles=0;peakActiveWaves=0;}
         if(state.phase==='waiting')splash(target.x,target.z,reducedMotion?.35:state.activeRig==='bottom'?.82:state.activeRig==='spinner'?.48:.65);
         if(state.phase==='bite')splash(target.x,target.z,reducedMotion?.28:.55);
         if(state.phase==='reeling'){
@@ -167,9 +188,7 @@ export function createLake(scene, mobile = false, groundHeight) {
         phase=state.phase;
       }
       if(!paused)releaseAge+=dt;
-      const slender=state.fish?.length[1]<22;
-      const trout=/trout|char|salmon/.test(state.fish?.id??'');
-      const cadence=slender?5.3:trout?3.2:2.15;
+      const cadence=anatomy.cadence;
       const active=['casting','waiting','bite','reeling'].includes(state.phase);
       bobber.visible=line.visible=active;
       approachCue=encounter.update({phase:state.phase,desired:state.presentation?.progress,dt,target,
@@ -232,7 +251,7 @@ export function createLake(scene, mobile = false, groundHeight) {
         }
         bobber.rotation.z=pose.tilt;
         // Connect to the float in world space, including its scale and tilt.
-        bobber.localToWorld(lineEnd.set(0,.24,0));
+        bobber.localToWorld(lineEnd.set(0,.31,.105));
         writeFishingLine(lineGeo.attributes.position.array,rodTip,lineEnd,{
           casting,reeling,tension:state.tension,bow:reeling?(state.fight?.sway??0):Math.sin(fishingTime*.75)*motion
         });
@@ -257,7 +276,7 @@ export function createLake(scene, mobile = false, groundHeight) {
       const homeHeading=Math.atan2(castOrigin.z-target.z,target.x-castOrigin.x);
       fightShadow.visible=false;
       if(state.phase==='reeling'){
-        const pose=fightPose(state,fishingTime,cadence,reducedMotion);
+        const pose=fightPose(state,fishingTime,cadence,reducedMotion,anatomy);
         tailPhase=advanceTailPhase(tailPhase,pose.rate,paused?0:dt,reducedMotion);
         hookedFish.swim(bobber.position.x,pose.y,bobber.position.z,homeHeading+pose.heading,
           pose.roll,tailPhase,pose.strength,true,pose.pitch);
@@ -271,13 +290,27 @@ export function createLake(scene, mobile = false, groundHeight) {
       }else if(state.phase==='caught'){
         const arc=Math.min(1,state.phaseTime/1.25);
         hookedFish.swim(landing.x,.12+Math.sin(arc*Math.PI)*.45,landing.z,homeHeading+arc*.52,
-          .22+Math.sin(arc*Math.PI)*.69,fishingTime*5.4,.038,true);
+          .22+Math.sin(arc*Math.PI)*.69,fishingTime*cadence*1.7,.038*anatomy.sweep,true);
       }else{
         const dist=releaseAge*(reducedMotion?1.1:2.45),outward=homeHeading+Math.PI;
         const x=landing.x-Math.cos(outward)*dist,z=landing.z+Math.sin(outward)*dist;
         const visible=releaseAge<1.3&&clearWaterPath(terrain,landing.x,landing.z,x,z,.12);
-        hookedFish.swim(x,.12-releaseAge*.30,z,outward,.16,fishingTime*11,.17,visible);
+        hookedFish.swim(x,.12-releaseAge*.30,z,outward,.16,fishingTime*cadence*3.5,.17*anatomy.sweep,visible);
       }
+      // The main line terminates on the top eye; the separate leader
+      // begins at the bottom eye and follows the real fish snout when hooked.
+      if(active){
+        bobber.localToWorld(leaderStart.set(0,-.025,0));
+        const rig=state.activeRig??'float';
+        const loose=looseLeader(rig,state.phase,state.phaseTime,fishingTime,reducedMotion);
+        const attached=state.phase==='reeling'&&hookedFish.mouthWorld(leaderEnd);
+        if(!attached){
+          const dx=target.x-rodTip.x,dz=target.z-rodTip.z,d=Math.max(.01,Math.hypot(dx,dz));
+          leaderEnd.set(leaderStart.x+(dx*loose.along-dz*loose.across)/d,
+            leaderStart.y-loose.down,leaderStart.z+(dz*loose.along+dx*loose.across)/d);
+        }
+        tackle.update(rig,leaderStart,leaderEnd,loose.spin,Boolean(attached));
+      }else tackle.hide();
       if(fishCount&&!reducedMotion&&t-lastAmbient>3.1){
         const f=ambientFishPose(fishSeeds[Math.floor((t*.73)%fishCount)],t);
         if(shoreDistanceAt(shoreMap,f.x,f.z)>2)ripple(f.x,f.z,1.1,3.6,f.heading,1.35,true);

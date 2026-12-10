@@ -352,6 +352,12 @@ try{
         assertApproachHidden(reducedFight);
         assert.equal(reducedFight.surface.wakeTriangles,0,'reduced-motion retrieval produced a wake');
         assert.ok(reducedFight.surface.activeWaves<=reducedFight.surface.waveLimit);
+        assert.equal(reducedFight.surface.tackle.rig,'spinner');
+        assert.equal(reducedFight.surface.tackle.hooked,true);
+        assert.ok(reducedFight.surface.tackle.attachmentError<.0001);
+        assert.ok(reducedFight.surface.tackle.leaderLength>0);
+        assert.ok(reducedFight.surface.mouthPosition?.every(Number.isFinite));
+        assert.ok(reducedFight.surface.tackle.end.every((v,i)=>Math.abs(v-reducedFight.surface.mouthPosition[i])<.0001),'leader detached from fish mouth');
         assert.ok(await page.locator('#stamina-meter').isVisible());
         assert.equal((await state(page)).closeView,true,'hook should automatically focus the fishing camera');
         await page.keyboard.press('KeyC');
@@ -407,6 +413,8 @@ try{
         assert.ok(surface.peakWakeTriangles>0&&surface.peakWakeTriangles<=152,'normal-motion retrieval wake did not render within its bound');
         assert.ok(surface.peakActiveWaves>0&&surface.peakActiveWaves<=surface.waveLimit,'wave response slots did not activate within quality limit');
         assert.ok(Number.isFinite(surface.tailPhase));
+        assert.equal(surface.tackle.visible,false,'tackle should hide on landing');
+        assert.ok(surface.seasonWater.every(Number.isFinite));
         assert.equal((await state(page)).closeView,true,'landed fish should retain close framing');
         assert.ok(landed.coins>0);assert.equal(landed.coins,landed.catchResult.reward);
         assert.equal(landed.catchResult.expeditionBonus,12);
