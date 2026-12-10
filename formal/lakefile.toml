@@ -1,0 +1,7 @@
+name = "stillwater"
+version = "0.1.0"
+defaultTargets = ["Stillwater"]
+
+[[lean_lib]]
+name = "Stillwater"
+roots = ["Stillwater.Fieldwork"]

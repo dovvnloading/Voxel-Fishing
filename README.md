@@ -67,6 +67,10 @@ npm run build
 
 Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, builds, and deploys to GitHub Pages on each push to `main`. No API keys or backend are needed. All visuals and sounds are procedural; the game makes no third-party asset requests.
 
+### Formal verification
+
+The [Lean 4 fieldwork model](formal/README.md) proves bounded expedition progress, one-time bonuses over arbitrary catch traces, and bounded catch history. A separate CI job checks the proofs and compares the executable specification with the JavaScript implementation. It requires no changes to the browser build.
+
 ### Modules
 
 - `src/world.js` — batched voxel landscape, docks, cabin, angler, wildlife, and seasons.
