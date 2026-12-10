@@ -13,16 +13,16 @@ set_option warningAsError true
 namespace Stillwater.Fieldwork
 
 /-- Count a matching landed catch only while the goal is incomplete. -/
-def countStep (target n : Nat) (matches : Bool) : Nat :=
-  if matches = true ∧ n < target then n + 1 else n
+def countStep (target n : Nat) (eligible : Bool) : Nat :=
+  if eligible = true ∧ n < target then n + 1 else n
 
-theorem countStep_bounds (target n : Nat) (matches : Bool) (h : n ≤ target) :
-    n ≤ countStep target n matches ∧ countStep target n matches ≤ target := by
+theorem countStep_bounds (target n : Nat) (eligible : Bool) (h : n ≤ target) :
+    n ≤ countStep target n eligible ∧ countStep target n eligible ≤ target := by
   unfold countStep
   split <;> omega
 
-theorem countStep_complete (target : Nat) (matches : Bool) :
-    countStep target target matches = target := by
+theorem countStep_complete (target : Nat) (eligible : Bool) :
+    countStep target target eligible = target := by
   simp [countStep]
 
 /-- Distinct progress preserves insertion order. None represents an absent
@@ -156,7 +156,7 @@ structure Catch where
   deriving FromJson
 
 inductive GoalKind where
-  | count (matches : Catch → Bool)
+  | count (eligible : Catch → Bool)
   | distinct (value : Catch → Option String)
 
 structure Goal where
@@ -180,7 +180,7 @@ def Goal.initial (g : Goal) : Progress :=
 
 def Goal.advance (g : Goal) (p : Progress) (c : Catch) : Progress :=
   match g.kind, p with
-  | .count matches, .count n => .count (countStep g.target n (matches c))
+  | .count eligible, .count n => .count (countStep g.target n (eligible c))
   | .distinct value, .distinct xs => .distinct (uniqueStep g.target xs (value c))
   | _, _ => p
 
@@ -207,8 +207,8 @@ theorem goalTrace_sound (g : Goal) (p : Progress) (catches : List Catch)
     (fun s c hs => goalStep_bounds g s c hs) p catches h
 
 private def countGoal (id : String) (target reward : Nat)
-    (matches : Catch → Bool) : Goal :=
-  ⟨id, target, reward, .count matches⟩
+    (eligible : Catch → Bool) : Goal :=
+  ⟨id, target, reward, .count eligible⟩
 
 private def uniqueGoal (id : String) (target reward : Nat)
     (value : Catch → Option String) : Goal :=
