@@ -1,0 +1,41 @@
+name: Lean fieldwork
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'formal/**'
+      - 'src/**'
+      - '.github/workflows/lean-fieldwork.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'formal/**'
+      - 'src/**'
+      - '.github/workflows/lean-fieldwork.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-fieldwork-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          lake-package-directory: formal
+          auto-config: false
+          build: true
+          build-args: --wfail
+          use-github-cache: false
+      - name: Compare the model with JavaScript
+        run: node formal/check.mjs
