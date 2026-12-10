@@ -9,6 +9,12 @@
   --desk: #242324;
   --paper: #faf9f7;
   --soft: #d0ced0;
+  --desk-edge: #706a68;
+  --line: var(--desk-edge);
+  --accent: #b5d4a9;
+  --mint: #b8d8c8;
+  --gold: #e3c289;
+  --ivory: var(--paper);
   --ink: #222124;
   --typewriter: Consolas, 'Courier New', monospace;
   --serif: Georgia, 'Times New Roman', serif;

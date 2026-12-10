@@ -163,12 +163,22 @@ async function enableApproachMotion(page){
   await page.locator('[data-action="close"]').click();
   await nextFrame(page,s=>assert.equal(s.reducedMotion,false));
 }
-async function screenshot(page,name){
-  const png=await page.screenshot({path:output+'/'+name+'.png',animations:'disabled',timeout:90000});
-  const metrics=await page.evaluate(async base64=>{
+async function screenshot(page,name,expectedPhase=null){
+  // A CSS box or healthy context does not prove that a frame is on screen.
+  // Require a committed buffer at the current layout before capturing.
+  await page.waitForFunction(expected=>{
+    const d=window.stillwaterDiagnostics?.(),r=document.querySelector('#scene-viewport').getBoundingClientRect();
+    return d&&(!expected||d.phase===expected)&&d.renderedPhase===d.phase&&Math.abs(d.renderedViewport[0]-r.width)<=1&&Math.abs(d.renderedViewport[1]-r.height)<=1;
+  },expectedPhase,{timeout:90000});
+  const rect=await page.locator('#scene-viewport').boundingBox();
+  assert.ok(rect&&rect.width>0&&rect.height>0);
+  const png=await page.screenshot({path:output+'/'+name+'.png',animations:'disabled',timeout:90000,scale:'css'});
+  const metrics=await page.evaluate(async ({base64,rect})=>{
     const im=new Image();im.src='data:image/png;base64,'+base64;await im.decode();
     const canvas=document.createElement('canvas');canvas.width=96;canvas.height=64;
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0,96,64);
+    // Measure only the actual lake. The desk's text used to make a blank
+    // canvas look healthy in screenshot statistics.
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,rect.x,rect.y,rect.width,rect.height,0,0,96,64);
     const pixels=ctx.getImageData(0,0,96,64).data;
     let lo=255,hi=0,sum=0,squares=0,n=0;
     for(let i=0;i<pixels.length;i+=4){
@@ -176,7 +186,7 @@ async function screenshot(page,name){
       lo=Math.min(lo,value);hi=Math.max(hi,value);sum+=value;squares+=value*value;n++;
     }
     return {range:hi-lo,mean:sum/n,contrast:Math.sqrt(Math.max(0,squares/n-(sum/n)**2))};
-  },png.toString('base64'));
+  },{base64:png.toString('base64'),rect});
   assert.ok(metrics.range>22&&metrics.contrast>5,'blank or nearly uniform scene: '+name+' '+JSON.stringify(metrics));
   return metrics;
 }
@@ -359,13 +369,20 @@ try{
         assert.ok(reducedFight.surface.mouthPosition?.every(Number.isFinite));
         assert.ok(reducedFight.surface.tackle.end.every((v,i)=>Math.abs(v-reducedFight.surface.mouthPosition[i])<.0001),'leader detached from fish mouth');
         assert.ok(await page.locator('#stamina-meter').isVisible());
+        const bars=await page.evaluate(()=>{
+          const style=getComputedStyle(document.querySelector('#stamina-fill'));
+          const label=document.querySelector('#progress-label'),first=label.previousElementSibling;
+          return {fill:style.backgroundColor,fillWidth:parseFloat(style.width),gap:label.getBoundingClientRect().left-first.getBoundingClientRect().right};
+        });
+        assert.ok(bars.fill!=='rgba(0, 0, 0, 0)'&&bars.fillWidth>0,'stamina meter has no visible fill');
+        assert.ok(bars.gap>=4,'retrieval label collides with its percentage');
         assert.equal((await state(page)).closeView,true,'hook should automatically focus the fishing camera');
         await page.keyboard.press('KeyC');
         assert.equal((await state(page)).closeView,false,'C should back out during a fight');
         await page.keyboard.press('KeyC');
         assert.equal((await state(page)).closeView,true,'C should re-enter the close view during a fight');
         await assertDeskControls(page,['#reel-panel','#stamina-meter','#action-button','#cancel-cast']);
-        await page.screenshot({path:output+'/'+name+'-1100x640-fight.png',animations:'disabled',timeout:90000});
+        await screenshot(page,name+'-1100x640-fight','reeling');
         const before=(await state(page)).fishing.progress;
         await page.locator('#action-button').hover();
         await page.mouse.down();
@@ -420,16 +437,21 @@ try{
         assert.equal(landed.catchResult.expeditionBonus,12);
         const bonus=page.locator('.fieldwork-catch-bonus');
         assert.equal(await bonus.innerText(),'FIELDWORK +12'); // receipt uses CSS uppercase
+        // The bonus sits on a light, textured cloth tab, not the dark desk.
+        assert.ok(await bonus.evaluate(node=>getComputedStyle(node).color===getComputedStyle(node.closest('.catch-kicker')).color),'fieldwork bonus must inherit the readable catch badge ink');
         assert.equal(await bonus.getAttribute('aria-label'),'Pier regular: 12 bonus tokens included');
         assert.equal(landed.collection[landed.catchResult.id].count,1);
-        await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]']);
-        await page.screenshot({path:output+'/'+name+'-1100x640-catch.png',animations:'disabled',timeout:90000});
+        await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]'],{fullyVisible:true});
+        const art=await page.locator('.catch-art .fish-art').boundingBox();
+        assert.ok(art&&art.height>=30&&art.width>=40,'compact receipt obscures the fish illustration');
+        await screenshot(page,name+'-1100x640-catch','caught');
         await page.setViewportSize({width:390,height:844});
         await page.waitForFunction(()=>{const r=document.querySelector('#world').getBoundingClientRect();return Math.abs(r.width-390)<1&&Math.abs(r.height-window.stillwaterDiagnostics().viewport[1])<1;});
         await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]','.hud-bottom','.photo-button','#close-view-button'],{fullyVisible:true});
         const receiptOverlap=await page.evaluate(()=>document.querySelector('.catch-card').getBoundingClientRect().bottom-document.querySelector('.hud-bottom').getBoundingClientRect().top);
         assert.ok(receiptOverlap<=1,'Bonus receipt overlaps navigation');
-        await page.screenshot({path:output+'/'+name+'-390x844-bonus-catch.png',animations:'disabled',timeout:90000});
+        assert.ok(await bonus.isVisible(),'fieldwork bonus is missing on the phone receipt');
+        await screenshot(page,name+'-390x844-bonus-catch','caught');
         // The same toggle must remain usable alongside the phone catch receipt.
         await page.locator('#close-view-button').click();
         assert.equal(await page.locator('#close-view-button').getAttribute('aria-pressed'),'false');
@@ -472,7 +494,7 @@ try{
         await page.mouse.up();
         await page.waitForFunction(()=>window.stillwaterDiagnostics?.().fishing.holding===false,null,{timeout:15000});
         await assertDeskControls(page,['#reel-panel','#action-button','#cancel-cast','.hud-bottom','.photo-button','#sound-button'],{fullyVisible:true});
-        await page.screenshot({path:output+'/'+name+'-fight.png',animations:'disabled',timeout:90000});
+        await screenshot(page,name+'-fight','reeling');
         await page.locator('#cancel-cast').click();
         await nextFrame(page,s=>{assert.equal(s.fishing.escapeReason,'cancelled');assertApproachHidden(s);});
       }

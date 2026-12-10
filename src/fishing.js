@@ -2,6 +2,7 @@
 import { castZone, habitatWeight, hookRating, createFight, stepFight, fightSnapshot, fightMessage } from './fight.js';
 import { getRig, isRig, rigWeight, createPresentation, advancePresentation, twitchPresentation, presentationSnapshot } from './angling.js';
 import { normalizeFieldwork, recordFieldCatch } from './fieldwork.js';
+import { phaseStep, samePhase } from './fishing-rules.js';
 export const SAVE_KEY = 'stillwater.save.v1';
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const PERIODS = ['dawn', 'day', 'dusk', 'night'];
@@ -204,6 +205,8 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   }
 
   let phase = 'idle';
+  let phaseRevision = 0;
+  let updating = false;
   let phaseTime = 0;
   let tension = 0;
   let progress = 0;
@@ -222,6 +225,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   let fight = null;
   let size = 0;
   let zone = null;
+  let castDistance;
   let castContext = null;
   let escapeReason = null;
   let lastMessage = 'A little time, a little patience.';
@@ -233,7 +237,19 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     try { storage.setItem(SAVE_KEY, JSON.stringify(saved)); persistenceAvailable = true; }
     catch { persistenceAvailable = false; }
   };
-  const transition = (next) => { phase = next; phaseTime = 0; };
+  const transition = event => {
+    const next = phaseStep(phase, event);
+    if (next === null) throw new Error(`Illegal fishing transition: ${phase} / ${event}`);
+    phase = next;
+    phaseRevision += 1;
+    phaseTime = 0;
+  };
+  // Callbacks may cancel, recast, or resolve synchronously. A phase name alone
+  // cannot distinguish an old encounter from a new one in the same phase.
+  const currentPhase = revision => samePhase(revision, phaseRevision);
+  const copyReceipt = receipt => ({
+    ...receipt, unlocked: [...receipt.unlocked], fieldworkCompleted: [...receipt.fieldworkCompleted],
+  });
 
   function selectFish() {
     const pool=weightedFish({season,period,spot:saved.spot,totalCatches:saved.totalCatches,gear:saved.gear,
@@ -254,7 +270,8 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     catchResult = null;
     fight = null;
     escapeReason = null;
-    zone = castZone(options?.distance);
+    castDistance=Number.isFinite(options?.distance)?options.distance:undefined;
+    zone = castZone(castDistance);
     activeRig = getRig(saved.totalCatches < 2 ? 'float' : saved.rig);
     castContext = { season, period, spot: saved.spot, targetFishId: saved.targetFishId };
     fish = selectFish();
@@ -267,20 +284,20 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     size = (rnd() + rnd()) / 2;
     rush = false;
     lastMessage = 'A small cast. A quiet moment.';
-    transition('casting');
+    transition('cast');
     emit('cast', { spot: saved.spot, zone, rig:activeRig.id });
     return true;
   }
 
-  function hook() {
+  function hook(held = true) {
     if (phase !== 'bite') return false;
     const rating = hookRating(phaseTime, biteDuration);
-    fight = createFight({ fish, size, gear: saved.gear, catches: saved.totalCatches, rating, random: rnd });
+    fight = createFight({ fish, size, gear: saved.gear, catches: saved.totalCatches, rating, random: rnd, distance:castDistance });
     tension = fight.tension;
     progress = fight.progress;
-    holding = true;
+    holding = held;
     lastMessage = rating === 'clean' ? 'Clean hook. Keep a steady pull.' : 'Fish on. Keep a steady pull.';
-    transition('reeling');
+    transition('hook');
     emit('hook', { fish, rating });
     return true;
   }
@@ -291,7 +308,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     saved.streak = 0;
     escapeReason = reason;
     lastMessage = ({ tension:'The line gave way. Release sooner on the next run.', slack:'The hook slipped free. Keep a little tension next time.', missed:'The bite passed. Watch the float for the next one.', cancelled:'The fish swam free. Ready when you are.' })[reason];
-    transition('escaped');
+    transition('escape');
     save();
     emit('escape', { reason, fish });
   }
@@ -334,10 +351,13 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, skillBonus, expeditionBonus:work.bonus, fieldworkCompleted:work.completed.map(goal=>goal.title), ...castContext, targetMatched:castContext.targetFishId===fish.id, rig:activeRig.id, castZone:zone, lureWorked:presentation?.used??false, hookRating: fight?.rating, cleanFight: fight?.clean ?? false, unlocked: unlocked.map(spot => spot.id), resolved: false };
     progress = 1;
     lastMessage = newSpecies ? 'A new page for your field journal.' : personalBest ? 'Your biggest one yet. What a lovely surprise.' : 'One more little story from the lake.';
-    transition('caught');
+    transition('land');
     save(); // Landed fish and rewards survive refresh while the result is open.
-    emit('catch', { ...catchResult, result: { ...catchResult } });
-    emit('reward', { amount: reward, coins: saved.coins });
+    // Snapshot the committed transaction before any listener can mutate state.
+    const receipt = copyReceipt(catchResult);
+    const landedBalance = saved.coins;
+    emit('catch', { ...copyReceipt(receipt), result: copyReceipt(receipt) });
+    emit('reward', { amount: reward, coins: landedBalance });
     for (const spot of unlocked) emit('unlock', { spot });
     if(work.completed.length) emit('fieldwork',{completed:work.completed,bonus:work.bonus});
   }
@@ -347,13 +367,13 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     catchResult.resolved = true;
     catchResult.released = released;
     if (released) saved.released += 1;
-    const result = { ...catchResult };
+    const result = copyReceipt(catchResult);
     lastMessage = released ? 'Back to the lake. The memory is yours to keep.' : 'Safely in your journal. Ready for one more?';
     fish = null;
     fight = null;
     tension = 0;
     progress = 0;
-    transition('idle');
+    transition(released ? 'release' : 'keep');
     save();
     emit(released ? 'release' : 'keep', { result });
     return true;
@@ -375,13 +395,9 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         emit('lure',{result});
         return true;
       }
-      if (phase === 'bite') {
-        const hooked = hook();
-        // A click arrives after pointerup. It hooks the fish but must not leave
-        // the line held; pointer/Space holds use setReeling(true) instead.
-        holding = false;
-        return hooked;
-      }
+      // A click arrives after pointerup; commit the released input before
+      // notifying listeners. A listener may then deliberately change it.
+      if (phase === 'bite') return hook(false);
       // A one-shot click must never latch the reel on. Holds use setReeling.
       if (phase === 'reeling') return false;
       return false;
@@ -408,7 +424,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       if (phase !== 'casting' && phase !== 'waiting') return false;
       fish = null; fight = null; holding = false; rush = false;
       tension = 0; progress = 0; nibbleCount = 0;
-      transition('idle');
+      transition('cancel');
       lastMessage = 'Line retrieved. Try another cast.';
       emit('cancel');
       return true;
@@ -419,35 +435,54 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       return phase === 'reeling';
     },
     update(delta) {
-      if (typeof delta !== 'number' || !Number.isFinite(delta) || delta <= 0) return;
-      // A background-tab pause advances by at most 100 ms, never losing a fish.
-      const dt = Math.min(delta, .1);
-      phaseTime += dt;
-      if (phase === 'casting' && phaseTime >= 1.05) {
-        transition('waiting');
-        emit('splash', { spot: saved.spot });
-      } else if (phase === 'waiting') {
-        advancePresentation(presentation,dt);
-        nibbleAge+=dt;
-        if (nibbleCount === 0 && presentation.elapsed >= waitDuration * .52) { nibbleCount = 1; nibbleAge=0; emit('nibble', { strength: .4 }); }
-        if (nibbleCount === 1 && presentation.elapsed >= waitDuration * .82) { nibbleCount = 2; nibbleAge=0; emit('nibble', { strength: .7 }); }
-        if (presentation.elapsed >= waitDuration) { transition('bite'); emit('bite'); }
-      } else if (phase === 'bite' && phaseTime >= biteDuration) {
-        escape('missed');
-      } else if (phase === 'reeling') {
-        const events = stepFight(fight, dt, holding);
-        tension = fight.tension;
-        progress = fight.progress;
-        rush = fight.move === 'run';
-        for (const type of events) emit(type, { style: fight.profile.label, attack:fight.attack, finalSurge:fight.finalSurge });
-        if (fight.outcome === 'land') land();
-        else if (fight.outcome) escape(fight.outcome);
-      } else if (phase === 'escaped' && phaseTime >= 3.2) {
-        fish = null;
-        fight = null;
-        tension = 0;
-        progress = 0;
-        transition('idle');
+      if (updating || typeof delta !== 'number' || !Number.isFinite(delta) || delta <= 0) return;
+      // A callback can issue commands but cannot integrate a second frame
+      // inside this frame. Always release the guard, including on exceptions.
+      updating = true;
+      try {
+        const revision = phaseRevision;
+        // A background-tab pause advances by at most 100 ms, never losing a fish.
+        const dt = Math.min(delta, .1);
+        phaseTime += dt;
+        if (phase === 'casting' && phaseTime >= 1.05) {
+          transition('splash');
+          emit('splash', { spot: saved.spot });
+        } else if (phase === 'waiting') {
+          advancePresentation(presentation,dt);
+          nibbleAge+=dt;
+          if (nibbleCount === 0 && presentation.elapsed >= waitDuration * .52) {
+            nibbleCount = 1; nibbleAge = 0; emit('nibble', { strength: .4 });
+            if (!currentPhase(revision)) return;
+          }
+          if (nibbleCount === 1 && presentation.elapsed >= waitDuration * .82) {
+            nibbleCount = 2; nibbleAge = 0; emit('nibble', { strength: .7 });
+            if (!currentPhase(revision)) return;
+          }
+          if (presentation.elapsed >= waitDuration) { transition('bite'); emit('bite'); }
+        } else if (phase === 'bite' && phaseTime >= biteDuration) {
+          escape('missed');
+        } else if (phase === 'reeling') {
+          const details=[];
+          stepFight(fight, dt, holding, details);
+          tension = fight.tension;
+          progress = fight.progress;
+          rush = fight.move === 'run';
+          for (const {type,...data} of details) {
+            emit(type,data);
+            // Event listeners may cancel the current encounter synchronously.
+            if (!currentPhase(revision)) return;
+          }
+          if (fight.outcome === 'land') land();
+          else if (fight.outcome) escape(fight.outcome);
+        } else if (phase === 'escaped' && phaseTime >= 3.2) {
+          fish = null;
+          fight = null;
+          tension = 0;
+          progress = 0;
+          transition('expire');
+        }
+      } finally {
+        updating = false;
       }
     },
     setEnvironment(value = {}) {
@@ -467,7 +502,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       holding = false;
       tension = 0;
       progress = 0;
-      transition('idle');
+      transition('spot');
       lastMessage = `A quiet moment at ${next.name}.`;
       save();
       emit('spot', { spot: id, location: next });
@@ -495,7 +530,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       return {
         phase, phaseTime, tension, progress, holding, fish,
         fishLength:phase==='reeling'||phase==='caught'?hookedLength():null,
-        catchResult: catchResult ? { ...catchResult, unlocked: [...catchResult.unlocked], fieldworkCompleted:[...catchResult.fieldworkCompleted] } : null,
+        catchResult: catchResult ? copyReceipt(catchResult) : null,
         coins: saved.coins, totalCatches: saved.totalCatches, released: saved.released,
         collection: Object.fromEntries(Object.entries(saved.collection).map(([id, item]) => [id, { ...item }])),
         fieldwork:saved.fieldwork,

@@ -198,12 +198,16 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         musicDuck.gain.setTargetAtTime(.48,now,.02);
         musicDuck.gain.setTargetAtTime(1,now+.58,.32);
       }
-      if(name==='reel'){
-        const angularSpeed=5+3*(detail.tension||0);
+      if(name==='reel'||name==='drag'){
+        const drag=name==='drag', tackle=detail.fight?.tackle;
+        const angularSpeed=tackle?(drag?tackle.dragRate*14:tackle.reelRate*6):5+3*(detail.tension||0);
+        if(angularSpeed<.25)return;
         if(context.currentTime-lastReel<Math.PI*.25/angularSpeed)return;
         lastReel=context.currentTime;
-        if(!foley.play('reel',actionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025)){
-          tone(145,.036,.028,0,92,'triangle',pan*.46);
+        const level=drag?.12+.09*(detail.tension||0):.23+strength*.07;
+        const rate=drag?.70+angularSpeed*.025:.88+angularSpeed*.025;
+        if(!foley.play('reel',actionBus,level,pan*.46,rate)){
+          tone(drag?110:145,.036,drag?.016:.028,0,drag?73:92,'triangle',pan*.46);
         }
       }else if(name==='splash' || name==='release'){
         if(!foley.play(name,actionBus,name==='release'?1.13:.76,pan))splash(.46,.21,690);
@@ -239,7 +243,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         else if(detail.attack==='shake'){for(let i=0;i<3;i++)tone(i%2?260:350,.08,.024,start+i*.11,190);}
         else{tone(245,.12,.025,start,180);tone(310,.12,.025,start+.15,220);}
       }
-      else if (name === 'recover') tone(523.25,.25,.022,0,440);
+      else if (name === 'recover') {tone(523.25,.25,.022,0,440);if(detail.recoveryBoost>0)tone(659.25,.22,.018,.12,523.25);}
       else if (name === 'cancel') tone(330,.18,.022,0,220);
     },
     update(time) {

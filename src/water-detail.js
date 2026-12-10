@@ -1,5 +1,6 @@
 /** Lake presentation math. No renderer, clock, random source or gameplay writes. */
 import { WAVE_SLOTS } from './surface-response.js';
+import { retrieveRadius } from './tackle-dynamics.js';
 import { BED_WORLD_SIZE } from './water-habitat.js';
 const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
 export const SHORE_RANGE=18;
@@ -134,6 +135,37 @@ export function detailWaterShader(source){
   ].join('\n'));
 }
 
+/** Fixed cast frame, with swept checks from the last wet position.
+ * A bank may shorten motion, but cannot be crossed by a visual teleport.
+ */
+export function resolveFightPosition(terrain,origin,target,previous,progress,lateral){
+  const dx=target.x-origin.x,dz=target.z-origin.z;
+  const distance=Math.max(.01,Math.hypot(dx,dz));
+  const radial=retrieveRadius(distance,progress);
+  const center={x:origin.x+dx/distance*radial,z:origin.z+dz/distance*radial};
+  const desired={x:center.x-dz/distance*lateral,z:center.z+dx/distance*lateral};
+  const from=waterFootprint(terrain,previous.x,previous.z)?previous:target;
+  const clear=p=>clearWaterPath(terrain,from.x,from.z,p.x,p.z);
+  if(clear(desired))return desired;
+  if(clear(center))return center;
+  // Walk the prefix in order. A binary search of full paths can sample
+  // different grid points at each trial and skip a thin intervening bank.
+  const travel=Math.hypot(center.x-from.x,center.z-from.z);
+  const steps=Math.max(1,Math.ceil(travel/.18));
+  const at=t=>({x:from.x+(center.x-from.x)*t,z:from.z+(center.z-from.z)*t});
+  let lo=0;
+  for(let i=1;i<=steps;i++){
+    let hi=i/steps,p=at(hi);
+    if(waterFootprint(terrain,p.x,p.z)){lo=hi;continue;}
+    for(let j=0;j<8;j++){
+      const m=(lo+hi)*.5,q=at(m);
+      if(waterFootprint(terrain,q.x,q.z))lo=m;else hi=m;
+    }
+    return lo*travel<.002?{x:from.x,z:from.z}:at(lo);
+  }
+  return at(lo);
+}
+
 /** All three rigs keep a readable float. Only their visible motion differs. */
 export function floatMotion(state,t,reducedMotion=false){
   const motion=reducedMotion?.35:1,rig=state.activeRig??'float';
@@ -167,18 +199,21 @@ export function floatMotion(state,t,reducedMotion=false){
 
 /** The end points stay attached. Taut line straightens; slack bows sideways
  * and sags, with a bounded amount of movement on long casts. */
-export function writeFishingLine(positions,start,end,{tension=0,casting=false,reeling=false,bow=0}={}){
+export function writeFishingLine(positions,start,end,{tension=0,casting=false,reeling=false,bow=0,vibration=0,phase=0,lineSlack}={}){
   const dx=end.x-start.x,dz=end.z-start.z,d=Math.hypot(dx,dz);
   const slack=1-clamp(tension);
-  const sag=casting?.25:reeling?.035+Math.min(1.05,.12+d*.044)*slack**1.6:Math.min(.68,.18+d*.025);
+  const loadSag=Math.min(1.05,.12+d*.044)*slack**1.6;
+  const extraSlack=Number.isFinite(lineSlack)?Math.min(.35,lineSlack*.8):0;
+  const sag=casting?.25:reeling?.035+loadSag+extraSlack:Math.min(.68,.18+d*.025);
   const lateral=(casting?.10:reeling?.32*slack:.28)*clamp(bow,-1,1);
   const ux=d>.001?-dz/d:0,uz=d>.001?dx/d:0;
   const count=positions.length/3;
   for(let i=0;i<count;i++){
     const f=i/(count-1),curve=i===0||i===count-1?0:Math.sin(f*Math.PI),j=i*3;
-    positions[j]=start.x+dx*f+ux*lateral*curve;
-    positions[j+1]=start.y+(end.y-start.y)*f-sag*curve;
-    positions[j+2]=start.z+dz*f+uz*lateral*curve;
+    const tremor=reeling?Math.sin(phase-f*Math.PI*4)*curve*clamp(vibration)*.045:0;
+    positions[j]=start.x+dx*f+ux*(lateral*curve+tremor);
+    positions[j+1]=start.y+(end.y-start.y)*f-sag*curve+tremor*.5;
+    positions[j+2]=start.z+dz*f+uz*(lateral*curve+tremor);
   }
 }
 
@@ -206,7 +241,7 @@ export function fightPose(state,t,cadence,reducedMotion=false,style={lift:1,swee
   const lift=run&&attack==='dive'?0:Math.max(0,Math.sin(beat*.73))*(run?.44:.29)*motion*style.lift;
   return {
     y:-.21+lift-depth*.85,
-    heading:(sway*.72+Math.sin(beat)*(run&&attack==='shake'?.52:.18))*motion,
+    heading:(sway*.58+clamp((state.fight?.tackle?.swayVelocity??0)*.12,-.45,.45)+Math.sin(beat)*(run&&attack==='shake'?.52:.18))*motion,
     roll:(.18+lift+(run&&attack==='shake'?Math.sin(beat*3)*.52:0))*motion*style.roll,
     beat:t*cadence*(run?attack==='shake'?5.2:4:2.9),
     rate:cadence*(run?attack==='shake'?5.2:4:2.9),
