@@ -5,7 +5,7 @@ import { BED_TILE_SIZE, makeBedTexture, waterSeason } from './water-habitat.js';
 import { swimStyle, looseLeader } from './tackle-motion.js';
 import { createTackleActor } from './tackle-actor.js';
 import { WAVE_SLOTS, WAKE_VERTEX_CAPACITY, visualRandom, writeWaveSlots, createRetrieveWake, writeRetrieveWake, advanceTailPhase } from './surface-response.js';
-import { buildShoreMap, shoreDistanceAt, waterFootprint, clearWaterPath, detailWaterShader, floatMotion, writeFishingLine, ambientFishPose, ambientRouteClear, fishModelScale, fightPose } from './water-detail.js';
+import { buildShoreMap, shoreDistanceAt, waterFootprint, clearWaterPath, detailWaterShader, floatMotion, writeFishingLine, ambientFishPose, ambientRouteClear, fishModelScale, fightPose, resolveFightPosition } from './water-detail.js';
 import { createFishApproach, shadowMask, wakeRibbon, writeWakePositions, bendShadow, SHADOW_LENGTH, SHADOW_WIDTH, MASK_WIDTH, MASK_HEIGHT } from './fish-approach.js';
 
 export function createLake(scene, mobile = false, groundHeight) {
@@ -237,14 +237,9 @@ export function createLake(scene, mobile = false, groundHeight) {
             lastTwitchAge=age;
           }
           if(reeling){
-            const f=state.progress*Math.min(.86,Math.max(0,1-1.7/distance));
-            const sway=(state.fight?.sway||0)*Math.min(1.8,distance*.12)*(1-state.progress*.65)*motion;
-            const nx=target.x-dx*f-dz/distance*sway,nz=target.z-dz*f+dx/distance*sway;
-            // Never jump across a piece of bank to reach another wet point.
-            const previousWet=waterFootprint(terrain,oldX,oldZ);
-            const fromX=previousWet?oldX:target.x,fromZ=previousWet?oldZ:target.z;
-            if(clearWaterPath(terrain,fromX,fromZ,nx,nz)){bobber.position.x=nx;bobber.position.z=nz;}
-            else if(previousWet){bobber.position.x=oldX;bobber.position.z=oldZ;}
+            const lateral=(state.fight?.tackle?.lateralDistance??(state.fight?.sway||0)*Math.min(1.8,distance*.12)*(1-state.progress*.65))*motion;
+            const point=resolveFightPosition(terrain,castOrigin,target,{x:oldX,z:oldZ},state.progress,lateral);
+            bobber.position.x=point.x;bobber.position.z=point.z;
             if(state.fight?.move==='run'&&lastMove!=='run'){const force={dash:.90,dive:.48,shake:1.05}[state.fight.attack]||.75;splash(bobber.position.x,bobber.position.z,force*motion*(state.fight.finalSurge?1.3:1));}
             lastMove=state.fight?.move||'';
           }
@@ -253,7 +248,8 @@ export function createLake(scene, mobile = false, groundHeight) {
         // Connect to the float in world space, including its scale and tilt.
         bobber.localToWorld(lineEnd.set(0,.31,.105));
         writeFishingLine(lineGeo.attributes.position.array,rodTip,lineEnd,{
-          casting,reeling,tension:state.tension,bow:reeling?(state.fight?.sway??0):Math.sin(fishingTime*.75)*motion
+          casting,reeling,tension:state.tension,bow:reeling?(state.fight?.sway??0):Math.sin(fishingTime*.75)*motion,
+          vibration:reducedMotion?0:state.fight?.tackle?.vibration??0,phase:state.fight?.tackle?.phase??0
         });
         lineGeo.attributes.position.needsUpdate=true;
         line.material.color.lerpColors(lineCalm,lineStrained,reeling?THREE.MathUtils.smoothstep(state.tension,.72,1):0);

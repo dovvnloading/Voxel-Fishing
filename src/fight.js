@@ -1,6 +1,7 @@
 /** Pure angling mechanics; all randomness is supplied by the fishing game.
  * Archetypes are independent of rarity, so even common fish have personality.
  */
+import { createTackleDynamics, moveTackle, finishTackle, tackleSnapshot } from './tackle-dynamics.js';
 const clamp = (n, low = 0, high = 1) => Math.max(low, Math.min(high, n));
 const profile = (label, preferredZone, cruise, tell, run, recovery, power, burst, drain, slack, attacks) =>
   Object.freeze({ label, preferredZone, cruise, tell, run, recovery, power, burst, drain, slack, attacks:Object.freeze(attacks) });
@@ -48,7 +49,7 @@ export function hookRating(elapsed, window) {
   return fraction <= .32 ? 'clean' : fraction <= .75 ? 'steady' : 'late';
 }
 
-export function createFight({ fish, size, gear, catches, rating, random }) {
+export function createFight({ fish, size, gear, catches, rating, random, distance }) {
   const p = getFightProfile(fish.id);
   const tutorial = catches < 2;
   const duration=tutorial?Infinity:p.cruise*(.85+random()*.3);
@@ -63,6 +64,7 @@ export function createFight({ fish, size, gear, catches, rating, random }) {
     strain:0, slackTime:0, clean:true, pull:0, sway:0, outcome:null,
     pressure:.5, lastAttack:null, readTime:0, readCorrect:0, lastRead:null, recoveryBoost:0,
   };
+  f.tackle=createTackleDynamics(distance,f.progress,f.tension,gear.line);
   return f;
 }
 
@@ -137,8 +139,9 @@ function advance(f, dt, holding) {
   const lateral=id==='dash'?1:id==='dive'?.25:Math.sin(runFraction*Math.PI*6)*.65;
   const desiredSway = tutorial ? 0 : f.direction * (running ? lateral : move==='tell' ? .25 : 0) * (.35+.65*f.stamina);
   const desiredDepth=running?(id==='dive'?.9:id==='shake'?.18:.12)*Math.sin(runFraction*Math.PI):0;
-  f.sway += (desiredSway-f.sway) * (1-Math.exp(-dt*5));
-  f.depth += (desiredDepth-f.depth)*(1-Math.exp(-dt*5));
+  f.tension+=moveTackle(f.tackle,dt,{sway:desiredSway,depth:desiredDepth,
+    progress:f.progress,tension:f.tension,line:gear.line,tutorial});
+  f.sway=f.tackle.sway;f.depth=f.tackle.depth;
   if (holding) {
     f.tension += dt * (.075 + difficulty*.055) * power * pull * (1-gear.line*.15);
     const sweet = f.tension>=.22 && f.tension<=.72;
@@ -187,6 +190,8 @@ function advance(f, dt, holding) {
   } else if (f.tension < .88) {
     f.strain = Math.max(0,f.strain-dt*2.5);
   }
+  finishTackle(f.tackle,dt,{progress:f.progress,tension:f.tension,pull:f.pull,
+    line:gear.line,holding,running});
   if (f.strain >= .58 + gear.line*.13) f.outcome = 'tension';
   else if (f.security<=0) f.outcome = 'slack';
   else if (f.progress>=1) f.outcome = 'land';
@@ -195,6 +200,7 @@ function advance(f, dt, holding) {
 /** Integrate move boundaries without discarding the remainder of a frame. */
 export function stepFight(f, dt, holding) {
   const events = [];
+  if(!Number.isFinite(dt)||dt<=0)return events;
   let left = dt;
   while (left > 1e-9 && !f.outcome) {
     const step = Math.min(left, f.remaining);
@@ -218,6 +224,7 @@ export function fightSnapshot(f) {
     pull:f.pull, sway:f.sway, depth:f.depth, clean:f.clean,
     attack:f.attack, attackName:f.attack?ATTACKS[f.attack].label:null, finalSurge:f.finalSurge,
     readQuality:f.move==='recover'?f.lastRead:null, recoveryBoost:f.move==='recover'?f.recoveryBoost:0,
+    tackle:tackleSnapshot(f.tackle),
   };
 }
 

@@ -222,6 +222,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   let fight = null;
   let size = 0;
   let zone = null;
+  let castDistance;
   let castContext = null;
   let escapeReason = null;
   let lastMessage = 'A little time, a little patience.';
@@ -254,7 +255,8 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     catchResult = null;
     fight = null;
     escapeReason = null;
-    zone = castZone(options?.distance);
+    castDistance=Number.isFinite(options?.distance)?options.distance:undefined;
+    zone = castZone(castDistance);
     activeRig = getRig(saved.totalCatches < 2 ? 'float' : saved.rig);
     castContext = { season, period, spot: saved.spot, targetFishId: saved.targetFishId };
     fish = selectFish();
@@ -275,7 +277,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   function hook() {
     if (phase !== 'bite') return false;
     const rating = hookRating(phaseTime, biteDuration);
-    fight = createFight({ fish, size, gear: saved.gear, catches: saved.totalCatches, rating, random: rnd });
+    fight = createFight({ fish, size, gear: saved.gear, catches: saved.totalCatches, rating, random: rnd, distance:castDistance });
     tension = fight.tension;
     progress = fight.progress;
     holding = true;
@@ -439,7 +441,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         tension = fight.tension;
         progress = fight.progress;
         rush = fight.move === 'run';
-        for (const type of events) emit(type, { style: fight.profile.label, attack:fight.attack, finalSurge:fight.finalSurge });
+        for (const type of events) emit(type, { style: fight.profile.label, attack:fight.attack, finalSurge:fight.finalSurge, recoveryBoost:fight.recoveryBoost });
         if (fight.outcome === 'land') land();
         else if (fight.outcome) escape(fight.outcome);
       } else if (phase === 'escaped' && phaseTime >= 3.2) {

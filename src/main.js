@@ -259,10 +259,10 @@ function tick(dt){
   syncFishingPeriod();
   visualTime+=dt*(environment.reducedMotion?.25:1);
   const light=lightingAt(environment.hour,environment.season),state=game.getState();
-  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,lake.target);lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused);
-  const pan=soundPosition.copy(lake.target).project(camera).x;
+  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,state.phase==='reeling'?lake.bobber.position:lake.target,{reducedMotion:environment.reducedMotion,paused});lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused);
+  const pan=soundPosition.copy(['waiting','bite','reeling'].includes(state.phase)?lake.bobber.position:lake.target).project(camera).x;
   audio.setEnvironment({night:light.night,wind:light.wind,spot:state.spot,season:light.season,pan});
-  audio.update(elapsed);if(state.holding && !paused)audio.event('reel',state);
+  audio.update(elapsed);if(!paused&&state.phase==='reeling'){if(state.holding)audio.event('reel',state);else if(state.fight?.tackle?.dragRate>.06)audio.event('drag',state);}
   if(!environment.photoMode&&(environment.closeView||framedClose)){
     const spot=world.spots.find(s=>s.id===state.spot);
     if(spot)frameSpot(spot,state);

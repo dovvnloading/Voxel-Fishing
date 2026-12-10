@@ -459,7 +459,7 @@ export function createUI(callbacks = {}) {
       const fight = state.fight;
       if (fight) {
         const stamina = Math.round(clamp(fight.stamina)*100);
-        const move = fight.finalSurge ? 'Final surge · '+(fight.attackName||'Run') : {cruise:'Steady',tell:(fight.attackName||'Run')+' incoming',run:fight.attackName||'Running',recover:'Recovering'}[fight.move];
+        const move = fight.finalSurge ? 'Final surge · '+(fight.attackName||'Run') : {cruise:'Steady',tell:(fight.attackName||'Run')+' incoming',run:fight.attackName||'Running',recover:fight.recoveryBoost>0?'Opening · reel':'Recovering'}[fight.move];
         const tip = tension>=94?'Release now':tension>76?'Ease off':fight.slackWarning?'Reel in slack':tension>=22?'Safe pull':'Light tension';
         setText(dom['action-subtitle'],state.message);
         setText(dom['fight-style'],fight.tutorial?'Learning the rhythm':fight.style);

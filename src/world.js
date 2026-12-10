@@ -713,7 +713,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   }
 
   const smokeDummy = new THREE.Object3D();
-  function update(t, dt, env = {}, state = {}, target) {
+  function update(t, dt, env = {}, state = {}, target, motion = {}) {
     if (env.season && env.season !== currentSeason) setSeason(env.season);
     mountains.update(env);forest.update(env);
     const night = env.night ?? (1 - (env.daylight ?? 1));
@@ -728,13 +728,15 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     const windup=Math.sin(Math.PI*Math.min(1,castTime/.27));
     const forward=Math.sin(Math.PI*THREE.MathUtils.clamp((castTime-.2)/.77,0,1));
     const load=fighting?state.tension*(.87+.21*(state.fight?.pull??Number(state.rush))):forward*.47;
-    bend=THREE.MathUtils.damp(bend,load,12,dt);
+    const tackle=fighting?state.fight?.tackle:null;
+    bend=tackle?tackle.rodBend:THREE.MathUtils.damp(bend,load,12,dt);
+    const quiver=motion.reducedMotion?0:(tackle?.rodVibration??0)*.035;
     const aim=target?Math.atan2(player.position.x-target.x,player.position.z-target.z):currentSpot.facing;
     const turn=Math.atan2(Math.sin(aim-player.rotation.y),Math.cos(aim-player.rotation.y));
     player.rotation.y+=turn*(1-Math.exp(-7*dt));
     const lift=fighting?.18+state.tension*.30:0;
     rodArm.rotation.x=windup*1.02-forward*.48+lift+Math.sin(t*1.7)*.022;
-    if(fighting&&state.holding)reel.rotation.x+=dt*(5+state.tension*3);
+    if(fighting&&state.holding&&!motion.paused)reel.rotation.x+=dt*(tackle?Math.max(.5,tackle.reelRate*6):5+state.tension*3);
     reel.updateMatrix();rodArm.updateMatrix();
     wrist.copy(crankGrip.position).applyMatrix4(reel.matrix).applyMatrix4(rodArm.matrix);
     elbow.lerpVectors(shoulder,wrist,.45);
@@ -743,10 +745,10 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     poseLimb(upperSleeve,shoulder,elbow);poseLimb(cuff,elbow,wrist);
     for(let i=0;i<rodVertices.count;i++){
       const j=i*3,flex=THREE.MathUtils.clamp((-restRod[j+2]-.20)/2.53,0,1)**2;
-      rodVertices.setXYZ(i,restRod[j],restRod[j+1]-flex*bend*.91,restRod[j+2]-flex*bend*.20);
+      rodVertices.setXYZ(i,restRod[j],restRod[j+1]-flex*(bend*.91+quiver),restRod[j+2]-flex*bend*.20);
     }
     rodVertices.needsUpdate=true;
-    localRodTip.copy(restTip);localRodTip.y-=bend*.91;localRodTip.z-=bend*.20;
+    localRodTip.copy(restTip);localRodTip.y-=bend*.91+quiver;localRodTip.z-=bend*.20;
     player.updateMatrixWorld(true);
     rodTip.copy(localRodTip).applyMatrix4(rodArm.matrixWorld);
     for (let i = 0; i < smokeCount; i++) {

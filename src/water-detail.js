@@ -134,6 +134,27 @@ export function detailWaterShader(source){
   ].join('\n'));
 }
 
+/** Fixed cast frame, with swept checks from the last wet position.
+ * A bank may shorten motion, but cannot be crossed by a visual teleport.
+ */
+export function resolveFightPosition(terrain,origin,target,previous,progress,lateral){
+  const dx=target.x-origin.x,dz=target.z-origin.z;
+  const distance=Math.max(.01,Math.hypot(dx,dz));
+  const f=clamp(progress)*Math.min(.86,Math.max(0,1-1.7/distance));
+  const center={x:target.x-dx*f,z:target.z-dz*f};
+  const desired={x:center.x-dz/distance*lateral,z:center.z+dx/distance*lateral};
+  const from=waterFootprint(terrain,previous.x,previous.z)?previous:target;
+  const clear=p=>clearWaterPath(terrain,from.x,from.z,p.x,p.z);
+  if(clear(desired))return desired;
+  if(clear(center))return center;
+  let lo=0,hi=1;
+  for(let i=0;i<9;i++){
+    const m=(lo+hi)*.5,p={x:from.x+(center.x-from.x)*m,z:from.z+(center.z-from.z)*m};
+    if(clear(p))lo=m;else hi=m;
+  }
+  return {x:from.x+(center.x-from.x)*lo,z:from.z+(center.z-from.z)*lo};
+}
+
 /** All three rigs keep a readable float. Only their visible motion differs. */
 export function floatMotion(state,t,reducedMotion=false){
   const motion=reducedMotion?.35:1,rig=state.activeRig??'float';
@@ -167,7 +188,7 @@ export function floatMotion(state,t,reducedMotion=false){
 
 /** The end points stay attached. Taut line straightens; slack bows sideways
  * and sags, with a bounded amount of movement on long casts. */
-export function writeFishingLine(positions,start,end,{tension=0,casting=false,reeling=false,bow=0}={}){
+export function writeFishingLine(positions,start,end,{tension=0,casting=false,reeling=false,bow=0,vibration=0,phase=0}={}){
   const dx=end.x-start.x,dz=end.z-start.z,d=Math.hypot(dx,dz);
   const slack=1-clamp(tension);
   const sag=casting?.25:reeling?.035+Math.min(1.05,.12+d*.044)*slack**1.6:Math.min(.68,.18+d*.025);
@@ -176,9 +197,10 @@ export function writeFishingLine(positions,start,end,{tension=0,casting=false,re
   const count=positions.length/3;
   for(let i=0;i<count;i++){
     const f=i/(count-1),curve=i===0||i===count-1?0:Math.sin(f*Math.PI),j=i*3;
-    positions[j]=start.x+dx*f+ux*lateral*curve;
-    positions[j+1]=start.y+(end.y-start.y)*f-sag*curve;
-    positions[j+2]=start.z+dz*f+uz*lateral*curve;
+    const tremor=reeling?Math.sin(phase-f*Math.PI*4)*curve*clamp(vibration)*.045:0;
+    positions[j]=start.x+dx*f+ux*(lateral*curve+tremor);
+    positions[j+1]=start.y+(end.y-start.y)*f-sag*curve+tremor*.5;
+    positions[j+2]=start.z+dz*f+uz*(lateral*curve+tremor);
   }
 }
 
@@ -206,7 +228,7 @@ export function fightPose(state,t,cadence,reducedMotion=false,style={lift:1,swee
   const lift=run&&attack==='dive'?0:Math.max(0,Math.sin(beat*.73))*(run?.44:.29)*motion*style.lift;
   return {
     y:-.21+lift-depth*.85,
-    heading:(sway*.72+Math.sin(beat)*(run&&attack==='shake'?.52:.18))*motion,
+    heading:(sway*.58+clamp((state.fight?.tackle?.swayVelocity??0)*.12,-.45,.45)+Math.sin(beat)*(run&&attack==='shake'?.52:.18))*motion,
     roll:(.18+lift+(run&&attack==='shake'?Math.sin(beat*3)*.52:0))*motion*style.roll,
     beat:t*cadence*(run?attack==='shake'?5.2:4:2.9),
     rate:cadence*(run?attack==='shake'?5.2:4:2.9),
