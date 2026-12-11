@@ -58,6 +58,30 @@ export function describePeriod(period) {
   return { dawn: 'Early light', day: 'Sunlit hours', dusk: 'Golden hour', night: 'Under the stars' }[period] || 'Sunlit hours';
 }
 
+// Format the catalog's rules for the journal. Discovery is checked by the caller.
+function humanList(items) {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
+export function habitatNote(fishId) {
+  const fish = FISH.find(item => item.id === fishId);
+  if (!fish) return '';
+  const spots = humanList(fish.spots.map(id => SPOTS.find(spot => spot.id === id).name));
+  let seasons = humanList(fish.seasons);
+  if (fish.seasons.length === SEASONS.length) {
+    seasons = 'year-round';
+  } else if (fish.seasons.length === SEASONS.length - 1) {
+    // Three seasons form a continuous range, including across the year boundary.
+    const missing = SEASONS.findIndex(season => !fish.seasons.includes(season));
+    seasons = `${SEASONS[(missing + 1) % SEASONS.length]} to ${SEASONS[(missing + SEASONS.length - 1) % SEASONS.length]}`;
+  }
+  const periods = fish.periods.length === PERIODS.length
+    ? 'any time'
+    : humanList(fish.periods.map(period => period === 'day' ? 'daytime' : period));
+  return [spots, seasons, periods].join(' · ');
+}
+
 export function availableFish({ season = 'summer', period = 'day', spot = 'willow' } = {}) {
   return FISH.filter(fish => fish.seasons.includes(season) && fish.periods.includes(period) && fish.spots.includes(spot));
 }
