@@ -14,6 +14,43 @@ export const RIDGES = [
    profile:[[-262,-38,0],[-226,-72,16],[-192,-96,22],[-165,-124,29],[-132,-140,25],[-103,-148,33],[-75,-143,22],[-45,-151,23],[-14,-144,18],[19,-147,23],[48,-151,29],[78,-144,20],[111,-130,24],[145,-112,26],[181,-88,16],[218,-58,9],[252,-35,0]]}
 ];
 
+// Horizontal world-space distance from the main camera. Only crowns already
+// classified as distant by placement are eligible; the shore never changes.
+export const FOLIAGE_LOD_DISTANCE=Object.freeze({high:120,balanced:100,low:80});
+export function selectFoliageLOD(distance,quality='high',distant=true){
+  if(!distant)return 'near';
+  const cutoff=Object.hasOwn(FOLIAGE_LOD_DISTANCE,quality)?
+    FOLIAGE_LOD_DISTANCE[quality]:FOLIAGE_LOD_DISTANCE.high;
+  return distance>=cutoff?'coarse':'far';
+}
+
+// main.js already publishes the three quality levels to the atmosphere's
+// sky uniform (1, .5, 0). Read that existing setting before scene traversal,
+// not from devicePixelRatio (which cannot distinguish all three tiers).
+// Water renders this same scene recursively: keep the outer camera's
+// instance lists intact until its reflection and main pass have finished.
+export function installFoliageView(group,setView){
+  const scene=group.parent;
+  if(!scene?.isScene)return;
+  const before=scene.onBeforeRender,after=scene.onAfterRender;
+  const cameraPosition=new THREE.Vector3();
+  let depth=0;
+  scene.onBeforeRender=function(renderer,renderScene,camera,...rest){
+    before.call(this,renderer,renderScene,camera,...rest);
+    if(depth++!==0)return;
+    const sky=scene.children.find(child=>child.renderOrder===-20 &&
+      child.material?.uniforms?.uQuality);
+    const value=sky?.material.uniforms.uQuality.value;
+    const quality=value===0?'low':value===.5?'balanced':'high';
+    camera.getWorldPosition(cameraPosition);
+    setView(cameraPosition,quality);
+  };
+  scene.onAfterRender=function(...args){
+    depth=Math.max(0,depth-1);
+    after.apply(this,args);
+  };
+}
+
 const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b,x));
 const mix = (a,b,t) => a+(b-a)*t;
 const smooth = x => { x=clamp(x); return x*x*(3-2*x); };
