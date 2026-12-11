@@ -1,7 +1,7 @@
 import { icon, switchButton } from './shared.js';
+import { seasons, periods } from './hud-data.js';
 
-export const seasons = [{id:'spring',name:'Spring',icon:'flower',note:'New beginnings'},{id:'summer',name:'Summer',icon:'sun',note:'Long, warm days'},{id:'autumn',name:'Autumn',icon:'leaf',note:'Golden & quiet'},{id:'winter',name:'Winter',icon:'snow',note:'A softer world'}];
-export const periods = [{id:'dawn',name:'First light',icon:'dawn',note:'06:30'},{id:'day',name:'Daylight',icon:'sun',note:'12:00'},{id:'golden',name:'Golden hour',icon:'sunset',note:'17:30'},{id:'night',name:'After dark',icon:'moon',note:'23:00'}];
+export { seasons, periods } from './hud-data.js';
 
 export function environmentContent(environment) {
   const period = environment.period === 'dusk' ? 'golden' : environment.period;

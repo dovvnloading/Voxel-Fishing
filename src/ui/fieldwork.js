@@ -2,18 +2,12 @@ import { FISH, SPOTS, fishingForecast, discoveryPlan, speciesChance, speciesPlan
 import { expeditionSummary } from '../fieldwork.js';
 import { CAST_LABELS, getRig } from '../angling.js';
 import { cap, esc, fishIllustration, icon } from './shared.js';
+import { chanceLabel, forecastOptions } from './hud-data.js';
 
-export const chanceLabel=value=>{
-  const percent=Math.max(0,Math.min(100,value*100));
-  return percent>0&&percent<.1?'<0.1%':percent>99.9&&percent<100?'>99.9%':percent.toFixed(percent%1===0?0:1)+'%';
-};
+export { chanceLabel, forecastOptions } from './hud-data.js';
+export { fieldworkLink } from './fieldwork-link.js';
+
 const lightLabel=id=>({dawn:'First light',day:'Daylight',dusk:'Golden hour',night:'After dark'}[id]||cap(id));
-export const forecastOptions=(state,environment)=>({...state,season:environment.season,period:environment.period==='golden'?'dusk':environment.period,zone:environment.castRange||null});
-export function fieldworkLink(state) {
-  const goals=expeditionSummary(state.fieldwork);
-  return '<button class="fieldwork-entry" data-panel="fieldwork"><span>'+icon('book')+
-    '<span><strong>Fieldwork</strong><small>Expeditions, forecast & recent catches</small></span></span><span class="fieldwork-entry-count">'+goals.filter(goal=>goal.complete).length+' / '+goals.length+icon('chevron')+'</span></button>';
-}
 function expeditionCard(goal) {
   return '<article class="fieldwork-goal'+(goal.complete?' complete':'')+'"><div class="fieldwork-goal-heading"><h3>'+esc(goal.title)+'</h3><span>'+
     (goal.complete?'Recorded':('+'+goal.reward+' tokens'))+'</span></div><p>'+esc(goal.description)+'</p><div class="fieldwork-progress"><progress max="'+goal.target+

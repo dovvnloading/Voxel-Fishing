@@ -1,6 +1,6 @@
 import { SPOTS } from '../fishing.js';
 import { artUrl, esc, icon } from './shared.js';
-import { fieldworkLink } from './fieldwork.js';
+import { fieldworkLink } from './fieldwork-link.js';
 
 export function placesContent(state) {
   return `${fieldworkLink(state)}<div class="places-list">${SPOTS.map(spot => {
