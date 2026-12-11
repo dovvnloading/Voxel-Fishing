@@ -310,8 +310,13 @@ try{
         await page.getByRole('button',{name:'Open settings'}).click();
         // A settings refresh must not detach the dialog's close button.
         const settingsClose=await page.locator('[data-action="close"]').elementHandle();
-        await page.locator('[data-quality="low"]').click();
+        // On the full-size software-rendered scene the quality change can stall
+        // the browser while render targets/shaders settle. Use the same bounded
+        // budget as nextFrame; keep real click actionability and navigation waits.
+        const gentle=page.locator('[data-quality="low"]');
+        await gentle.click({timeout:90000});
         await nextFrame(page,s=>assert.equal(s.quality,'low'));
+        assert.equal(await gentle.getAttribute('aria-pressed'),'true','Gentle quality button did not reflect the applied setting');
         assert.ok(await settingsClose.evaluate(button=>button.isConnected&&button===document.querySelector('#game-dialog .dialog-close')),'Settings refresh replaced the close button');
         await settingsClose.dispose();
         await page.locator('[data-action="close"]').click();
