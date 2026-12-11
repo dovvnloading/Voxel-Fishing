@@ -9,3 +9,7 @@ export const speciesCount = (state) => Object.keys(state.collection || {}).filte
 export function fishIllustration(fish = {}, muted = false) {
   return `<img class="fish-art${muted?' mystery':''}" src="${artUrl('fish',fish.id)}" alt="${esc(muted?'Undiscovered fish silhouette':fish.name || 'Fish')}" draggable="false">`;
 }
+
+export function switchButton(action, checked, label) {
+  return `<button class="switch" role="switch" aria-checked="${!!checked}" aria-label="${esc(label)}" data-action="${action}">${checked?'On':'Off'}</button>`;
+}
