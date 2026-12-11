@@ -11,6 +11,7 @@ export const SKY_VERTEX = `
 export const SKY_FRAGMENT = `
   varying vec3 vSkyWorld;
   uniform float uTime,uNight,uDaylight,uTwilight,uQuality;
+  uniform float uAuroraHalfWidth,uAuroraHeight,uAuroraIntensity;
   uniform vec3 uZenith,uHorizon,uSun,uSolarDirection,uMoonDirection,uAirColor;
   const float PI=3.14159265359;
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
@@ -57,21 +58,23 @@ export const SKY_FRAGMENT = `
   }
   vec3 auroraRibbon(float az,float y,float offset){
     float phase=az*2.5+offset*7.;
-    float base=.238+offset+sin(phase+uTime*.014)*.043
-              +sin(az*6.8+offset*18.-uTime*.012)*.021;
+    // A low, shallow curtain above the northern ridge, not a zenith wash.
+    float base=.265+offset+sin(phase+uTime*.014)*.018
+              +sin(az*6.8+offset*18.-uTime*.012)*.009;
     float h=y-base;
-    float edge=smoothstep(-.013,.010,h);
-    float falloff=exp(-max(h,0.)*12.);
+    float edge=smoothstep(-.014,.006,h);
+    float falloff=exp(-max(h,0.)*20.);
     float flow=az+sin(az*8.+offset*6.+uTime*.013)*.026;
     float fold=valueNoise(vec2(flow*38.+offset*29.,uTime*.021))*.62
               +valueNoise(vec2(flow*96.-uTime*.028,offset*42.))*.38;
     float striation=pow(fold,1.5);
     if(uQuality>.5)striation=mix(striation,pow(valueNoise(vec2(flow*148.,offset*46.+uTime*.022)),2.),.21);
-    float arcs=smoothstep(-1.55,-.96,az)*(1.-smoothstep(.65,1.35,az));
-    float top=1.-smoothstep(.43,.64,y);
-    float hem=exp(-abs(h)*76.)*.20;
-    vec3 tint=mix(vec3(.025,.54,.26),vec3(.26,.16,.48),smoothstep(.028,.20,h));
-    return tint*(edge*falloff+hem)*(.20+.80*striation)*arcs*top;
+    // Both ribbons share a finite azimuth envelope, including on low quality.
+    float arcs=1.-smoothstep(uAuroraHalfWidth*.5,uAuroraHalfWidth,abs(az+.74));
+    float top=1.-smoothstep(uAuroraHeight*.30,uAuroraHeight,h);
+    float hem=exp(-abs(h)*100.)*.14;
+    vec3 tint=mix(vec3(.025,.54,.26),vec3(.26,.16,.48),smoothstep(.012,uAuroraHeight*.8,h));
+    return tint*(falloff+hem)*edge*top*(.20+.80*striation)*arcs;
   }
   void main(){
     vec3 d=normalize(vSkyWorld-cameraPosition);
@@ -102,11 +105,13 @@ export const SKY_FRAGMENT = `
         float dust=fbm(d.xz*8.+d.y*5.);
         col+=vec3(.07,.09,.13)*band*dust*visible*.32;
       }
-      float az=atan(d.x,-d.z);
-      vec3 aurora=auroraRibbon(az,y,0.)*.82;
-      if(uQuality>.1)aurora+=auroraRibbon(az+.17,y,.071)*.46;
-      float curtainGap=smoothstep(.22,.71,valueNoise(vec2(az*3.7+4.,.6)));
-      col+=aurora*night*(.018+.074*curtainGap)*smoothstep(.035,.12,y);
+      if(uAuroraIntensity>0.){
+        float az=atan(d.x,-d.z);
+        vec3 aurora=auroraRibbon(az,y,0.);
+        if(uQuality>.1)aurora=mix(aurora,auroraRibbon(az,y,.027),.28);
+        float curtainGap=smoothstep(.22,.71,valueNoise(vec2(az*3.7+4.,.6)));
+        col+=aurora*uAuroraIntensity*(.55+.45*curtainGap);
+      }
 
       // The visible moon uses exactly the same direction as the night light.
       vec3 right=normalize(cross(vec3(0.,1.,0.),uMoonDirection));
@@ -117,10 +122,12 @@ export const SKY_FRAGMENT = `
       float mare=fbm(m*3.8+vec2(4.2,7.1));
       float maria=smoothstep(.29,.61,mare);
       float crater=valueNoise(m*17.+9.6);
-      float lunarDetail=.68+.29*maria+.035*crater;
-      float limb=.78+.22*sqrt(max(0.,1.-mr*mr));
+      float lunarDetail=.50+.40*maria+.045*crater;
+      float limb=.74+.26*sqrt(max(0.,1.-mr*mr));
       col+=vec3(.40,.58,.90)*(pow(lunar,110.)*.016+pow(lunar,1100.)*.028)*night;
-      col=mix(col,vec3(.95,.98,1.)*lunarDetail*limb*1.75,moonMask*night);
+      // Leave headroom before the shared filmic output pass; the maria
+      // and limb should remain readable rather than converge on white.
+      col=mix(col,vec3(.86,.92,1.)*lunarDetail*limb*1.05,moonMask*night);
     }
 
     // Two altitude-separated cloud fields. Perspective projection makes
