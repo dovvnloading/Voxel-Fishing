@@ -1,11 +1,22 @@
 import * as THREE from 'three';
 import { AERIAL_PERSPECTIVE, CLEAR_AIR_DENSITY } from './atmosphere.js';
+import { treeCrownVariation, installAlderVariation } from './broadleaf.js';
 
 export const CROWN_SPECIES = [
   {name:'silver fir',height:10.6,width:.55,base:.14,tiers:10},
   {name:'blue spruce',height:9.4,width:.66,base:.12,tiers:11},
   {name:'old pine',height:8.9,width:.83,base:.32,tiers:8}
 ];
+
+// Different crown profiles, not just different branch noise. Keep the same
+// envelope topology for all profiles at each distance level.
+const CROWN_PROFILES=[
+  {spread:1,base:0,taper:0,lean:1,phase:0,asymmetry:0},
+  {spread:.88,base:-.025,taper:.14,lean:.7,phase:.45,asymmetry:0},
+  {spread:1.04,base:.06,taper:-.14,lean:1.4,phase:1.1,asymmetry:.06},
+  {spread:1,base:.025,taper:.02,lean:1.7,phase:1.7,asymmetry:.26}
+];
+export const CONIFER_VARIANTS=CROWN_PROFILES.length;
 
 const W=48,H=76,D=48;
 const address=(x,y,z)=>x+W*(y+H*z);
@@ -16,12 +27,12 @@ const cache=new Map();
 // Branches and their side shoots are sculpted into the same occupied lattice.
 // Air between forks is preserved through every view, the light and reflection.
 function grow(kind,variant){
-  const key=kind*4+variant;
+  const key=kind*CONIFER_VARIANTS+variant;
   if(cache.has(key))return cache.get(key);
-  const spec=CROWN_SPECIES[kind],density=new Uint8Array(W*H*D);
+  const spec=CROWN_SPECIES[kind],profile=CROWN_PROFILES[variant],density=new Uint8Array(W*H*D);
   let seed=7231+kind*691+variant*31;
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  const lean=(rand()-.5)*(kind===2?4:2);
+  const lean=(rand()-.5)*(kind===2?4:2)*profile.lean;
   const trunkX=y=>W*.50+lean*(y/H)**2;
   const trunkZ=y=>D*.5+1.2*Math.sin(y/H*3+variant)*y/H;
   function brush(x,y,z,rx,ry,rz,value){
@@ -38,15 +49,15 @@ function grow(kind,variant){
     const radius=1.0+1.30*(1-y/H)**1.5;
     brush(trunkX(y),y,trunkZ(y),radius,1.4,radius,13);
   }
-  const bottom=spec.base*H, pitch=(H-bottom-3)/spec.tiers;
+  const bottom=(spec.base+profile.base)*H, pitch=(H-bottom-3)/spec.tiers;
   for(let tier=0;tier<spec.tiers;tier++){
     const f=tier/spec.tiers, root=bottom+(tier+.28)*pitch;
-    const radius=(W*.43)*(1-f)**(kind===2?.58:.83);
+    const radius=(W*.43)*profile.spread*(1-f)**((kind===2?.58:.83)+profile.taper);
     const branches=Math.round((kind===2?7:10)*(1-.44*f));
-    const phase=tier*2.4+rand()*.85;
+    const phase=tier*2.4+rand()*.85+profile.phase;
     for(let j=0;j<branches;j++){
       const a=phase+(j+rand()*.48)*TAU/branches;
-      const length=radius*(.66+rand()*.34);
+      const length=radius*(.66+rand()*.34)*(1-profile.asymmetry*(.5+.5*Math.cos(a-profile.phase)));
       const drop=(kind===2?.15:.27)*length*(.7+rand()*.65);
       const rise=kind===2?length*.21:length*.05;
       const base=root+(rand()-.5)*pitch*.9;
@@ -105,7 +116,7 @@ function grow(kind,variant){
 
 export function prepareConifers(){
   for(let kind=0;kind<CROWN_SPECIES.length;kind++){
-    for(let variant=0;variant<3;variant++)grow(kind,variant);
+    for(let variant=0;variant<CONIFER_VARIANTS;variant++)grow(kind,variant);
   }
 }
 
@@ -149,7 +160,7 @@ const vertexShader=`
   varying vec3 startPoint,rayVector;
   flat varying mat4 treeToClip;
   flat varying vec3 localSun;
-  flat varying float variation;
+  flat varying vec3 variation;
   flat varying vec2 treeElevation;
   uniform vec3 sunDirection;
   void main(){
@@ -160,7 +171,7 @@ const vertexShader=`
     mat4 invView=inverse(viewTree);
     rayVector=projectionMatrix[3][3]==1. ? mat3(invView)*vec3(0.,0.,-1.) : position-invView[3].xyz;
     localSun=normalize(mat3(inverse(tree))*sunDirection);
-    variation=instanceColor.r;
+    variation=instanceColor;
     treeElevation=vec2(tree[3].y, tree[1].y);
     gl_Position=treeToClip*vec4(position,1.);
   }`;
@@ -170,7 +181,7 @@ const fragmentShader=`
   varying vec3 startPoint,rayVector;
   flat varying mat4 treeToClip;
   flat varying vec3 localSun;
-  flat varying float variation;
+  flat varying vec3 variation;
   flat varying vec2 treeElevation;
   uniform sampler3D cells;
   uniform sampler2D needleMap;
@@ -220,7 +231,7 @@ const fragmentShader=`
           float leaf=step(.12,sampleCell.b);
           vec3 needle=mix(vec3(.012,.029,.015),tipColor,clamp(sampleCell.b*.94,0.,1.));
           needle*=species==1.?vec3(.75,.93,1.13):(species==0.?vec3(.93,1.,.87):vec3(1.10,.91,.76));
-          vec3 base=mix(vec3(.077,.044,.024),needle,leaf)*variation;
+          vec3 base=mix(vec3(.077,.044,.024)*variation.g,needle*variation,leaf);
           #ifdef HAS_NEEDLES
             float grain=dot(textureLod(needleMap,vec2(hit.x+hit.z,hit.y)*4.,2.).rgb,vec3(.21,.72,.07));
             base*=.81+clamp(grain*1.55,0.,.40);
@@ -255,6 +266,7 @@ const fragmentShader=`
 
 export function createConiferForest(group,surfaces={}){
   const entries=new Map();
+  installAlderVariation(group);
   const environment={
     winter:{value:0},daylight:{value:1},sunDirection:{value:new THREE.Vector3(-.4,.6,-.7).normalize()},
     lightColor:{value:new THREE.Color('#ffc17b')},tipColor:{value:new THREE.Color('#81944d')},
@@ -262,17 +274,20 @@ export function createConiferForest(group,surfaces={}){
   };
   function plant(x,y,z,scale,randomAt,distant,habitat){
     const pick=habitat*.64+randomAt(250)*.36;
-    const kind=pick<.42?0:pick>.65?2:1,variant=Math.floor(randomAt(254)*3);
+    const kind=pick<.42?0:pick>.65?2:1;
+    const {variant,yaw,scale:jitter,hue,value}=treeCrownVariation(x,z,CONIFER_VARIANTS);
+    // Preserve the existing height (also used by the separately emitted bark)
+    // and vary the horizontal scale about the original root.
     const height=CROWN_SPECIES[kind].height*(.83+randomAt(70)*.31)*scale;
     const key=[kind,variant,Number(distant)].join('/');
     if(!entries.has(key))entries.set(key,[]);
-    entries.get(key).push({x,y,z,height,width:.87+randomAt(35)*.27,angle:randomAt(277)*TAU,tint:.77+randomAt(75)*.42});
+    entries.get(key).push({x,y,z,height,width:(.87+randomAt(35)*.27)*jitter,angle:yaw,hue,value});
     return height;
   }
   function finalize(){
     const pose=new THREE.Object3D(),color=new THREE.Color(),materials=new Map();
     for(const [key,trees] of entries){
-      const [kind,variant,far]=key.split('/').map(Number),id=kind*4+variant;
+      const [kind,variant,far]=key.split('/').map(Number),id=kind*CONIFER_VARIANTS+variant;
       if(!materials.has(id)){
         const {rgba,spec}=grow(kind,variant);
         const cells=new THREE.Data3DTexture(rgba,W,H,D);
@@ -289,9 +304,11 @@ export function createConiferForest(group,surfaces={}){
       for(const [i,tree] of trees.entries()){
         pose.position.set(tree.x,tree.y,tree.z);pose.rotation.y=tree.angle;
         pose.scale.set(tree.height*tree.width,tree.height,tree.height*tree.width);pose.updateMatrix();
-        mesh.setMatrixAt(i,pose.matrix);mesh.setColorAt(i,color.setScalar(tree.tint));
+        mesh.setMatrixAt(i,pose.matrix);
+        mesh.setColorAt(i,color.setRGB(tree.value*(1+tree.hue),tree.value,tree.value*(1-tree.hue)));
       }
       mesh.name='Voxel canopy / '+CROWN_SPECIES[kind].name;
+      mesh.userData.crownVariant=variant;
       mesh.customDepthMaterial=depth;mesh.castShadow=!far;mesh.computeBoundingSphere();group.add(mesh);
     }
   }
