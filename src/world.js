@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SCENE_SPOTS } from './composition.js';
+import { castPoseEnvelope } from './tackle-actor.js';
 import { buildRidgeData, createMountainBackdrop, RIDGES } from './landscape.js';
 import { prepareConifers } from './forest.js';
 import { buildAlderSpray } from './broadleaf.js';
@@ -308,7 +309,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   }
 
   const smokeDummy = new THREE.Object3D();
-  function update(t, dt, env = {}, state = {}, target) {
+  function update(t, dt, env = {}, state = {}, target, reducedMotion=false) {
     if (env.season && env.season !== currentSeason) setSeason(env.season);
     mountains.update(env);forest.update(env);
     const night = env.night ?? (1 - (env.daylight ?? 1));
@@ -319,16 +320,17 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     cabinGlow.intensity = 1.2 + glow * 18;
     player.position.y = currentSpot.position.y + Math.sin(t * 1.6) * .012;
     const fighting=state.phase==='reeling',casting=state.phase==='casting';
-    const castTime=casting?state.phaseTime:0;
-    const windup=Math.sin(Math.PI*Math.min(1,castTime/.27));
-    const forward=Math.sin(Math.PI*THREE.MathUtils.clamp((castTime-.2)/.77,0,1));
-    const load=fighting?state.tension*(.87+.21*(state.fight?.pull??Number(state.rush))):forward*.47;
-    bend=THREE.MathUtils.damp(bend,load,12,dt);
+    const castPose=castPoseEnvelope(casting?state.phaseTime/1.05:0,reducedMotion);
+    const load=fighting?state.tension*(.87+.21*(state.fight?.pull??Number(state.rush))):0;
+    // Keep fight damping separate: cast flex is absolute, with no residual
+    // load if a render skips the final recovery frames.
+    bend=casting?0:THREE.MathUtils.damp(bend,load,12,dt);
+    const rodBend=casting?castPose.bend:bend;
     const aim=target?Math.atan2(player.position.x-target.x,player.position.z-target.z):currentSpot.facing;
     const turn=Math.atan2(Math.sin(aim-player.rotation.y),Math.cos(aim-player.rotation.y));
     player.rotation.y+=turn*(1-Math.exp(-7*dt));
     const lift=fighting?.18+state.tension*.30:0;
-    rodArm.rotation.x=windup*1.02-forward*.48+lift+Math.sin(t*1.7)*.022;
+    rodArm.rotation.x=castPose.pitch+lift+Math.sin(t*1.7)*.022;
     if(fighting&&state.holding)reel.rotation.x+=dt*(5+state.tension*3);
     reel.updateMatrix();rodArm.updateMatrix();
     wrist.copy(crankGrip.position).applyMatrix4(reel.matrix).applyMatrix4(rodArm.matrix);
@@ -338,10 +340,10 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     poseLimb(upperSleeve,shoulder,elbow);poseLimb(cuff,elbow,wrist);
     for(let i=0;i<rodVertices.count;i++){
       const j=i*3,flex=THREE.MathUtils.clamp((-restRod[j+2]-.20)/2.53,0,1)**2;
-      rodVertices.setXYZ(i,restRod[j],restRod[j+1]-flex*bend*.91,restRod[j+2]-flex*bend*.20);
+      rodVertices.setXYZ(i,restRod[j],restRod[j+1]-flex*rodBend*.91,restRod[j+2]-flex*rodBend*.20);
     }
     rodVertices.needsUpdate=true;
-    localRodTip.copy(restTip);localRodTip.y-=bend*.91;localRodTip.z-=bend*.20;
+    localRodTip.copy(restTip);localRodTip.y-=rodBend*.91;localRodTip.z-=rodBend*.20;
     player.updateMatrixWorld(true);
     rodTip.copy(localRodTip).applyMatrix4(rodArm.matrixWorld);
     for (let i = 0; i < smokeCount; i++) {
