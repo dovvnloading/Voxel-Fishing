@@ -1,17 +1,18 @@
 import { FISH, UPGRADES, SPOTS, fishingForecast, discoveryPlan, speciesChance } from './fishing.js';
 import { CAST_RANGES, CAST_LABELS, RIGS, getRig } from './angling.js';
-import { SCORES } from './soundtrack.js';
 import { artUrl, icon, gearArt, esc, cap, fishIllustration, speciesCount } from './ui/shared.js';
 import { journalContent } from './ui/journal.js';
 import { gearContent } from './ui/gear.js';
 import { placesContent } from './ui/places.js';
 import { chanceLabel, forecastOptions, fieldworkContent } from './ui/fieldwork.js';
+import { seasons, periods, environmentContent } from './ui/environment.js';
+import { settingsContent } from './ui/settings.js';
+import { helpContent } from './ui/help.js';
+import { receiptContent } from './ui/receipt.js';
 import './style.css';
 
 const logo = `<img class="brand-print" src="${artUrl('desk','stillwater-print')}" alt="Stillwater" draggable="false">`;
 const clamp = (n, min = 0, max = 1) => Math.min(max, Math.max(min, Number(n) || 0));
-const seasons = [{id:'spring',name:'Spring',icon:'flower',note:'New beginnings'},{id:'summer',name:'Summer',icon:'sun',note:'Long, warm days'},{id:'autumn',name:'Autumn',icon:'leaf',note:'Golden & quiet'},{id:'winter',name:'Winter',icon:'snow',note:'A softer world'}];
-const periods = [{id:'dawn',name:'First light',icon:'dawn',note:'06:30'},{id:'day',name:'Daylight',icon:'sun',note:'12:00'},{id:'golden',name:'Golden hour',icon:'sunset',note:'17:30'},{id:'night',name:'After dark',icon:'moon',note:'23:00'}];
 
 export { fishIllustration };
 
@@ -87,40 +88,10 @@ export function createUI(callbacks = {}) {
     help: ['Angler’s guide','How to fish','Cast, watch the float, hook and reel.'],
   };
 
-  function switchButton(action, checked, label) {
-    return `<button class="switch" role="switch" aria-checked="${!!checked}" aria-label="${esc(label)}" data-action="${action}">${checked?'On':'Off'}</button>`;
-  }
-
-  function environmentContent() {
-    const period = environment.period === 'dusk' ? 'golden' : environment.period;
-    return `<p class="section-label">The season</p><div class="environment-grid">${seasons.map(season=>`<button class="choice-card ${environment.season===season.id?'active':''}" data-season="${season.id}" aria-pressed="${environment.season===season.id}">${icon(season.icon)}<span>${season.name}</span><small>${season.note}</small></button>`).join('')}</div><p class="section-label">The light</p><div class="environment-grid">${periods.map(time=>`<button class="choice-card ${period===time.id?'active':''}" data-time="${time.id}" aria-pressed="${period===time.id}">${icon(time.icon)}<span>${time.name}</span><small>${time.note}</small></button>`).join('')}</div><div class="setting-row"><div class="setting-copy"><strong>Let the day drift by</strong><p>The sun keeps moving, and the lake changes with it.</p></div>${switchButton('auto-time',environment.autoTime,'Let time pass automatically')}</div><p class="modal-footer-note">Look up after dark. Some nights have a little more magic.</p>`;
-  }
-
-  function soundSettings() {
-    const selections = [...SCORES, {id:'off', title:'Lake sounds only', genre:''}];
-    const choices = selections.map(({id,title,genre}) =>
-      `<button class="score-choice" data-music="${id}" aria-pressed="${environment.music===id}"><strong>${title}</strong>${genre ? `<small>${genre}</small>` : ''}</button>`
-    ).join('');
-    const levels = ['low', 'standard', 'full'].map(level =>
-      `<button class="${environment.musicLevel===level?'active':''}" data-music-level="${level}" aria-pressed="${environment.musicLevel===level}">${cap(level)}</button>`
-    ).join('');
-    return `<div class="setting-row"><div class="setting-copy"><strong>Sound</strong><p>Music, water and fishing sounds.</p></div>${switchButton('sound',environment.sound,'Master sound')}</div>
-      <fieldset class="score-picker"><legend>Soundtrack</legend><div class="score-choices">${choices}</div></fieldset>
-      <div class="setting-row"><div class="setting-copy"><strong>Music level</strong></div><div class="segmented" role="group" aria-label="Music level">${levels}</div></div>`;
-  }
-
-  function settingsContent() {
-    return `${soundSettings()}<div class="setting-row"><div class="setting-copy"><strong>Scenery detail</strong><p>Choose a comfortable balance for your device.</p></div><div class="segmented" aria-label="Graphics quality">${['low','balanced','high'].map(quality=>`<button class="${environment.quality===quality?'active':''}" data-quality="${quality}" aria-pressed="${environment.quality===quality}">${quality==='low'?'Gentle':quality==='balanced'?'Balanced':'Beautiful'}</button>`).join('')}</div></div><div class="setting-row"><div class="setting-copy"><strong>Less motion</strong><p>A steadier view, with quieter movement and effects.</p></div>${switchButton('motion',environment.reducedMotion,'Reduce motion')}</div><div class="setting-actions"><button class="secondary-button" data-panel="help">${icon('help')}How to play</button><button class="secondary-button" data-action="photo">${icon('camera')}Scenic view</button></div><p class="modal-footer-note">Your fish, tokens, and tackle are saved on this device.<br>${state.persistenceAvailable === false ? 'Browser storage is unavailable. Progress will last for this visit.' : 'You can leave whenever you like. The lake will be here.'}</p>`;
-  }
-
-  function helpContent() {
-    return `<div class="help-steps"><div class="help-step">${icon('cast')}<h3>Cast a little.</h3><p>Tap <strong>Cast line</strong> or press <strong>Space</strong>. Pick Near, Middle or Far (keys 1–3), or tap water within reach. After two catches, try the free Spinner and Bottom rigs; use R to cycle.</p></div><div class="help-step">${icon('float')}<h3>Feel the bite.</h3><p>Watch for a splash and the <strong>Fish biting!</strong> prompt. The Spinner gives you an optional twitch window. Tap or press Space during the bite to hook your fish. A clean, early hook earns extra tokens, but late hooks still work.</p></div><div class="help-step">${icon('reel')}<h3>Find a rhythm.</h3><p>Hold to reel in the safe tension band. Give line on dashes and deep dives; keep a little tension during head shakes. Reel during recovery. Larger rare and legendary fish may have one final surge near the bank.</p></div></div><div class="help-controls"><div class="control-row"><kbd>SPACE</kbd><span>Cast · twitch · hook · hold to reel</span></div><div class="control-row"><kbd>1–3</kbd><span>Near · Middle · Far cast</span></div><div class="control-row"><kbd>R</kbd><span>Cycle fishing rig</span></div><div class="control-row"><kbd>ESC</kbd><span>Retrieve line / let fish go</span></div><div class="control-row"><kbd>J</kbd><span>Open your field journal</span></div><div class="control-row"><kbd>F</kbd><span>Fieldwork & fishing forecast</span></div><div class="control-row"><kbd>T</kbd><span>Change the light & season</span></div><div class="control-row"><kbd>G</kbd><span>Visit the tackle box</span></div><div class="control-row"><kbd>M</kbd><span>Sounds of the lake</span></div><div class="control-row"><kbd>C</kbd><span>Close-up / wide fishing view (focuses automatically when hooked)</span></div><div class="control-row"><kbd>P</kbd><span>Take in the view</span></div></div><p class="modal-footer-note">Discover ${FISH.length} species. Find your favorite spot. Upgrade when you feel like it.<br>Keep your catch or let it swim; both choices earn the same rewards.</p>`;
-  }
-
   function renderPanel(resetScroll=false) {
     if (!panel) return;
     const [eyebrow,title,subtitle] = modalTitles[panel];
-    const contents = {journal:()=>journalContent(state,environment,selectedFish),fieldwork:()=>fieldworkContent(state,environment),gear:()=>gearContent(state),places:()=>placesContent(state),environment:environmentContent,settings:settingsContent,help:helpContent};
+    const contents = {journal:()=>journalContent(state,environment,selectedFish),fieldwork:()=>fieldworkContent(state,environment),gear:()=>gearContent(state),places:()=>placesContent(state),environment:()=>environmentContent(environment),settings:()=>settingsContent(state,environment),help:helpContent};
     const scroll = resetScroll?0:(dialog.querySelector('.dialog-body')?.scrollTop || 0);
     const active = document.activeElement;
     const hadDialogFocus = dialog.contains(active);
@@ -192,19 +163,7 @@ export function createUI(callbacks = {}) {
 
   function showCatch(result) {
     if (!result) return;
-    const fish = result.fish || FISH.find(item=>item.id===result.id) || result;
-    const distinction = result.newSpecies ? 'New species' : result.personalBest ? 'Personal best' : 'Catch recorded';
-    dom['catch-card'].innerHTML = `
-      <div class="catch-summary">
-        <div class="catch-heading"><p class="catch-kicker">${distinction}${result.expeditionBonus?` · <span class="fieldwork-catch-bonus" title="${esc(result.fieldworkCompleted.join(' · '))}" aria-label="${esc(result.fieldworkCompleted.join(', '))}: ${result.expeditionBonus} bonus tokens included">Fieldwork +${result.expeditionBonus}</span>`:''} </p><h2 class="catch-name">${esc(fish.name || result.name)}</h2></div>
-        <figure class="catch-art">${fishIllustration(fish)}<figcaption class="catch-rarity">${esc(fish.rarity)}</figcaption></figure>
-      </div>
-      <div class="catch-stats">
-        <div class="catch-stat"><strong>${Number(result.weight||0).toFixed(2)} kg</strong><small>Weight</small></div>
-        <div class="catch-stat"><strong>${Number(result.length||0).toFixed(1)} cm</strong><small>Length</small></div>
-        <div class="catch-stat"><strong>+${result.reward||0}</strong><small>Tokens</small></div>
-      </div>
-      ${result.skillBonus ? `<p class="catch-skill">${result.hookRating==='clean'?'Clean hook':''}${result.hookRating==='clean'&&result.skillBonus===4?' · ':''}${result.skillBonus===4||result.hookRating!=='clean'?'Controlled fight':''} · +${result.skillBonus} skill tokens (included)</p>` : ''}<p class="catch-tackle">${esc(getRig(result.rig).name)} rig${result.castZone?' · '+esc(CAST_LABELS[result.castZone])+' cast':''}${result.lureWorked?' · timed twitch':''}${result.targetMatched?' · Target caught':''}</p><div class="catch-actions"><button class="secondary-button" data-action="release">${icon('release')}Release</button><button class="primary-button" data-action="keep">${icon('check')}Keep</button></div>`;
+    dom['catch-card'].innerHTML = receiptContent(result);
     dom['catch-card'].classList.add('visible');
     dom['action-zone'].style.display = 'none';
     pressedReel=false;
