@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFishingGame, FISH, UPGRADES, SPOTS, availableFish, SAVE_KEY } from '../src/fishing.js';
+import { createFishingGame, FISH, UPGRADES, SPOTS, availableFish, habitatNote, SAVE_KEY } from '../src/fishing.js';
 import { createAudio } from '../src/audio.js';
 
 function memoryStorage(initial) {
@@ -143,6 +143,26 @@ test('season, location and time filter catches without empty fishing windows', (
   assert.ok(!availableFish({ season: 'summer', period: 'day', spot: 'willow' }).some(fish => fish.id === 'aurora-trout'));
   assert.ok(availableFish({ season: 'winter', period: 'night', spot: 'pines' }).some(fish => fish.id === 'aurora-trout'));
   assert.equal(FISH.length, 20);
+});
+
+test('habitat notes summarize the species rules in human-readable language', () => {
+  assert.equal(habitatNote('reed-minnow'), 'Willow Pier, Pinehaven and Moonfall Cove · year-round · any time');
+  assert.equal(habitatNote('yellow-perch'), 'Willow Pier and Pinehaven · year-round · dawn, daytime and dusk');
+  assert.equal(habitatNote('rainbow-trout'), 'Willow Pier and Pinehaven · spring to autumn · any time');
+  assert.equal(habitatNote('brook-trout'), 'Pinehaven and Moonfall Cove · autumn to spring · dawn, daytime and dusk');
+  assert.equal(habitatNote('lake-whitefish'), 'Pinehaven and Moonfall Cove · autumn to spring · any time');
+  assert.equal(habitatNote('golden-tench'), 'Willow Pier and Pinehaven · spring and summer · dawn and dusk');
+  assert.equal(habitatNote('aurora-trout'), 'Pinehaven and Moonfall Cove · winter and spring · night');
+  assert.equal(habitatNote('petal-koi'), 'Willow Pier and Moonfall Cove · spring · any time');
+  assert.equal(habitatNote('missing-fish'), '');
+});
+
+test('every catalog species has a non-empty habitat note', () => {
+  for (const fish of FISH) {
+    const parts = habitatNote(fish.id).split(' · ');
+    assert.equal(parts.length, 3, fish.id);
+    assert.ok(parts.every(part => part.trim().length > 0), fish.id);
+  }
 });
 
 test('real catch milestones unlock travel and preserve the chosen location', () => {
