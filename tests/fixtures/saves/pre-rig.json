@@ -1,0 +1,41 @@
+{
+  "comment": "b7571ebadb2068cde65ae8db07658371cabf131e: shipped pre-rig fishing.js writer (reconstructed).",
+  "version": 1,
+  "coins": 25,
+  "totalCatches": 6,
+  "released": 2,
+  "streak": 2,
+  "bestStreak": 4,
+  "collection": {
+    "reed-minnow": {
+      "fishId": "reed-minnow",
+      "count": 3,
+      "bestWeight": 0.2,
+      "bestLength": 12,
+      "firstCaught": "2026-12-02T21:09:00.000Z",
+      "lastCaught": "2026-12-02T21:11:00.000Z"
+    },
+    "yellow-perch": {
+      "fishId": "yellow-perch",
+      "count": 2,
+      "bestWeight": 0.7,
+      "bestLength": 25,
+      "firstCaught": "2026-12-02T21:09:30.000Z",
+      "lastCaught": "2026-12-02T21:11:30.000Z"
+    },
+    "bluegill": {
+      "fishId": "bluegill",
+      "count": 1,
+      "bestWeight": 0.47,
+      "bestLength": 19.5,
+      "firstCaught": "2026-12-02T21:10:00.000Z",
+      "lastCaught": "2026-12-02T21:10:00.000Z"
+    }
+  },
+  "gear": {
+    "rod": 1,
+    "line": 1,
+    "lure": 0
+  },
+  "spot": "pines"
+}

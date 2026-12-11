@@ -1,0 +1,154 @@
+{
+  "comment": "7c7e5797ff77ee09aa8a0f82381a6017828a46eb: current fishing.js, save.js and fieldwork.js writers (reconstructed).",
+  "version": 1,
+  "coins": 198,
+  "totalCatches": 13,
+  "released": 5,
+  "streak": 9,
+  "bestStreak": 9,
+  "collection": {
+    "reed-minnow": {
+      "fishId": "reed-minnow",
+      "count": 5,
+      "bestWeight": 0.29,
+      "bestLength": 15,
+      "firstCaught": "2026-12-02T21:09:00.000Z",
+      "lastCaught": "2026-12-07T16:01:00.000Z"
+    },
+    "yellow-perch": {
+      "fishId": "yellow-perch",
+      "count": 3,
+      "bestWeight": 0.88,
+      "bestLength": 28.6,
+      "firstCaught": "2026-12-02T21:09:30.000Z",
+      "lastCaught": "2026-12-07T02:11:00.000Z"
+    },
+    "bluegill": {
+      "fishId": "bluegill",
+      "count": 1,
+      "bestWeight": 0.47,
+      "bestLength": 19.5,
+      "firstCaught": "2026-12-02T21:10:00.000Z",
+      "lastCaught": "2026-12-02T21:10:00.000Z"
+    },
+    "silver-bream": {
+      "fishId": "silver-bream",
+      "count": 3,
+      "bestWeight": 1.51,
+      "bestLength": 34,
+      "firstCaught": "2026-12-03T12:00:00.000Z",
+      "lastCaught": "2026-12-07T16:00:00.000Z"
+    },
+    "brook-trout": {
+      "fishId": "brook-trout",
+      "count": 1,
+      "bestWeight": 1.25,
+      "bestLength": 32,
+      "firstCaught": "2026-12-07T02:12:00.000Z",
+      "lastCaught": "2026-12-07T02:12:00.000Z"
+    }
+  },
+  "gear": {
+    "rod": 1,
+    "line": 1,
+    "lure": 1
+  },
+  "spot": "moonfall",
+  "rig": "bottom",
+  "fieldwork": {
+    "progress": {
+      "pier-regular": 0,
+      "first-light": 2,
+      "night-watch": 1,
+      "casting-study": [
+        "mid",
+        "far",
+        "near"
+      ],
+      "tackle-study": [
+        "spinner",
+        "bottom",
+        "float"
+      ],
+      "spinner-study": 1,
+      "steady-hands": 3,
+      "four-seasons": [
+        "autumn",
+        "spring",
+        "winter"
+      ],
+      "pinehaven": [
+        "reed-minnow",
+        "yellow-perch",
+        "brook-trout"
+      ],
+      "moonfall": [
+        "reed-minnow"
+      ],
+      "across-lake": [
+        "pines",
+        "moonfall"
+      ],
+      "rare-finds": [],
+      "living-journal": [
+        "reed-minnow",
+        "yellow-perch",
+        "brook-trout",
+        "silver-bream"
+      ]
+    },
+    "recent": [
+      {
+        "fishId": "reed-minnow",
+        "spot": "moonfall",
+        "season": "winter",
+        "period": "night",
+        "rig": "bottom",
+        "zone": "far",
+        "weight": 0.29,
+        "length": 15
+      },
+      {
+        "fishId": "silver-bream",
+        "spot": "pines",
+        "season": "autumn",
+        "period": "day",
+        "rig": "float",
+        "zone": "mid",
+        "weight": 1.51,
+        "length": 34
+      },
+      {
+        "fishId": "brook-trout",
+        "spot": "pines",
+        "season": "autumn",
+        "period": "day",
+        "rig": "float",
+        "zone": "near",
+        "weight": 1.25,
+        "length": 32
+      },
+      {
+        "fishId": "yellow-perch",
+        "spot": "pines",
+        "season": "spring",
+        "period": "dawn",
+        "rig": "bottom",
+        "zone": "far",
+        "weight": 0.88,
+        "length": 28.6
+      },
+      {
+        "fishId": "reed-minnow",
+        "spot": "pines",
+        "season": "autumn",
+        "period": "dawn",
+        "rig": "spinner",
+        "zone": "mid",
+        "weight": 0.26,
+        "length": 14
+      }
+    ]
+  },
+  "targetFishId": "brook-trout"
+}
