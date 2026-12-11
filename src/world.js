@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { SCENE_SPOTS } from './composition.js';
-import { createBankMesh } from './bank.js';
-import { buildRidgeData, createMountainBackdrop, emitBroadleaf, RIDGES, ridgeHeight } from './landscape.js';
-import { createConiferForest, prepareConifers } from './forest.js';
+import { buildRidgeData, createMountainBackdrop, RIDGES } from './landscape.js';
+import { prepareConifers } from './forest.js';
 import { buildAlderSpray } from './broadleaf.js';
 import { cladTimber } from './surfaces.js';
 import { createShoreDetail } from './shore-detail.js';
 import { buildDocks } from './world/docks.js';
 import { buildCabin } from './world/cabin.js';
 import { createStructureProps, buildPierProps, buildBoat } from './world/props.js';
+import { rand, buildTerrain, buildRockPoint } from './world/terrain.js';
+import { placeForest, placeLowVegetation } from './world/placement.js';
 
 // The lake is deliberately built as a place, rather than a floating diorama.
 // All of the little blocks below share a small set of instanced draw calls.
@@ -22,18 +23,6 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   group.name = 'Stillwater landscape';
   scene.add(group);
 
-  const rand = (x, z = 0, salt = 0) => {
-    const n = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453123;
-    return n - Math.floor(n);
-  };
-  const smooth = (x) => x * x * (3 - 2 * x);
-  const noise = (x, z) => {
-    const ix = Math.floor(x), iz = Math.floor(z);
-    const fx = smooth(x - ix), fz = smooth(z - iz);
-    return THREE.MathUtils.lerp(
-      THREE.MathUtils.lerp(rand(ix, iz), rand(ix + 1, iz), fx),
-      THREE.MathUtils.lerp(rand(ix, iz + 1), rand(ix + 1, iz + 1), fx), fz);
-  };
   const materials = {};
   const batches = new Map();
   const makeMat = (key, color, extra = {}) => {
@@ -110,169 +99,11 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     batches.get(key).push({ x, y, z, sx, sy, sz, variation, ry, tilt });
   }
 
-  // A gently scalloped basin, a wooded headland, and a tiny outlying island.
-  function groundHeight(x, z) {
-    const basin = Math.sqrt((x / 76) ** 2 + ((z + 29) / 58) ** 2);
-    const ripple = (noise(x * 0.036, z * 0.036) - 0.5) * 0.15 + Math.sin(x * 0.09) * 0.018;
-    const outcrop=noise(x*.077+11,z*.089-8);
-    const edge=basin+ripple-1+(outcrop-.5)*.028;
-    let h = edge>0 ? .16+edge*18 + outcrop*(.45+1.8*noise(x*.061,z*.061)) : -4;
-    // Reliable footings for the home pier and cabin.
-    if (z > 28 + Math.sin(x * 0.075) * 2 && Math.abs(x) < 34) {
-      h = Math.max(h, 1.2 + (z - 28) * 0.12 + noise(x * .06, z * .06) * 1.3);
-    }
-    // A low natural promontory keeps the cottage in the foreground composition.
-    const cottageBank = Math.sqrt(((x + 22) / 13) ** 2 + ((z - 27) / 12) ** 2);
-    if (cottageBank < 1) h = Math.max(h, 1.1 + (1 - cottageBank) * 1.8);
-    if (Math.abs(x + 20) < 6 && Math.abs(z - 22) < 5) h = Math.max(h, 2.1);
-    const inlet=(outcrop-.5)*.31+(noise(x*.24+3,z*.27)-.5)*.105;
-    const headland = Math.hypot((x+67)/18,(z+23)/13) + inlet;
-    if (headland < 1) h = Math.max(h, .48+(1-headland)*3.7+outcrop*1.36);
-    const island = Math.hypot((x-46+(z+44)*.40)/10.4,(z+44)/9.4) + inlet;
-    if (island < 1) {
-      // A weathered spine and two low shelves run across the island.
-      // The lee beach recedes to the water while the upwind ledge stays high.
-      const spine=Math.max(0,1-Math.abs(z+44-(x-46)*.28)/4.6);
-      h=Math.max(h,.22+outcrop*1.2+(1-island)*(2.25+spine*2.25));
-    }
-    const rockyIsle = Math.hypot((x+29-(z+57)*.3)/8.2,(z+57)/6.5) + inlet;
-    if (rockyIsle < 1) h = Math.max(h,.38+(1-rockyIsle)*2.75+outcrop*1.25);
-    if(h<0)return h;
-    // Fine shelves expose the rock with irregular breaks around each headland.
-    const eroded=(noise(x*.23,z*.23)-.5)*.74+(noise(x*.65,z*.65)-.5)*.245;
-    return Math.max(.10,Math.round((h+eroded)/.25)*.25);
-  }
-
-  const CELL = 3.6;
-  const land = [];
-  for (let x = -124; x <= 124; x += CELL) {
-    for (let z = -112; z <= 74; z += CELL) {
-      const h = groundHeight(x, z);
-      if (h < 0) continue;
-      const n = rand(x, z, 3);
-      const nearWater = [groundHeight(x + CELL, z), groundHeight(x - CELL, z), groundHeight(x, z + CELL), groundHeight(x, z - CELL)].some(a => a < 0);
-      const grove=noise(x*.032+8,z*.032-11);
-      land.push({ x, z, h, nearWater,tint:.82+grove*.22+n*.055 });
-      if (nearWater && n > 0.17) {
-        for (let k = 0; k < 2; k++) {
-          const ox = x + (rand(x, z, k + 10) - .5) * 4;
-          const oz = z + (rand(x, z, k + 18) - .5) * 4;
-          const size = 0.6 + rand(x, z, k + 22) * 1.6;
-          box(k ? 'stoneDark' : 'stone', ox, size * .34 - .1, oz, size, size * .8, size * .85, .85 + n * .25, n * .3);
-        }
-      }
-    }
-  }
-
-  const bankStep=CELL/3,bankCells=[];
-  for(let x=-124;x<=124;x+=bankStep)for(let z=-112;z<=74;z+=bankStep){
-    const h=groundHeight(x,z);
-    if(h>=0)bankCells.push({x,z,h,tint:.83+noise(x*.11,z*.11)*.26});
-  }
-  // Fractured stones bridge the waterline and root zone. Place several
-  // sizes on each exposed outcrop and leave low reed beds open.
-  for(const {x,z,h} of bankCells){
-    if(h>7.5)continue;
-    const outcrop=noise(x*.10-5,z*.10+7);
-    if(rand(x,z,421)>(outcrop*.71+.04))continue;
-    const dx=groundHeight(x-bankStep,z)-groundHeight(x+bankStep,z);
-    const dz=groundHeight(x,z-bankStep)-groundHeight(x,z+bankStep);
-    const drop=Math.hypot(dx,dz);
-    if(drop<.68)continue;
-    const ledge=drop>3;
-    const pieces=ledge?4:1;
-    for(let i=0;i<pieces;i++){
-      const width=(.28+rand(x+i,z,422)*.79)*(ledge?1.5:.9);
-      const offset=ledge?.55+i*.22:.38;
-      const px=x+dx/drop*offset+(rand(x+i,z,423)-.5)*.78;
-      const pz=z+dz/drop*offset+(rand(x+i,z,424)-.5)*.78;
-      const base=h+.30-(ledge?i*.24+.23:.14);
-      box(i%3?'stone':'stoneDark',px,base,pz,width*(1.1+outcrop*.8),width*(.32+outcrop*.27),width,
-        .90+rand(x+i,z,426)*.32,rand(x,z+i,425)*2.2);
-    }
-  }
-  const bank=createBankMesh(group,bankCells,bankStep,-124,-112,surfaces,initialSeason);
-  const forest=createConiferForest(group,surfaces);
-
-  // Forest composition: irregular glades, mature stands, smaller recruits,
-  // and broadleaf accents along the shoreline. Keep the playable docks and
-  // near-camera sightlines clear, and retain the existing land/collision map.
-  const farBox = (key, ...args) => box(farKeys[key] || key, ...args);
-  for (const { x, z, h, nearWater } of land) {
-    const r = rand(x, z, 122);
-    const cabinClearing = Math.abs(x + 20) < 9 && Math.abs(z - 22) < 9;
-    const dockClearing = Math.abs(x + 8) < 7 && z < 38 && z > 16;
-    const viewClearing = z > 27 && x > -12 && x < 50;
-    const cameraClearing = Math.hypot(x - 71, z - 12) < 11 || Math.hypot(x + 7, z - 26) < 8;
-    if (cabinClearing || dockClearing || viewClearing || cameraClearing || h > 27 || z > 57) continue;
-    const distant = z < -82 || Math.abs(x) > 96;
-    const grove = noise(x * .039 + 8, z * .039 - 11);
-    const stand = THREE.MathUtils.smoothstep(grove,.27,.73);
-    const age = noise(x * .054 - 7, z * .054 + 16);
-    const chance = nearWater ? .08 + stand * .46 : .14 + stand * .62;
-    if (r > 1 - chance) {
-      const ox = x + (rand(x, z, 34) - .5) * 3.38;
-      const oz = z + (rand(x, z, 35) - .5) * 3.38;
-      // Ground each displaced trunk on the actual rendered bank cell.
-      const cellX = -124 + Math.round((ox+124)/bankStep)*bankStep;
-      const cellZ = -112 + Math.round((oz+112)/bankStep)*bankStep;
-      const floor = groundHeight(cellX,cellZ);
-      if(floor<0)continue;
-      const rootY = floor+.28;
-      let scale = .51 + rand(x,z,75)*.42 + age*.43 + stand*.22;
-      if (rand(x,z,195)>.90 && age>.48) scale*=1.22;
-      const broadleaf = nearWater && r > .86 && z > -55 ||
-        h < 14 && z > -74 && rand(x, z, 194) > .90;
-      const emit = distant ? farBox : box;
-      if (broadleaf) {
-        emitBroadleaf(emit,rand,ox,rootY,oz,scale);
-      }
-      else {
-        const habitat=noise(ox*.039-34,oz*.039+19);
-        const height=forest.plant(ox,rootY,oz,scale,salt=>rand(ox,oz,salt),distant,habitat);
-        emit('bark',ox,rootY+height*.14,oz,.36*scale,height*.28,.36*scale,.88);
-      }
-    }
-    if (nearWater && r < .62) {
-      for (let j = 0; j < 4; j++) {
-        const ox = x + (rand(x, z, j + 101) - .5) * 3;
-        const oz = z + (rand(x, z, j + 120) - .5) * 3;
-        const ht = .45 + rand(x, z, j + 141) * .9;
-        box('reed', ox, h + ht * .5, oz, .09, ht, .12, .88 + r * .2);
-        if (j === 0) box('bark', ox, h + ht, oz, .14, .28, .17, 1.1);
-      }
-    }
-  }
-
-  // Carry the forest up the lower shoulders. These smaller distant trees
-  // follow the mountain surface beyond the boundary of the lake bank.
-  const foothill=RIDGES[2];
-  for(let x=-242;x<242;x+=5.6){
-    for(let z=-189;z<-68;z+=5.6){
-      const px=x+(rand(x,z,471)-.5)*4.9, pz=z+(rand(x,z,472)-.5)*4.9;
-      if(Math.abs(px)<125 && pz>-113)continue;
-      const elevation=ridgeHeight(foothill,px,pz);
-      if(elevation<5)continue;
-      const stand=noise(px*.042+8,pz*.042-11);
-      const sheltered=THREE.MathUtils.smoothstep(stand,.31,.71);
-      const treeline=1-THREE.MathUtils.smoothstep(elevation,17,28);
-      if(rand(x,z,473)>sheltered*treeline*.83)continue;
-      const size=.33+stand*.18+rand(x,z,474)*.19;
-      forest.plant(px,elevation-1.0,pz,size,salt=>rand(px,pz,salt),true,
-        noise(px*.039-34,pz*.039+19));
-    }
-  }
-  forest.finalize();
+  const { groundHeight, land, bankCells, bankStep, bank } = buildTerrain(group,box,surfaces,initialSeason);
+  const forest = placeForest(group,surfaces,box,farKeys,groundHeight,land,bankStep);
   const mountains = createMountainBackdrop(group,surfaces,ridgeData);
 
-  // A quiet broken-rock point and spruce island beyond the first fishing spot.
-  for (let i = 0; i < 16; i++) {
-    const a = i * 2.39996;
-    const d = 2 + rand(i, 3) * 6;
-    const x = -28 + Math.cos(a) * d, z = -57 + Math.sin(a) * d * .7;
-    const size = 1.1 + rand(i, 5) * 2.2;
-    box(i % 3 ? 'stone' : 'stoneDark', x, size * .35, z, size, size, size * .9, .91 + rand(i, 9) * .2);
-  }
+  buildRockPoint(box);
 
   const { rope, lantern, lanterns, lanternPositions } = createStructureProps(group,box);
   const detailDocks = buildDocks(box,rand,rope,lantern);
@@ -280,42 +111,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   buildBoat(box,rope);
   const { cabinX, cabinY, cabinZ, roofSnow, cabinGlow } = buildCabin(group,box,groundHeight,surfaces,lantern);
 
-  // Low shrubs, meadow flowers, and reeds add detail at human scale.
-  for (let i = 0; i < 110; i++) {
-    const x = -45 + rand(i, 11) * 90;
-    const z = 25 + rand(i, 12) * 17;
-    const h = groundHeight(x, z);
-    if (h < 0 || (Math.abs(x + 8) < 4 && z < 35) || (Math.abs(x + 20) < 7 && Math.abs(z - 22) < 6)) continue;
-    const tall = .2 + rand(i, 13) * .5;
-    box('grassLight', x, h + .25 + tall / 2, z, .08, tall, .09, .95);
-    box(i % 4 ? 'flower' : 'petal', x, h + .25 + tall, z, .22, .12, .22, .95 + rand(i, 14) * .1);
-    if (i % 6 === 0) {
-      box('leaf', x, h + .6, z, 1.5, .9, 1.35, .83 + rand(i, 15) * .2);
-      box('leafLight', x + .2, h + .98, z - .1, .9, .4, .9, .95);
-    }
-  }
-  for (let i = 0; i < 22; i++) {
-    const x = -19 + rand(i, 71) * 9, z = 10 + rand(i, 72) * 12;
-    if (groundHeight(x, z) > 0) continue;
-    box('lily', x, .045 + i * .001, z, .45 + rand(i, 76) * .35, .035, .43 + rand(i, 77) * .3, .88 + rand(i, 78) * .2, rand(i, 80) * .5);
-    if (i % 5 === 0) box('petal', x + .05, .12, z, .17, .12, .17, 1.1);
-  }
-  for (let i = 0; i < 92; i++) {
-    const x = -33 + rand(i, 303) * 34, z = 14 + rand(i, 307) * 21;
-    if ((Math.abs(x + 20) < 6 && Math.abs(z - 22) < 5.6) || (Math.abs(x + 8) < 2.8 && z < 32)) continue;
-    const hx = -124 + Math.round((x + 124) / CELL) * CELL;
-    const hz = -112 + Math.round((z + 112) / CELL) * CELL;
-    const h = groundHeight(hx, hz);
-    if (h < 0) continue;
-    const height = .24 + rand(i, 311) * .38;
-    box('grassLight', x, h + .32 + height / 2, z, .075, height, .11, .95);
-    box('grass', x + .11, h + .31 + height * .37, z + .05, .09, height * .74, .065, 1.04);
-    box('grassLight', x - .12, h + .31 + height * .3, z - .03, .075, height * .6, .085, 1.05);
-    if (i % 3 === 0) {
-      box(i % 2 ? 'petal' : 'flower', x, h + .34 + height, z, .23, .09, .23, 1.02);
-      box('flower', x, h + .4 + height, z, .08, .05, .08, 1.1);
-    }
-  }
+  placeLowVegetation(box,groundHeight);
 
   const shoreDetail=createShoreDetail(group,bankCells,bankStep,-124,-112,detailDocks,{x:cabinX,z:cabinZ},initialSeason);
 
