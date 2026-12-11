@@ -1,0 +1,73 @@
+import * as THREE from 'three';
+
+export function createStructureProps(group,box) {
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#b8a586', roughness: 1 });
+  function rope(points, radius = .035) {
+    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, radius, 4, false), ropeMat);
+    mesh.castShadow = true;
+    group.add(mesh);
+    return mesh;
+  }
+
+  const lanterns = [];
+  const lanternPositions = [];
+  function lantern(x, y, z, light = true) {
+    box('metal', x, y + .18, z, .46, .09, .46);
+    box('metal', x, y + .83, z, .5, .12, .5);
+    box('metal', x, y + .95, z, .29, .14, .29);
+    box('lantern', x, y + .5, z, .31, .53, .31);
+    for (const ox of [-.19, .19]) for (const oz of [-.19, .19]) box('metal', x + ox, y + .52, z + oz, .045, .61, .045);
+    if (light) {
+      const lamp = new THREE.PointLight('#ffc27b', 18, 19, 2);
+      lamp.position.set(x, y + .55, z);
+      group.add(lamp);
+      lanterns.push(lamp);
+    }
+    lanternPositions.push(new THREE.Vector3(x, y + .5, z));
+  }
+  return { rope, lantern, lanterns, lanternPositions };
+}
+
+export function buildPierProps(box,rope) {
+  // A stool, tackle box, thermos, and hand-built little landing net.
+  box('woodDark', -8.7, 1.2, 10.7, .8, .5, .8);
+  box('woodLight', -8.7, 1.52, 10.7, 1.05, .16, 1.05);
+  box('roof', -6.85, 1.23, 10, .6, .51, .88);
+  box('metal', -6.85, 1.5, 10, .64, .08, .92);
+  box('metal', -6.85, 1.6, 10, .29, .14, .07);
+  box('metal', -9.1, 1.23, 8.6, .22, .52, .22);
+  box('woodLight', -9.1, 1.52, 8.6, .23, .08, .23);
+  box('woodDark', -6.8, 1.03, 13, .06, .07, 2.6);
+  rope([[-6.8, 1.02, 11.7], [-7.25, 1.02, 11.18], [-6.8, 1.02, 10.72], [-6.35, 1.02, 11.18], [-6.8, 1.02, 11.7]], .045);
+}
+
+export function buildBoat(box,rope) {
+  // A little clinker-built rowboat sits just clear of the cottage bank.
+  const boatX = -11.5, boatZ = 16;
+  const hullWidths = [.43, .92, 1.43, 1.74, 1.81, 1.78, 1.58, 1.26];
+  for (let i = 0; i < hullWidths.length; i++) {
+    const z = boatZ - 2.15 + i * .57;
+    const width = hullWidths[i];
+    box(i % 2 ? 'wood' : 'woodLight', boatX, .13, z, width, .14, .55, .91);
+    for (const side of [-1, 1]) {
+      box('woodDark', boatX + side * (width / 2 - .06), .32, z, .15, .39, .59, .95);
+      box('wood', boatX + side * (width / 2 + .005), .51, z, .14, .27, .59, .98);
+      box('woodLight', boatX + side * (width / 2 + .025), .69, z, .2, .1, .61, 1.03);
+      if (i % 2 === 0) box('metal', boatX + side * (width / 2 + .03), .749, z, .055, .018, .055);
+    }
+  }
+  box('woodDark', boatX, .39, boatZ - 2.44, .43, .53, .16);
+  box('woodLight', boatX, .7, boatZ - 2.44, .5, .1, .23);
+  box('wood', boatX, .42, boatZ + 2.14, 1.3, .55, .16, .94);
+  box('woodLight', boatX, .7, boatZ + 2.14, 1.37, .11, .22);
+  for (const seatZ of [-.95, .9]) {
+    box('woodDark', boatX, .37, boatZ + seatZ, 1.32, .17, .35);
+    box('woodLight', boatX, .55, boatZ + seatZ, 1.55, .14, .47, .98);
+  }
+  box('roof', boatX + .1, .69, boatZ + .94, .52, .16, .42, 1.06);
+  box('woodDark', boatX - .1, .8, boatZ + .2, .085, .08, 3.5, 1, .55);
+  box('woodLight', boatX - .92, .8, boatZ - 1.15, .36, .065, .92, 1.06, .55);
+  box('woodLight', boatX + .76, .8, boatZ + 1.62, .24, .1, .11, 1, .55);
+  rope([[boatX + .68, .64, boatZ - .9], [-10.2, .35, 15.45], [-9.9, 1.48, 15.7]], .028);
+}
