@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyWaterline, createWaterlineState } from './surfaces.js';
 
 // A continuous surface with exactly one quad for each exposed cell face.
 export function buildBankData(cells,step,originX,originZ){
@@ -37,7 +38,7 @@ const PALETTES={
  spring:['#59875a','#415f49','#877e62'],summer:['#486c43','#365440','#8b7c62'],
  autumn:['#8a7446','#68563e','#87725a'],winter:['#c9d8d8','#87999c','#8e9694']
 };
-export function createBankMesh(group,cells,step,originX,originZ,surfaces={},initialSeason='summer'){
+export function createBankMesh(group,cells,step,originX,originZ,surfaces={},initialSeason='summer',waterline=createWaterlineState(initialSeason)){
  const d=buildBankData(cells,step,originX,originZ),geo=new THREE.BufferGeometry();
  geo.setAttribute('position',new THREE.Float32BufferAttribute(d.pos,3));
  geo.setAttribute('normal',new THREE.Float32BufferAttribute(d.normal,3));
@@ -65,6 +66,8 @@ export function createBankMesh(group,cells,step,originX,originZ,surfaces={},init
      diffuseColor.rgb*=vec3(.075,.072,.064)+stone*.88;
    `);
  };
+ applyWaterline(meadow,waterline);
+ applyWaterline(ledge,waterline);
  // A continuous layer of snow has its own geometry, depth and neutral
  // albedo. A dark patch in the underlying grass cannot punch through it.
  const powderGeometry=new THREE.BufferGeometry();
@@ -113,12 +116,14 @@ export function createBankMesh(group,cells,step,originX,originZ,surfaces={},init
  const mesh=new THREE.Mesh(geo,[meadow,ledge]);
  mesh.name='Continuous bank surface';mesh.receiveShadow=true;group.add(mesh);
  const faceTypes=Uint8Array.from(d.types);
- const albedo=Float32Array.from(d.tint,(t,i)=>t*(faceTypes[i]===0?1:
-   .75+.25*THREE.MathUtils.smoothstep(d.pos[i*3+1],0,1.4)));
+ // Height-dependent shading now happens per fragment, not at the ends
+ // of a bank face. Preserve the authored cell and face tints.
+ const albedo=Float32Array.from(d.tint);
  let currentSeason;
  function setSeason(season){
   if(currentSeason===season)return;
   currentSeason=season;
+  waterline.setSeason(season);
   const p=(PALETTES[season]||PALETTES.summer).map(c=>new THREE.Color(c));
   powder.visible=season==='winter';
   meadow.visible=!powder.visible;

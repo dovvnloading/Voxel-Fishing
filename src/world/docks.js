@@ -27,7 +27,7 @@ export function buildDocks(box,rand,rope,lantern) {
       for (let i = 0; i <= nPosts; i++) {
         const localZ = -length / 2 + i * length / nPosts;
         const [x, z] = point(side * (width / 2 + .08), localZ);
-        box('woodDark', x, .52, z, .3, 3.1, .3, .92, angle);
+        box('woodDark', x, .52, z, .3, 3.1, .3, .92, angle, 0, true);
         box('woodLight', x, 2.09, z, .38, .13, .38, 1, angle);
         if (i > 0 && !(hero && side === 1 && i <= 1)) {
           const [px, pz] = point(side * (width / 2 + .08), localZ - length / nPosts);
