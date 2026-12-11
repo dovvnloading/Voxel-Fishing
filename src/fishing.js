@@ -1,8 +1,9 @@
 /** Stillwater's deterministic fishing simulation. No rendering or browser dependency. */
 import { castZone, habitatWeight, hookRating, createFight, stepFight, fightSnapshot, fightMessage } from './fight.js';
 import { getRig, isRig, rigWeight, createPresentation, advancePresentation, twitchPresentation, presentationSnapshot } from './angling.js';
-import { normalizeFieldwork, recordFieldCatch } from './fieldwork.js';
-export const SAVE_KEY = 'stillwater.save.v1';
+import { recordFieldCatch } from './fieldwork.js';
+import { createSaveStore } from './save.js';
+export { SAVE_KEY } from './save.js';
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const PERIODS = ['dawn', 'day', 'dusk', 'night'];
 const ALL = SEASONS;
@@ -150,58 +151,9 @@ export function speciesPlan(options={},rangesBySpot={},fishId=options.targetFish
   return best;
 }
 
-function browserStorage() {
-  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
-}
-
-function blankSave() {
-  return { version: 1, coins: 0, totalCatches: 0, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow', rig: 'float', targetFishId: null, fieldwork: normalizeFieldwork(null,FISH) };
-}
-
-function validatedSave(value) {
-  const clean = blankSave();
-  if (!value || typeof value !== 'object' || value.version !== 1) return clean;
-  clean.coins = integer(value.coins, 0, 1000000000);
-  clean.totalCatches = integer(value.totalCatches);
-  if (clean.totalCatches >= 2 && isRig(value.rig)) clean.rig = value.rig;
-  clean.released = integer(value.released, 0, clean.totalCatches);
-  clean.streak = integer(value.streak, 0, clean.totalCatches);
-  clean.bestStreak = Math.max(clean.streak, integer(value.bestStreak, 0, clean.totalCatches));
-  for (const key of ['rod', 'line', 'lure']) clean.gear[key] = integer(value.gear?.[key], 0, 3);
-  for (const fish of FISH) {
-    const item = value.collection?.[fish.id];
-    if (!item || typeof item !== 'object') continue;
-    const count = integer(item.count);
-    if (!count) continue;
-    clean.collection[fish.id] = {
-      fishId: fish.id, count,
-      bestWeight: typeof item.bestWeight === 'number' && Number.isFinite(item.bestWeight) ? clamp(item.bestWeight, fish.weight[0], fish.weight[1]) : fish.weight[0],
-      bestLength: typeof item.bestLength === 'number' && Number.isFinite(item.bestLength) ? clamp(item.bestLength, fish.length[0], fish.length[1]) : fish.length[0],
-      firstCaught: typeof item.firstCaught === 'string' ? item.firstCaught.slice(0, 32) : '',
-      lastCaught: typeof item.lastCaught === 'string' ? item.lastCaught.slice(0, 32) : '',
-    };
-  }
-  if (FISH.some(fish => fish.id === value.targetFishId && clean.collection[fish.id])) clean.targetFishId = value.targetFishId;
-  clean.fieldwork = normalizeFieldwork(value.fieldwork,FISH);
-  if (SPOTS.some(spot => spot.id === value.spot && spot.unlock <= clean.totalCatches)) clean.spot = value.spot;
-  return clean;
-}
-
-export function createFishingGame({ onEvent = () => {}, random = Math.random, storage = browserStorage() } = {}) {
-  let saved = blankSave();
-  let persistenceAvailable = Boolean(storage);
-  let raw;
-  try { raw = storage?.getItem(SAVE_KEY); }
-  catch {
-    // A blocked read may conceal an existing journal. Keep this visit in
-    // memory so its first catch cannot replace the previous save.
-    persistenceAvailable = false;
-    storage = null;
-  }
-  if (raw) {
-    try { saved = validatedSave(JSON.parse(raw)); }
-    catch { /* A malformed save starts a fresh journal. */ }
-  }
+export function createFishingGame({ onEvent = () => {}, random = Math.random, storage } = {}) {
+  const persistence = createSaveStore({ storage, fishCatalog: FISH, spots: SPOTS });
+  const saved = persistence.saved;
 
   let phase = 'idle';
   let phaseTime = 0;
@@ -228,11 +180,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
 
   const emit = (type, data = {}) => onEvent({ type, ...data });
   const rnd = () => clamp(Number(random()) || 0, 0, .999999999);
-  const save = () => {
-    if (!storage) return;
-    try { storage.setItem(SAVE_KEY, JSON.stringify(saved)); persistenceAvailable = true; }
-    catch { persistenceAvailable = false; }
-  };
+  const save = () => persistence.write(saved);
   const transition = (next) => { phase = next; phaseTime = 0; };
 
   function selectFish() {
@@ -507,7 +455,8 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         rush, castZone: zone, escapeReason,
         fight: phase === 'reeling' && fight ? fightSnapshot(fight) : null,
         biteRemaining: phase === 'bite' ? Math.max(0, biteDuration - phaseTime) : 0,
-        biteDuration, waitDuration, nibbleCount, nibbleAge, persistenceAvailable,
+        biteDuration, waitDuration, nibbleCount, nibbleAge,
+        persistenceAvailable: !persistence.saveUnavailable, saveUnavailable: persistence.saveUnavailable,
         targetFishId:saved.targetFishId,
         rig:saved.rig, rigUnlocked:saved.totalCatches>=2, activeRig:activeRig.id,
         presentation:phase==='waiting'?presentationSnapshot(presentation):null,
