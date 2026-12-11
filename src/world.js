@@ -5,6 +5,7 @@ import { buildRidgeData, createMountainBackdrop, emitBroadleaf, RIDGES, ridgeHei
 import { createConiferForest, prepareConifers } from './forest.js';
 import { buildAlderSpray } from './broadleaf.js';
 import { cladTimber } from './surfaces.js';
+import { createShoreDetail } from './shore-detail.js';
 
 // Snow bridges the risers of the stepped slate roof. A short skirt keeps
 // a visible lip at the eaves and gable ends when viewed from the pier.
@@ -341,7 +342,9 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     lanternPositions.push(new THREE.Vector3(x, y + .5, z));
   }
 
+  const detailDocks = [];
   function dock(cx, cz, length, width, angle = 0, hero = false) {
+    detailDocks.push({cx,cz,length,width,angle});
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const point = (x, z) => [cx + x * cos + z * sin, cz - x * sin + z * cos];
     const plankCount = Math.round(length / .65);
@@ -527,6 +530,8 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     }
   }
 
+  const shoreDetail=createShoreDetail(group,bankCells,bankStep,-124,-112,detailDocks,{x:cabinX,z:cabinZ},initialSeason);
+
   // Static scenery is uploaded once. Seasonal recoloring never rebuilds it.
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const spray=buildAlderSpray();
@@ -691,7 +696,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     currentSeason = season;
     winterStone.value=season==='winter'?1:0;
     for (const [key, value] of Object.entries(palettes[season])) materials[key].color.set(value);
-    bank.setSeason(season);forest.setSeason(season);
+    bank.setSeason(season);forest.setSeason(season);shoreDetail.setSeason(season);
     for(const [key,far] of Object.entries(farKeys)) materials[far].color.copy(materials[key].color).multiplyScalar(key==='snow'?1:.60);
     for(const name of ['leaf','leafLight','far_leaf','far_leafLight','grass','grassLight'])if(staticMeshes[name])staticMeshes[name].visible=season!=='winter';
     roofSnow.visible = season === 'winter';
