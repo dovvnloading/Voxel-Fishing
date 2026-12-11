@@ -1,0 +1,50 @@
+{
+  "comment": "bc2b3ce72e52a5562f293a8ff26cdf2b46ddd9bf: post-rig, pre-fieldwork fishing.js writer (reconstructed).",
+  "version": 1,
+  "coins": 59,
+  "totalCatches": 8,
+  "released": 3,
+  "streak": 4,
+  "bestStreak": 4,
+  "collection": {
+    "reed-minnow": {
+      "fishId": "reed-minnow",
+      "count": 3,
+      "bestWeight": 0.2,
+      "bestLength": 12,
+      "firstCaught": "2026-12-02T21:09:00.000Z",
+      "lastCaught": "2026-12-02T21:11:00.000Z"
+    },
+    "yellow-perch": {
+      "fishId": "yellow-perch",
+      "count": 2,
+      "bestWeight": 0.7,
+      "bestLength": 25,
+      "firstCaught": "2026-12-02T21:09:30.000Z",
+      "lastCaught": "2026-12-02T21:11:30.000Z"
+    },
+    "bluegill": {
+      "fishId": "bluegill",
+      "count": 1,
+      "bestWeight": 0.47,
+      "bestLength": 19.5,
+      "firstCaught": "2026-12-02T21:10:00.000Z",
+      "lastCaught": "2026-12-02T21:10:00.000Z"
+    },
+    "silver-bream": {
+      "fishId": "silver-bream",
+      "count": 2,
+      "bestWeight": 1.22,
+      "bestLength": 30,
+      "firstCaught": "2026-12-03T12:00:00.000Z",
+      "lastCaught": "2026-12-03T12:01:00.000Z"
+    }
+  },
+  "gear": {
+    "rod": 1,
+    "line": 1,
+    "lure": 0
+  },
+  "spot": "pines",
+  "rig": "spinner"
+}
