@@ -1,0 +1,57 @@
+name: Live smoke check
+
+on:
+  workflow_run:
+    workflows: ['Build and publish Stillwater']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Use the actual published Vite index (including hashed JS/CSS URLs), not
+      # a successful HTTP response from a possibly stale Pages deployment.
+      - name: Download the triggering Pages build
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/live-smoke-pages
+      - name: Read the expected deployed index
+        if: github.event_name == 'workflow_run'
+        run: |
+          tar -xOf "$RUNNER_TEMP/live-smoke-pages/artifact.tar" ./index.html > "$RUNNER_TEMP/live-smoke-index.html"
+          test -s "$RUNNER_TEMP/live-smoke-index.html"
+          echo "STILLWATER_EXPECTED_INDEX=$RUNNER_TEMP/live-smoke-index.html" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/live-smoke.test.mjs
+      - name: Install browser reviewer
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Check live GitHub Pages
+        run: node scripts/review/live-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-smoke
+          path: artifacts/live-smoke/
+          if-no-files-found: warn
+          retention-days: 14
