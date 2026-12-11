@@ -195,8 +195,10 @@ test('authored meter and focus artwork is retained', () => {
   assert.match(decl('.loading-track span', 'background'), /var\(--float-label\)/);
   for (const selector of [
     '.bite-window .progress-fill', '.stamina-track .progress-fill',
-    '#game .bite-window .progress-fill', '#game .stamina-track .progress-fill',
   ]) assert.equal(decl(selector, 'background'), 'var(--gold)');
+  for (const selector of [
+    '#game .bite-window .progress-fill', '#game .stamina-track .progress-fill',
+  ]) assert.equal(decl(selector, 'background'), 'var(--accent)');
   assert.match(decl('button:focus-visible::after', 'border-image'), /var\(--paper-label\)/);
   assert.equal(decl('#game .catch-skill', 'color'), 'var(--accent)');
 });
