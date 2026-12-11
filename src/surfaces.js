@@ -62,10 +62,14 @@ export function waterlineBandFactor(worldY,waterY=0){
     (1-THREE.MathUtils.smoothstep(h,0,WATERLINE_HEIGHT));
 }
 
+function surfaceQualityStrength(quality){
+  return quality==='low'?.72:quality==='balanced'?.88:1;
+}
+
 export function waterlineProfile(season,quality='high'){
   // All tiers retain the same physical band and cheap, texture-free shader.
   // Temper the contrast and gloss on smaller/lower-quality render targets.
-  const strength=quality==='low'?.72:quality==='balanced'?.88:1;
+  const strength=surfaceQualityStrength(quality);
   return season==='winter'?{wet:0,frost:strength}:{wet:strength,frost:0};
 }
 
@@ -90,7 +94,7 @@ export function createWaterlineState(initialSeason='summer'){
 
 function afterShaderChunk(source,chunk,code){
   const anchor='#include <'+chunk+'>';
-  if(!source.includes(anchor))throw new Error('Waterline shader anchor changed: '+anchor);
+  if(!source.includes(anchor))throw new Error('Surface shader anchor changed: '+anchor);
   return source.replace(anchor,anchor+'\n'+code);
 }
 
@@ -147,5 +151,91 @@ export function applyWaterline(material,state,postsOnly=false){
   // The composed callback has the same source for every material; preserve
   // its original cache identity and distinguish the opt-in instance variant.
   material.customProgramCacheKey=()=>previousKey+'|waterline-v1|'+(postsOnly?'posts':'all');
+  material.needsUpdate=true;
+}
+
+const SNOW_NORMAL_START=.45;
+const SNOW_NORMAL_FULL=.90;
+const SNOW_HEIGHT_START=.08;
+const SNOW_HEIGHT_FULL=.46;
+const SNOW_TRANSITION_SECONDS=.8;
+
+// CPU reference for the shader: normalY is the up component of a normalized
+// world-space surface normal, not a texture normal or a local box axis.
+// Low rocks/timbers meeting the lake retain the separate waterline response.
+export function snowFaceBlend(normalY,snowAmount=1,heightAboveWater=Infinity){
+  return THREE.MathUtils.clamp(snowAmount,0,1)*
+    THREE.MathUtils.smoothstep(normalY,SNOW_NORMAL_START,SNOW_NORMAL_FULL)*
+    THREE.MathUtils.smoothstep(heightAboveWater,SNOW_HEIGHT_START,SNOW_HEIGHT_FULL);
+}
+
+export function createFaceSnowState(initialSeason='summer',waterLevel={value:0}){
+  let progress=initialSeason==='winter'?1:0,target=progress,strength=1;
+  const uniforms={
+    faceSnowAmount:{value:progress},
+    faceSnowWaterLevel:waterLevel
+  };
+  function refresh(){
+    uniforms.faceSnowAmount.value=THREE.MathUtils.smoothstep(progress,0,1)*strength;
+  }
+  return {
+    uniforms,
+    setSeason(season){target=season==='winter'?1:0;},
+    setQuality(quality){strength=surfaceQualityStrength(quality);refresh();},
+    update(dt){
+      if(progress===target)return;
+      const step=Math.max(0,dt)/SNOW_TRANSITION_SECONDS;
+      progress+=THREE.MathUtils.clamp(target-progress,-step,step);
+      refresh();
+    }
+  };
+}
+
+// Only scenery instances accumulate snow: several timber/slate materials
+// are shared with the angler and rod. The built-in transformedNormal already
+// accounts for instance rotation, nonuniform scale and the model normal
+// matrix. Undo just the view rotation to make the mask camera-independent.
+// Apply after map and instance colors, before the existing waterline band.
+export function applyFaceSnow(material,state,coverage=1){
+  const previous=material.onBeforeCompile;
+  const previousKey=material.customProgramCacheKey();
+  material.onBeforeCompile=function(shader,renderer){
+    previous.call(this,shader,renderer);
+    Object.assign(shader.uniforms,state.uniforms);
+    const varyings=`
+      varying vec3 vFaceSnowNormal;
+      varying float vFaceSnowHeight;
+    `;
+    shader.vertexShader=afterShaderChunk(shader.vertexShader,'common',varyings);
+    shader.vertexShader=afterShaderChunk(shader.vertexShader,'defaultnormal_vertex',`
+      #ifdef USE_INSTANCING
+        vec3 snowViewNormal=normalize(transformedNormal);
+        vFaceSnowNormal=vec3(dot(viewMatrix[0].xyz,snowViewNormal),
+          dot(viewMatrix[1].xyz,snowViewNormal),dot(viewMatrix[2].xyz,snowViewNormal));
+      #else
+        vFaceSnowNormal=vec3(0.0,-1.0,0.0);
+      #endif
+    `);
+    shader.vertexShader=afterShaderChunk(shader.vertexShader,'project_vertex',`
+      #ifdef USE_INSTANCING
+        vFaceSnowHeight=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).y;
+      #else
+        vFaceSnowHeight=0.0;
+      #endif
+    `);
+    shader.fragmentShader=afterShaderChunk(shader.fragmentShader,'common',varyings+`
+      uniform float faceSnowAmount;
+      uniform float faceSnowWaterLevel;
+    `);
+    shader.fragmentShader=afterShaderChunk(shader.fragmentShader,'color_fragment',`
+      if(faceSnowAmount>0.0){
+        float upwardSnow=smoothstep(${SNOW_NORMAL_START},${SNOW_NORMAL_FULL},normalize(vFaceSnowNormal).y);
+        float drySnow=smoothstep(${SNOW_HEIGHT_START},${SNOW_HEIGHT_FULL},vFaceSnowHeight-faceSnowWaterLevel);
+        float snowBlend=upwardSnow*drySnow*faceSnowAmount*${coverage.toFixed(2)};
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.80,.85),snowBlend);
+      }
+    `);
+  };
+  material.customProgramCacheKey=()=>previousKey+'|face-snow-v1|'+coverage.toFixed(2);
   material.needsUpdate=true;
 }
