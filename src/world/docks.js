@@ -1,4 +1,7 @@
+import { tagShadowBoxes } from './shadow-casters.js';
+
 export function buildDocks(box,rand,rope,lantern) {
+  box=tagShadowBoxes(box,'dock');
   const detailDocks = [];
   function dock(cx, cz, length, width, angle = 0, hero = false) {
     detailDocks.push({cx,cz,length,width,angle});

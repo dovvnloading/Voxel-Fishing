@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { emitBroadleaf, RIDGES, ridgeHeight } from '../landscape.js';
 import { createConiferForest } from '../forest.js';
 import { rand, noise, CELL } from './terrain.js';
+import { tagShadowBoxes } from './shadow-casters.js';
 
 export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankStep) {
   const forest=createConiferForest(group,surfaces);
@@ -9,7 +10,7 @@ export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankSte
   // Forest composition: irregular glades, mature stands, smaller recruits,
   // and broadleaf accents along the shoreline. Keep the playable docks and
   // near-camera sightlines clear, and retain the existing land/collision map.
-  const farBox = (key, ...args) => box(farKeys[key] || key, ...args);
+  const groundBox=tagShadowBoxes(box,'ground');
   for (const { x, z, h, nearWater } of land) {
     const r = rand(x, z, 122);
     const cabinClearing = Math.abs(x + 20) < 9 && Math.abs(z - 22) < 9;
@@ -35,7 +36,8 @@ export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankSte
       if (rand(x,z,195)>.90 && age>.48) scale*=1.22;
       const broadleaf = nearWater && r > .86 && z > -55 ||
         h < 14 && z > -74 && rand(x, z, 194) > .90;
-      const emit = distant ? farBox : box;
+      const treeBox=tagShadowBoxes(box,'tree',{x:ox,z:oz});
+      const emit=distant?(key,...args)=>treeBox(farKeys[key]||key,...args):treeBox;
       if (broadleaf) {
         emitBroadleaf(emit,rand,ox,rootY,oz,scale);
       }
@@ -50,8 +52,8 @@ export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankSte
         const ox = x + (rand(x, z, j + 101) - .5) * 3;
         const oz = z + (rand(x, z, j + 120) - .5) * 3;
         const ht = .45 + rand(x, z, j + 141) * .9;
-        box('reed', ox, h + ht * .5, oz, .09, ht, .12, .88 + r * .2);
-        if (j === 0) box('bark', ox, h + ht, oz, .14, .28, .17, 1.1);
+        groundBox('reed', ox, h + ht * .5, oz, .09, ht, .12, .88 + r * .2);
+        if (j === 0) groundBox('bark', ox, h + ht, oz, .14, .28, .17, 1.1);
       }
     }
   }
@@ -79,6 +81,7 @@ export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankSte
 }
 
 export function placeLowVegetation(box,groundHeight) {
+  box=tagShadowBoxes(box,'ground');
   // Low shrubs, meadow flowers, and reeds add detail at human scale.
   for (let i = 0; i < 110; i++) {
     const x = -45 + rand(i, 11) * 90;
