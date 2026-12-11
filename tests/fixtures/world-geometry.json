@@ -1,0 +1,1453 @@
+{
+  "batches": [
+    {
+      "key": "Voxel canopy / silver fir",
+      "count": 100,
+      "triangles": 6400,
+      "bounds": [
+        -169.42543029785156,
+        3.5299999713897705,
+        -192.28514099121094,
+        213.94155883789062,
+        34.56226348876953,
+        57.150054931640625
+      ]
+    },
+    {
+      "key": "Voxel canopy / blue spruce",
+      "count": 129,
+      "triangles": 8256,
+      "bounds": [
+        -218.44395446777344,
+        1.7799999713897705,
+        -193.00074768066406,
+        196.7706298828125,
+        35.6059684753418,
+        59.70082092285156
+      ]
+    },
+    {
+      "key": "Voxel canopy / silver fir",
+      "count": 100,
+      "triangles": 6400,
+      "bounds": [
+        -230.5154571533203,
+        1.7799999713897705,
+        -185.89918518066406,
+        208.54563903808594,
+        34.576629638671875,
+        58.23799133300781
+      ]
+    },
+    {
+      "key": "Voxel canopy / silver fir",
+      "count": 83,
+      "triangles": 5312,
+      "bounds": [
+        -216.813720703125,
+        3.0299999713897705,
+        -191.72625732421875,
+        217.9774932861328,
+        34.04662322998047,
+        58.79063034057617
+      ]
+    },
+    {
+      "key": "Voxel canopy / old pine",
+      "count": 28,
+      "triangles": 1792,
+      "bounds": [
+        -167.4351043701172,
+        1.0299999713897705,
+        -184.81919860839844,
+        116.96439361572266,
+        27.65255355834961,
+        55.864593505859375
+      ]
+    },
+    {
+      "key": "Voxel canopy / blue spruce",
+      "count": 134,
+      "triangles": 8576,
+      "bounds": [
+        -217.19482421875,
+        2.2799999713897705,
+        -189.24771118164062,
+        196.74974060058594,
+        32.51665496826172,
+        54.0869255065918
+      ]
+    },
+    {
+      "key": "Voxel canopy / blue spruce",
+      "count": 152,
+      "triangles": 9728,
+      "bounds": [
+        -222.02243041992188,
+        1.0299999713897705,
+        -193.2662811279297,
+        203.82421875,
+        32.403778076171875,
+        57.74141311645508
+      ]
+    },
+    {
+      "key": "Voxel canopy / old pine",
+      "count": 42,
+      "triangles": 2688,
+      "bounds": [
+        -175.80274963378906,
+        3.7799999713897705,
+        -182.53512573242188,
+        191.41937255859375,
+        27.64862823486328,
+        41.75996780395508
+      ]
+    },
+    {
+      "key": "Voxel canopy / old pine",
+      "count": 34,
+      "triangles": 2176,
+      "bounds": [
+        -158.9995574951172,
+        3.2799999713897705,
+        -186.0047149658203,
+        193.5438690185547,
+        29.25765037536621,
+        37.97016143798828
+      ]
+    },
+    {
+      "key": "Voxel canopy / silver fir",
+      "count": 40,
+      "triangles": 8640,
+      "bounds": [
+        -98.01593780517578,
+        1.7799999713897705,
+        -84.00601196289062,
+        100.59666442871094,
+        29.600038528442383,
+        59.170047760009766
+      ]
+    },
+    {
+      "key": "Voxel canopy / blue spruce",
+      "count": 36,
+      "triangles": 7776,
+      "bounds": [
+        -102.64053344726562,
+        1.5299999713897705,
+        -80.71231842041016,
+        100.9311294555664,
+        31.38469696044922,
+        59.15953063964844
+      ]
+    },
+    {
+      "key": "Voxel canopy / old pine",
+      "count": 15,
+      "triangles": 3240,
+      "bounds": [
+        -98.65133666992188,
+        1.5299999713897705,
+        -85.80423736572266,
+        99.58882904052734,
+        18.871522903442383,
+        32.78324890136719
+      ]
+    },
+    {
+      "key": "Voxel canopy / old pine",
+      "count": 13,
+      "triangles": 2808,
+      "bounds": [
+        -100.56849670410156,
+        3.0299999713897705,
+        -80.67041015625,
+        101.7323989868164,
+        22.17695426940918,
+        42.02113723754883
+      ]
+    },
+    {
+      "key": "Voxel canopy / silver fir",
+      "count": 35,
+      "triangles": 7560,
+      "bounds": [
+        -100.8295669555664,
+        1.2799999713897705,
+        -84.64985656738281,
+        101.46194458007812,
+        29.731395721435547,
+        55.84232711791992
+      ]
+    },
+    {
+      "key": "Voxel canopy / silver fir",
+      "count": 47,
+      "triangles": 10152,
+      "bounds": [
+        -101.38798522949219,
+        1.0299999713897705,
+        -82.17860412597656,
+        100.15743255615234,
+        27.27855682373047,
+        58.698036193847656
+      ]
+    },
+    {
+      "key": "Voxel canopy / blue spruce",
+      "count": 47,
+      "triangles": 10152,
+      "bounds": [
+        -99.8510513305664,
+        1.5299999713897705,
+        -85.3132553100586,
+        96.2278060913086,
+        24.335445404052734,
+        56.86315155029297
+      ]
+    },
+    {
+      "key": "Voxel canopy / blue spruce",
+      "count": 39,
+      "triangles": 8424,
+      "bounds": [
+        -99.77584075927734,
+        1.5299999713897705,
+        -85.07654571533203,
+        100.64887237548828,
+        27.534446716308594,
+        55.3023796081543
+      ]
+    },
+    {
+      "key": "Voxel canopy / old pine",
+      "count": 19,
+      "triangles": 4104,
+      "bounds": [
+        -97.89763641357422,
+        2.2799999713897705,
+        -76.78671264648438,
+        98.3686752319336,
+        20.442649841308594,
+        37.30154800415039
+      ]
+    },
+    {
+      "key": "Shore detail / willow/soft",
+      "count": 1232,
+      "triangles": 14784,
+      "bounds": [
+        -51.06207275390625,
+        1.0569837093353271,
+        17.46299171447754,
+        18.9981746673584,
+        8.658201217651367,
+        45.53266525268555
+      ]
+    },
+    {
+      "key": "Shore detail / willow/dry",
+      "count": 68,
+      "triangles": 816,
+      "bounds": [
+        -48.6479377746582,
+        1.0674275159835815,
+        22.150720596313477,
+        17.848051071166992,
+        8.597776412963867,
+        43.09798049926758
+      ]
+    },
+    {
+      "key": "Shore detail / pines/soft",
+      "count": 744,
+      "triangles": 8928,
+      "bounds": [
+        -84.48686218261719,
+        1.5574058294296265,
+        -35.46946716308594,
+        -54.036659240722656,
+        4.412546634674072,
+        -8.528894424438477
+      ]
+    },
+    {
+      "key": "Shore detail / pines/dry",
+      "count": 106,
+      "triangles": 1272,
+      "bounds": [
+        -83.45458221435547,
+        1.5666970014572144,
+        -35.44557189941406,
+        -54.29084014892578,
+        4.221647262573242,
+        -8.592480659484863
+      ]
+    },
+    {
+      "key": "Shore detail / moonfall/dry",
+      "count": 92,
+      "triangles": 1104,
+      "bounds": [
+        37.76646423339844,
+        0.8173836469650269,
+        -53.405296325683594,
+        56.1517448425293,
+        5.11088228225708,
+        -40.950286865234375
+      ]
+    },
+    {
+      "key": "Shore detail / moonfall/soft",
+      "count": 558,
+      "triangles": 6696,
+      "bounds": [
+        35.43129348754883,
+        0.8796796202659607,
+        -53.45050811767578,
+        57.41088104248047,
+        6.053023815155029,
+        -36.24360656738281
+      ]
+    },
+    {
+      "key": "Shore detail / dock-0/timber",
+      "count": 76,
+      "triangles": 912,
+      "bounds": [
+        -10.068499565124512,
+        0.9595000147819519,
+        6.007500171661377,
+        -5.93149995803833,
+        2.177999973297119,
+        30.184999465942383
+      ]
+    },
+    {
+      "key": "Shore detail / dock-1/timber",
+      "count": 49,
+      "triangles": 588,
+      "bounds": [
+        -58.54249954223633,
+        0.9595000147819519,
+        -23.64350128173828,
+        -40.45750045776367,
+        2.177999973297119,
+        -20.35649871826172
+      ]
+    },
+    {
+      "key": "Shore detail / dock-2/timber",
+      "count": 41,
+      "triangles": 492,
+      "bounds": [
+        34.25749969482422,
+        0.9595000147819519,
+        -41.64350128173828,
+        45.73500061035156,
+        2.177999973297119,
+        -38.35649871826172
+      ]
+    },
+    {
+      "key": "Landscape / grass",
+      "count": 37,
+      "triangles": 444,
+      "bounds": [
+        -32.58113098144531,
+        1.809999942779541,
+        15.859960556030273,
+        -0.6179867386817932,
+        5.4586920738220215,
+        34.899166107177734
+      ]
+    },
+    {
+      "key": "Landscape / grassLight",
+      "count": 176,
+      "triangles": 2112,
+      "bounds": [
+        -43.182247161865234,
+        1,
+        15.7699613571167,
+        44.03691864013672,
+        7.6363420486450195,
+        41.899600982666016
+      ]
+    },
+    {
+      "key": "Landscape / stone",
+      "count": 472,
+      "triangles": 9440,
+      "bounds": [
+        -83.40621185302734,
+        -1.005016803741455,
+        -92.95014953613281,
+        80.71101379394531,
+        12.460283279418945,
+        33.22084045410156
+      ]
+    },
+    {
+      "key": "Landscape / stoneDark",
+      "count": 2591,
+      "triangles": 51820,
+      "bounds": [
+        -106.41592407226562,
+        -0.9433879256248474,
+        -108.12366485595703,
+        108.80538177490234,
+        12.439520835876465,
+        54.994876861572266
+      ]
+    },
+    {
+      "key": "Landscape / snow",
+      "count": 166,
+      "triangles": 1992,
+      "bounds": [
+        -58.49549865722656,
+        0.9585000276565552,
+        -41.400001525878906,
+        45.69550323486328,
+        1.0535000562667847,
+        30.14550018310547
+      ]
+    },
+    {
+      "key": "Landscape / bark",
+      "count": 628,
+      "triangles": 7536,
+      "bounds": [
+        -98.95329284667969,
+        0.989200234413147,
+        -91.64057922363281,
+        99.31041717529297,
+        20.689313888549805,
+        55.45974349975586
+      ]
+    },
+    {
+      "key": "Landscape / leaf",
+      "count": 154,
+      "triangles": 29568,
+      "bounds": [
+        -101.6793441772461,
+        2.1816821098327637,
+        -75.99040222167969,
+        100.87449645996094,
+        22.169933319091797,
+        57.185211181640625
+      ]
+    },
+    {
+      "key": "Landscape / leafLight",
+      "count": 107,
+      "triangles": 20544,
+      "bounds": [
+        -97.77241516113281,
+        2.6551921367645264,
+        -75.60086822509766,
+        101.89790344238281,
+        21.541149139404297,
+        53.87260437011719
+      ]
+    },
+    {
+      "key": "Landscape / twig",
+      "count": 225,
+      "triangles": 48600,
+      "bounds": [
+        -101.26470947265625,
+        4.247098922729492,
+        -75.38206481933594,
+        101.32098388671875,
+        22.191692352294922,
+        56.72671890258789
+      ]
+    },
+    {
+      "key": "Landscape / wood",
+      "count": 109,
+      "triangles": 1308,
+      "bounds": [
+        -58.48249816894531,
+        0.059999994933605194,
+        -41.400001525878906,
+        45.68250274658203,
+        7.005000114440918,
+        29.481149673461914
+      ]
+    },
+    {
+      "key": "Landscape / woodLight",
+      "count": 110,
+      "triangles": 1320,
+      "bounds": [
+        -58.689998626708984,
+        0.059999994933605194,
+        -41.66999816894531,
+        45.88999938964844,
+        7.485000133514404,
+        30.34000015258789
+      ]
+    },
+    {
+      "key": "Landscape / woodDark",
+      "count": 82,
+      "triangles": 984,
+      "bounds": [
+        -58.650001525878906,
+        -1.0299999713897705,
+        -41.630001068115234,
+        45.85000228881836,
+        7.899999618530273,
+        30.299999237060547
+      ]
+    },
+    {
+      "key": "Landscape / roof",
+      "count": 8,
+      "triangles": 96,
+      "bounds": [
+        -25.649999618530273,
+        0.6100000143051147,
+        9.5600004196167,
+        -6.549999713897705,
+        10.434999465942383,
+        26.850000381469727
+      ]
+    },
+    {
+      "key": "Landscape / metal",
+      "count": 212,
+      "triangles": 2544,
+      "bounds": [
+        -58.20606994628906,
+        0.7400000095367432,
+        -41.20750045776367,
+        45.41083526611328,
+        6.220000267028809,
+        29.851823806762695
+      ]
+    },
+    {
+      "key": "Landscape / flower",
+      "count": 105,
+      "triangles": 1260,
+      "bounds": [
+        -43.25224685668945,
+        1.3299901485443115,
+        15.727461814880371,
+        44.10691833496094,
+        7.417137622833252,
+        41.964603424072266
+      ]
+    },
+    {
+      "key": "Landscape / petal",
+      "count": 45,
+      "triangles": 540,
+      "bounds": [
+        -43.11151885986328,
+        0.05999999865889549,
+        10.720664024353027,
+        36.512786865234375,
+        7.6963419914245605,
+        41.8348388671875
+      ]
+    },
+    {
+      "key": "Landscape / reed",
+      "count": 268,
+      "triangles": 3216,
+      "bounds": [
+        -80.92425537109375,
+        0.4999999403953552,
+        -91.9598159790039,
+        82.67306518554688,
+        3.907492160797119,
+        25.66849136352539
+      ]
+    },
+    {
+      "key": "Landscape / lily",
+      "count": 15,
+      "triangles": 180,
+      "bounds": [
+        -19.201696395874023,
+        0.029499998316168785,
+        10.155462265014648,
+        -10.156262397766113,
+        0.08349999785423279,
+        18.91562271118164
+      ]
+    },
+    {
+      "key": "Landscape / window",
+      "count": 6,
+      "triangles": 72,
+      "bounds": [
+        -23.53999900817871,
+        4.099999904632568,
+        17.78999900817871,
+        -15.289999961853027,
+        5.900000095367432,
+        26.21000099182129
+      ]
+    },
+    {
+      "key": "Landscape / lantern",
+      "count": 5,
+      "triangles": 60,
+      "bounds": [
+        -40.654998779296875,
+        2.3350000381469727,
+        -38.654998779296875,
+        34.45499801635742,
+        5.964999675750732,
+        25.30500030517578
+      ]
+    },
+    {
+      "key": "Landscape / far_bark",
+      "count": 600,
+      "triangles": 7200,
+      "bounds": [
+        -125.7000961303711,
+        1.029999852180481,
+        -113.7245864868164,
+        122.5984115600586,
+        24.907922744750977,
+        55.24775314331055
+      ]
+    },
+    {
+      "key": "Landscape / far_twig",
+      "count": 90,
+      "triangles": 10800,
+      "bounds": [
+        -126.53195190429688,
+        11.181756019592285,
+        -61.82172775268555,
+        121.6213150024414,
+        24.724807739257812,
+        22.29585838317871
+      ]
+    },
+    {
+      "key": "Landscape / far_leaf",
+      "count": 54,
+      "triangles": 3888,
+      "bounds": [
+        -126.88970184326172,
+        12.078001022338867,
+        -61.21049118041992,
+        121.1942138671875,
+        24.21222686767578,
+        22.804048538208008
+      ]
+    },
+    {
+      "key": "Landscape / far_leafLight",
+      "count": 36,
+      "triangles": 2592,
+      "bounds": [
+        -125.74069213867188,
+        12.36415958404541,
+        -62.35036087036133,
+        122.22277069091797,
+        24.64628791809082,
+        20.871110916137695
+      ]
+    }
+  ],
+  "structures": [
+    {
+      "key": "Winter snowpack",
+      "triangles": 115638,
+      "bounds": [
+        -124.5999984741211,
+        0.5619999766349792,
+        -112.5999984741211,
+        123.80000305175781,
+        26.049808502197266,
+        73.4000015258789
+      ]
+    },
+    {
+      "key": "Continuous bank surface",
+      "triangles": 115638,
+      "bounds": [
+        -124.5999984741211,
+        -2,
+        -112.5999984741211,
+        123.80000305175781,
+        25.81999969482422,
+        73.4000015258789
+      ]
+    },
+    {
+      "key": "Horizon / Glacial divide",
+      "triangles": 31396,
+      "bounds": [
+        -511.7915344238281,
+        -0.699999988079071,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        -6.780941486358643
+      ]
+    },
+    {
+      "key": "Horizon / Slate escarpment",
+      "triangles": 13162,
+      "bounds": [
+        -386.8760070800781,
+        -0.699999988079071,
+        -285.5386047363281,
+        351.87872314453125,
+        77.67984008789062,
+        -5.593332290649414
+      ]
+    },
+    {
+      "key": "Horizon / Wooded foothills",
+      "triangles": 4230,
+      "bounds": [
+        -265.994873046875,
+        -0.699999988079071,
+        -209.4242401123047,
+        256.1199035644531,
+        31.06832504272461,
+        26.46626091003418
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -9.9399995803833,
+        1.4450000524520874,
+        6.044968605041504,
+        -9.869999885559082,
+        1.8646365404129028,
+        10.875031471252441
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -9.9399995803833,
+        1.4450000524520874,
+        10.864969253540039,
+        -9.869999885559082,
+        1.8646365404129028,
+        15.69503116607666
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -9.9399995803833,
+        1.4450000524520874,
+        15.684968948364258,
+        -9.869999885559082,
+        1.8646365404129028,
+        20.515031814575195
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -9.9399995803833,
+        1.4450000524520874,
+        20.504968643188477,
+        -9.869999885559082,
+        1.8646365404129028,
+        25.335031509399414
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -9.9399995803833,
+        1.4450000524520874,
+        25.324968338012695,
+        -9.869999885559082,
+        1.8646365404129028,
+        30.155031204223633
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -6.130000114440918,
+        1.4450000524520874,
+        10.864969253540039,
+        -6.059999942779541,
+        1.8646365404129028,
+        15.69503116607666
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -6.130000114440918,
+        1.4450000524520874,
+        15.684968948364258,
+        -6.059999942779541,
+        1.8646365404129028,
+        20.515031814575195
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -6.130000114440918,
+        1.4450000524520874,
+        20.504968643188477,
+        -6.059999942779541,
+        1.8646365404129028,
+        25.335031509399414
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -6.130000114440918,
+        1.4450000524520874,
+        25.324968338012695,
+        -6.059999942779541,
+        1.8646365404129028,
+        30.155031204223633
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -45.0053825378418,
+        1.4450000524520874,
+        -23.514999389648438,
+        -40.4946174621582,
+        1.864583969116211,
+        -23.44499969482422
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -49.5053825378418,
+        1.4450000524520874,
+        -23.514999389648438,
+        -44.9946174621582,
+        1.864583969116211,
+        -23.44499969482422
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -54.0053825378418,
+        1.4450000524520874,
+        -23.514999389648438,
+        -49.4946174621582,
+        1.864583969116211,
+        -23.44499969482422
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -58.5053825378418,
+        1.4450000524520874,
+        -23.514999389648438,
+        -53.9946174621582,
+        1.864583969116211,
+        -23.44499969482422
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -45.0053825378418,
+        1.4450000524520874,
+        -20.55500030517578,
+        -40.4946174621582,
+        1.864583969116211,
+        -20.485000610351562
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -49.5053825378418,
+        1.4450000524520874,
+        -20.55500030517578,
+        -44.9946174621582,
+        1.864583969116211,
+        -20.485000610351562
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -54.0053825378418,
+        1.4450000524520874,
+        -20.55500030517578,
+        -49.4946174621582,
+        1.864583969116211,
+        -20.485000610351562
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -58.5053825378418,
+        1.4450000524520874,
+        -20.55500030517578,
+        -53.9946174621582,
+        1.864583969116211,
+        -20.485000610351562
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        34.29365921020508,
+        1.4450000524520874,
+        -38.55500030517578,
+        38.10634231567383,
+        1.8644206523895264,
+        -38.48500061035156
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        38.093658447265625,
+        1.4450000524520874,
+        -38.55500030517578,
+        41.906341552734375,
+        1.8644206523895264,
+        -38.48500061035156
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        41.89365768432617,
+        1.4450000524520874,
+        -38.55500030517578,
+        45.70634078979492,
+        1.8644206523895264,
+        -38.48500061035156
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        34.29365921020508,
+        1.4450000524520874,
+        -41.51499938964844,
+        38.10634231567383,
+        1.8644206523895264,
+        -41.44499969482422
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        38.093658447265625,
+        1.4450000524520874,
+        -41.51499938964844,
+        41.906341552734375,
+        1.8644206523895264,
+        -41.44499969482422
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        41.89365768432617,
+        1.4450000524520874,
+        -41.51499938964844,
+        45.70634078979492,
+        1.8644206523895264,
+        -41.44499969482422
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -7.2947096824646,
+        0.9750000238418579,
+        10.675000190734863,
+        -6.305290222167969,
+        1.065000057220459,
+        11.729454040527344
+      ]
+    },
+    {
+      "key": "TubeGeometry",
+      "triangles": 96,
+      "bounds": [
+        -10.83376407623291,
+        0.31193217635154724,
+        15.075616836547852,
+        -9.877843856811523,
+        1.4890893697738647,
+        15.723221778869629
+      ]
+    },
+    {
+      "key": "Wind-packed cabin roof",
+      "triangles": 1032,
+      "bounds": [
+        -25.790000915527344,
+        7.775266170501709,
+        17.040000915527344,
+        -14.210000038146973,
+        10.786130905151367,
+        26.959999084472656
+      ]
+    }
+  ],
+  "spots": {
+    "summer/willow": {
+      "triangles": 514362,
+      "worldTriangles": 523494,
+      "batchKeys": [
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / old pine",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Shore detail / willow/soft",
+        "Shore detail / willow/dry",
+        "Shore detail / pines/soft",
+        "Shore detail / pines/dry",
+        "Shore detail / dock-0/timber",
+        "Shore detail / dock-1/timber",
+        "Landscape / grass",
+        "Landscape / grassLight",
+        "Landscape / stone",
+        "Landscape / stoneDark",
+        "Landscape / bark",
+        "Landscape / leaf",
+        "Landscape / leafLight",
+        "Landscape / twig",
+        "Landscape / wood",
+        "Landscape / woodLight",
+        "Landscape / woodDark",
+        "Landscape / roof",
+        "Landscape / metal",
+        "Landscape / flower",
+        "Landscape / petal",
+        "Landscape / reed",
+        "Landscape / lily",
+        "Landscape / window",
+        "Landscape / lantern",
+        "Landscape / far_bark",
+        "Landscape / far_twig",
+        "Landscape / far_leaf",
+        "Landscape / far_leafLight"
+      ],
+      "viewBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "worldBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "playerBounds": [
+        -8.579364776611328,
+        1.0199999809265137,
+        5.1390790939331055,
+        -7.345985412597656,
+        3.8477020263671875,
+        8.444999694824219
+      ]
+    },
+    "summer/pines": {
+      "triangles": 511722,
+      "worldTriangles": 523494,
+      "batchKeys": [
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / old pine",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Shore detail / willow/soft",
+        "Shore detail / willow/dry",
+        "Shore detail / pines/soft",
+        "Shore detail / pines/dry",
+        "Shore detail / dock-1/timber",
+        "Landscape / grassLight",
+        "Landscape / stone",
+        "Landscape / stoneDark",
+        "Landscape / bark",
+        "Landscape / leaf",
+        "Landscape / leafLight",
+        "Landscape / twig",
+        "Landscape / wood",
+        "Landscape / woodLight",
+        "Landscape / woodDark",
+        "Landscape / metal",
+        "Landscape / flower",
+        "Landscape / petal",
+        "Landscape / reed",
+        "Landscape / lantern",
+        "Landscape / far_bark",
+        "Landscape / far_twig",
+        "Landscape / far_leaf",
+        "Landscape / far_leafLight"
+      ],
+      "viewBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "worldBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "playerBounds": [
+        -43.44499969482422,
+        1.0199999809265137,
+        -22.579364776611328,
+        -40.13908004760742,
+        3.8477020263671875,
+        -21.345985412597656
+      ]
+    },
+    "summer/moonfall": {
+      "triangles": 489666,
+      "worldTriangles": 523494,
+      "batchKeys": [
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / old pine",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Shore detail / moonfall/dry",
+        "Shore detail / moonfall/soft",
+        "Shore detail / dock-2/timber",
+        "Landscape / stone",
+        "Landscape / stoneDark",
+        "Landscape / bark",
+        "Landscape / leaf",
+        "Landscape / leafLight",
+        "Landscape / twig",
+        "Landscape / wood",
+        "Landscape / woodLight",
+        "Landscape / woodDark",
+        "Landscape / metal",
+        "Landscape / reed",
+        "Landscape / lantern",
+        "Landscape / far_bark",
+        "Landscape / far_twig",
+        "Landscape / far_leaf",
+        "Landscape / far_leafLight"
+      ],
+      "viewBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "worldBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "playerBounds": [
+        33.13908004760742,
+        1.0199999809265137,
+        -40.654014587402344,
+        36.44499969482422,
+        3.8477020263671875,
+        -39.42063522338867
+      ]
+    },
+    "winter/willow": {
+      "triangles": 548184,
+      "worldTriangles": 550620,
+      "batchKeys": [
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / old pine",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Shore detail / willow/dry",
+        "Shore detail / pines/dry",
+        "Shore detail / dock-0/timber",
+        "Shore detail / dock-1/timber",
+        "Landscape / stone",
+        "Landscape / stoneDark",
+        "Landscape / snow",
+        "Landscape / bark",
+        "Landscape / twig",
+        "Landscape / wood",
+        "Landscape / woodLight",
+        "Landscape / woodDark",
+        "Landscape / roof",
+        "Landscape / metal",
+        "Landscape / reed",
+        "Landscape / window",
+        "Landscape / lantern",
+        "Landscape / far_bark",
+        "Landscape / far_twig"
+      ],
+      "viewBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "worldBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "playerBounds": [
+        -8.579364776611328,
+        1.0199999809265137,
+        5.1390790939331055,
+        -7.345985412597656,
+        3.8477020263671875,
+        8.444999694824219
+      ]
+    },
+    "winter/pines": {
+      "triangles": 545136,
+      "worldTriangles": 550620,
+      "batchKeys": [
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / old pine",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Shore detail / willow/dry",
+        "Shore detail / pines/dry",
+        "Shore detail / dock-1/timber",
+        "Landscape / stone",
+        "Landscape / stoneDark",
+        "Landscape / snow",
+        "Landscape / bark",
+        "Landscape / twig",
+        "Landscape / wood",
+        "Landscape / woodLight",
+        "Landscape / woodDark",
+        "Landscape / metal",
+        "Landscape / reed",
+        "Landscape / lantern",
+        "Landscape / far_bark",
+        "Landscape / far_twig"
+      ],
+      "viewBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "worldBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "playerBounds": [
+        -43.44499969482422,
+        1.0199999809265137,
+        -22.579364776611328,
+        -40.13908004760742,
+        3.8477020263671875,
+        -21.345985412597656
+      ]
+    },
+    "winter/moonfall": {
+      "triangles": 544008,
+      "worldTriangles": 550620,
+      "batchKeys": [
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / old pine",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Voxel canopy / old pine",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / silver fir",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / blue spruce",
+        "Voxel canopy / old pine",
+        "Shore detail / moonfall/dry",
+        "Shore detail / dock-2/timber",
+        "Landscape / stone",
+        "Landscape / stoneDark",
+        "Landscape / snow",
+        "Landscape / bark",
+        "Landscape / twig",
+        "Landscape / wood",
+        "Landscape / woodLight",
+        "Landscape / woodDark",
+        "Landscape / metal",
+        "Landscape / reed",
+        "Landscape / lantern",
+        "Landscape / far_bark",
+        "Landscape / far_twig"
+      ],
+      "viewBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "worldBounds": [
+        -511.7915344238281,
+        -2,
+        -409.53558349609375,
+        455.7801513671875,
+        109.13697052001953,
+        73.4000015258789
+      ],
+      "playerBounds": [
+        33.13908004760742,
+        1.0199999809265137,
+        -40.654014587402344,
+        36.44499969482422,
+        3.8477020263671875,
+        -39.42063522338867
+      ]
+    }
+  }
+}
