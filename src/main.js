@@ -10,6 +10,7 @@ import { createFishingCamera, fishingCameraTransition, framingForClose } from '.
 import { createAtmosphere, lightingAt, getPeriod, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { createLake } from './lake.js';
 import { createFishingGame, speciesPlan } from './fishing.js';
+import { parseReviewSeed, createSeededRandom } from './review-seed.js';
 import { castZone } from './fight.js';
 import { planCastTargets, CAST_RANGES, RIGS } from './angling.js';
 import { createFrameClock, advanceFishing } from './timing.js';
@@ -26,6 +27,7 @@ const presets={dawn:6.5,day:12,golden:17.5,dusk:17.5,night:23};
 const sceneViewport=document.getElementById('scene-viewport');
 const mobile=matchMedia('(max-width: 720px)').matches;
 const diagnostics=new URLSearchParams(location.search).has('diagnostics');
+const reviewSeed=parseReviewSeed(location.search);
 let savedSettings={};
 try{savedSettings=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')||{};}catch{}
 const environment={hour:savedSettings.autoTime===false&&Number.isFinite(savedSettings.hour)?THREE.MathUtils.clamp(savedSettings.hour,0,23.999):17.5,period:'dusk',season:SEASONS.includes(savedSettings.season)?savedSettings.season:'summer',day:1,autoTime:savedSettings.autoTime!==false,sound:savedSettings.sound!==false,quality:['high','balanced','low'].includes(savedSettings.quality)?savedSettings.quality:(mobile?'balanced':'high'),reducedMotion:typeof savedSettings.reducedMotion==='boolean'?savedSettings.reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,photoMode:false,closeView:false};
@@ -40,7 +42,7 @@ let renderedFrames=0,lastUiPhase='',fovGoal=59,framedClose=false;
 let fishingCamera=createFishingCamera();
 const soundPosition=new THREE.Vector3();
 const pointer=new THREE.Vector2(),cameraGoal=new THREE.Vector3(36,32,62),lookGoal=new THREE.Vector3(0,5,-18),cameraBase=cameraGoal.clone(),lookBase=lookGoal.clone();
-const game=createFishingGame({onEvent(event){
+const game=createFishingGame({random:reviewSeed===null?Math.random:createSeededRandom(reviewSeed),onEvent(event){
   audio.event(event.type,event);
   fishingCamera=fishingCameraTransition(fishingCamera,event.type);
   environment.closeView=fishingCamera.close;
@@ -206,6 +208,7 @@ async function boot(){
     camera.fov=fovGoal;camera.updateProjectionMatrix();
     camera.position.copy(cameraBase);camera.lookAt(lookBase);camera.updateMatrixWorld(true);
     if(diagnostics)Object.defineProperty(window,'stillwaterDiagnostics',{configurable:true,value:()=>({
+      seed:reviewSeed,
       renderedFrames,quality:environment.quality,season:environment.season,hour:environment.hour,
       spot:game.getState().spot,phase:game.getState().phase,photoMode:environment.photoMode,closeView:environment.closeView,cameraFov:camera.fov,
       fishing:game.getState(),

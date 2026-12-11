@@ -54,10 +54,24 @@ export function lightingAt(hour, season = 'summer') {
   return { ...p, airDensity, daylight, night, twilight, solarDirection, moonDirection, sunDirection, period: getPeriod(hour), season, hour, wind: 0.35 };
 }
 
+// Continuous across period labels and midnight; widths are world-space
+// azimuth radians and vertical direction-cosine height, not screen pixels.
+export function auroraParameters(night) {
+  const visible = smooth(.40, .92, night);
+  return {
+    halfWidth: .24 + .12 * visible,
+    height: .056 + .026 * visible,
+    intensity: .078 * visible,
+  };
+}
+
 export function createAtmosphere(scene) {
+  const aurora = auroraParameters(0);
   const uniforms = {
     uTime: { value: 0 }, uNight: { value: 0 }, uDaylight: { value: 1 },
     uTwilight: { value: 0 }, uQuality: { value: 1 },
+    uAuroraHalfWidth: { value: aurora.halfWidth }, uAuroraHeight: { value: aurora.height },
+    uAuroraIntensity: { value: aurora.intensity },
     uZenith: { value: color('#82adb4') }, uHorizon: { value: color('#f3d1a5') },
     uAirColor: { value: color('#90a8bd') },
     uSun: { value: color('#ffb86f') },
@@ -112,10 +126,52 @@ export function createAtmosphere(scene) {
   const weather=new THREE.Points(weatherGeo,weatherMaterial);
   weather.name='Seasonal weather';weather.frustumCulled=false;scene.add(weather);
 
+
+  // The world is built after the atmosphere. Install a local grade on its
+  // two named emissive batches at the first update that can see them.
+  // Preserve the world's day/night emissive animation and actual point
+  // lights: grade the visible glass radiance, not the light cast on scenery.
+  const gradedFixtures = new Set();
+  function gradeFixtures() {
+    if (gradedFixtures.size === 2) return;
+    for (const name of ['lantern', 'window']) {
+      if (gradedFixtures.has(name)) continue;
+      const material = scene.getObjectByName('Landscape / ' + name)?.material;
+      if (!material?.isMeshStandardMaterial) continue;
+      const emissiveScale = name === 'lantern' ? .30 : .34;
+      const previousCompile = material.onBeforeCompile;
+      const previousKey = material.customProgramCacheKey();
+      material.onBeforeCompile = function(shader, renderer) {
+        previousCompile.call(this, shader, renderer);
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <emissivemap_fragment>',
+            '#include <emissivemap_fragment>\n totalEmissiveRadiance *= ' + emissiveScale + ';')
+          .replace('#include <opaque_fragment>', `
+            // A hue-preserving soft shoulder on the combined diffuse,
+            // specular and emissive HDR radiance, before tone mapping.
+            float fixturePeak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+            if (fixturePeak > .65) {
+              float over = fixturePeak - .65;
+              float shoulder = .65 + .55 * over / (.55 + over);
+              outgoingLight *= shoulder / fixturePeak;
+            }
+            #include <opaque_fragment>`);
+      };
+      material.customProgramCacheKey = () => previousKey + '|fixture-grade-' + emissiveScale;
+      material.needsUpdate = true;
+      gradedFixtures.add(name);
+    }
+  }
+
   return {
     sun, sky,
     setQuality(quality){ uniforms.uQuality.value=quality==='high'?1:quality==='balanced'?.5:0; },
     update(t,dt,env){
+      gradeFixtures();
+      const aurora = auroraParameters(env.night);
+      uniforms.uAuroraHalfWidth.value=aurora.halfWidth;
+      uniforms.uAuroraHeight.value=aurora.height;
+      uniforms.uAuroraIntensity.value=aurora.intensity;
       uniforms.uTime.value=t;
       uniforms.uNight.value=env.night;
       uniforms.uDaylight.value=env.daylight;
