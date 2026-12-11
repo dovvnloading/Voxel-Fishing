@@ -290,6 +290,7 @@ async function boot(){
     await programsReady;
     composer.render();renderedFrames++;
     if(diagnostics)performance.mark('lake-first-render');
+    ui.prefetchPanels();
     await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);audio.preload();
     const initialTime=performance.now(),frameClock=createFrameClock();
     frameClock.sample(initialTime,!document.hidden);

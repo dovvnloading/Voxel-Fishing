@@ -1,13 +1,8 @@
 import { FISH, UPGRADES, SPOTS, fishingForecast, discoveryPlan, speciesChance } from './fishing.js';
 import { CAST_RANGES, CAST_LABELS, RIGS, getRig } from './angling.js';
 import { artUrl, icon, gearArt, esc, cap, fishIllustration, speciesCount } from './ui/shared.js';
-import { journalContent } from './ui/journal.js';
-import { gearContent } from './ui/gear.js';
-import { placesContent } from './ui/places.js';
-import { chanceLabel, forecastOptions, fieldworkContent } from './ui/fieldwork.js';
-import { seasons, periods, environmentContent } from './ui/environment.js';
-import { settingsContent } from './ui/settings.js';
-import { helpContent } from './ui/help.js';
+import { chanceLabel, forecastOptions, seasons, periods } from './ui/hud-data.js';
+import { createPanelLoader } from './ui/panel-loader.js';
 import { receiptContent } from './ui/receipt.js';
 import './style.css';
 
@@ -22,9 +17,11 @@ export function createUI(callbacks = {}) {
   const controller = new AbortController();
   const options = { signal: controller.signal };
   const timers = new Set();
+  const panels = createPanelLoader();
   let state = {phase:'idle',phaseTime:0,coins:0,totalCatches:0,collection:{},gear:{rod:0,line:0,lure:0},spot:'willow',progress:0,tension:0};
   let environment = {hour:17.5,period:'golden',season:'summer',day:1,autoTime:true,sound:false,quality:'high',reducedMotion:false,photoMode:false};
   let panel = null;
+  let panelRequest = 0;
   let selectedFish = null;
   let lastActionSignature = null;
   let lastCatchId = null;
@@ -91,14 +88,14 @@ export function createUI(callbacks = {}) {
   function renderPanel(resetScroll=false) {
     if (!panel) return;
     const [eyebrow,title,subtitle] = modalTitles[panel];
-    const contents = {journal:()=>journalContent(state,environment,selectedFish),fieldwork:()=>fieldworkContent(state,environment),gear:()=>gearContent(state),places:()=>placesContent(state),environment:()=>environmentContent(environment),settings:()=>settingsContent(state,environment),help:helpContent};
+    const render = panels.get(panel);
     const scroll = resetScroll?0:(dialog.querySelector('.dialog-body')?.scrollTop || 0);
     const active = document.activeElement;
     const hadDialogFocus = dialog.contains(active);
     const activeKey = hadDialogFocus ? Object.entries(active.dataset).find(([key])=>['action','panel','quality','season','time','upgrade','fish','spot','music','musicLevel'].includes(key)) : null;
     // Keep the header (especially the close button) mounted while settings or
     // forecasts refresh. Replacing it during a pointer gesture loses the click.
-    const content = contents[panel]();
+    const content = render ? render(state,environment,selectedFish) : '<p role="status">Loading…</p>';
     if (renderedPanel !== panel) {
       dialog.innerHTML = `<div class="dialog-shell"><header class="dialog-header"><div><p class="dialog-eyebrow">${eyebrow}</p><h2 class="dialog-title" id="dialog-title">${title}</h2><p class="dialog-subtitle">${subtitle}</p></div><button class="dialog-close" data-action="close" aria-label="Close ${esc(title)}">${icon('close')}</button></header><div class="dialog-body"></div></div>`;
       renderedPanel = panel;
@@ -130,7 +127,8 @@ export function createUI(callbacks = {}) {
   }
 
   function openPanel(name) {
-    if (!modalTitles[name]) return;
+    if (!Object.hasOwn(modalTitles,name)) return;
+    const request = ++panelRequest;
     const switching=name!==panel;
     if (switching) invoke('onPanelOpen',name);
     invoke('onReelEnd');
@@ -140,6 +138,19 @@ export function createUI(callbacks = {}) {
     renderPanel(switching);
     lastPanelSignature = panelSignature();
     if (!dialog.open) dialog.showModal();
+    // Warm panels open synchronously. A very early click shares the prefetch
+    // (or starts its own import) and retains normal modal pause/focus behavior.
+    if (!panels.get(name)) {
+      const stillOpen = () => request === panelRequest && panel === name && dialog.open && !controller.signal.aborted;
+      panels.load(name).then(() => {
+        if (stillOpen()) renderPanel();
+      }, error => {
+        if (!stillOpen()) return;
+        console.error('Could not load panel:', name, error);
+        closePanel();
+        toast('Could not open this panel. Try again, or reload when online.');
+      });
+    }
   }
 
   function restorePanelFocus(){
@@ -155,6 +166,7 @@ export function createUI(callbacks = {}) {
     }
   }
   function closePanel() {
+    panelRequest++;
     if (dialog.open) dialog.close();
     panel = null;
     lastPanelSignature = '';
@@ -511,6 +523,7 @@ export function createUI(callbacks = {}) {
   },options);
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;
+    panelRequest++;
     panel=null;lastPanelSignature='';
     if(panelOpener)restorePanelFocus();
   },options);
@@ -562,6 +575,7 @@ export function createUI(callbacks = {}) {
   update(state,environment);
   return {
     update, toast, hint, openPanel, closePanel,
+    prefetchPanels: panels.prefetch,
     isModalOpen: () => dialog.open,
     setPhotoMode,
     setLoading(progress,message) {
