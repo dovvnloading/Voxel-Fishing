@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AERIAL_PERSPECTIVE, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { treeCrownVariation, installAlderVariation } from './broadleaf.js';
+import { selectFoliageLOD, installFoliageView } from './landscape.js';
 
 export const CROWN_SPECIES = [
   {name:'silver fir',height:10.6,width:.55,base:.14,tiers:10},
@@ -22,7 +23,8 @@ const W=48,H=76,D=48;
 const address=(x,y,z)=>x+W*(y+H*z);
 const clamp=THREE.MathUtils.clamp;
 const TAU=Math.PI*2;
-const cache=new Map();
+const cache=new Map(),coarseCache=new Map();
+const MERGE=4,CW=W/MERGE,CH=H/MERGE,CD=D/MERGE;
 
 // Branches and their side shoots are sculpted into the same occupied lattice.
 // Air between forks is preserved through every view, the light and reflection.
@@ -120,11 +122,53 @@ export function prepareConifers(){
   }
 }
 
+// Merge 4x4x4 fine cells into a single shaded cell. A small occupancy
+// threshold removes isolated needles instead of expanding every stray tip
+// into a full block. Keep thin wood and average the normal in vector space
+// (the encoded azimuth wraps at 0/255). No new random choices are made.
+export function buildCoarseCrownVolume(kind,variant=0){
+  const key=kind*CONIFER_VARIANTS+variant;
+  if(coarseCache.has(key))return coarseCache.get(key);
+  const {rgba:source,spec}=grow(kind,variant);
+  const rgba=new Uint8Array(CW*CH*CD*4),radii=new Float32Array(H);
+  for(let z=0;z<CD;z++)for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){
+    let leaves=0,wood=0,leafTone=0,woodTone=0,sky=0,nx=0,ny=0,nz=0;
+    for(let dz=0;dz<MERGE;dz++)for(let dy=0;dy<MERGE;dy++)for(let dx=0;dx<MERGE;dx++){
+      const i=4*address(x*MERGE+dx,y*MERGE+dy,z*MERGE+dz);
+      if(!source[i+3])continue;
+      const tone=source[i+2],angle=(source[i]/255-.5)*TAU;
+      const up=source[i+1]/255*2-1,radial=Math.sqrt(Math.max(0,1-up*up));
+      nx+=Math.cos(angle)*radial;ny+=up;nz+=Math.sin(angle)*radial;
+      sky+=source[i+3];
+      if(tone>=31){leaves++;leafTone+=tone;}else{wood++;woodTone+=tone;}
+    }
+    if(leaves<8 && wood<3)continue;
+    const i=4*(x+CW*(y+CH*z)),norm=Math.hypot(nx,ny,nz)||1;
+    rgba[i]=Math.round(255*(Math.atan2(nz,nx)/TAU+.5));
+    rgba[i+1]=Math.round(255*(.5+.5*ny/norm));
+    rgba[i+2]=Math.round(leaves>=8?leafTone/leaves:woodTone/wood);
+    rgba[i+3]=Math.round(sky/(leaves+wood));
+    // Bound the entire merged cell, not just its centre or its fine voxels.
+    const rx=Math.max(Math.abs(x*MERGE-W/2),Math.abs((x+1)*MERGE-W/2));
+    const rz=Math.max(Math.abs(z*MERGE-D/2),Math.abs((z+1)*MERGE-D/2));
+    for(let j=y*MERGE;j<(y+1)*MERGE;j++)radii[j]=Math.max(radii[j],Math.hypot(rx,rz));
+  }
+  const volume={rgba,radii,spec,width:CW,height:CH,depth:CD};
+  coarseCache.set(key,volume);
+  return volume;
+}
+
 // A closed, conservative envelope bounds the traversal. The surface that
 // writes color, depth and shadow is the first occupied voxel on each ray.
 export function buildCrownData(kind,variant=0,distant=false){
   const {radii,spec}=grow(kind,variant);
-  const sides=distant?8:12, bands=distant?4:9;
+  return buildEnvelope(radii,spec,distant?8:12,distant?4:9);
+}
+export function buildCoarseCrownData(kind,variant=0){
+  const {radii,spec}=buildCoarseCrownVolume(kind,variant);
+  return buildEnvelope(radii,spec,6,3);
+}
+function buildEnvelope(radii,spec,sides,bands){
   const data={positions:[],normals:[],tone:[],snow:[]};
   const ringRadius=[];
   for(let i=0;i<bands;i++){
@@ -189,9 +233,17 @@ const fragmentShader=`
   uniform vec3 tipColor, lightColor;
   ${AERIAL_PERSPECTIVE}
   void main(){
-    vec3 dims=vec3(48.,76.,48.);
+    #ifdef COARSE_CROWN
+      vec3 dims=vec3(12.,19.,12.);
+      vec3 center=vec3(6.,0.,6.);
+      const int steps=44;
+    #else
+      vec3 dims=vec3(48.,76.,48.);
+      vec3 center=vec3(24.,0.,24.);
+      const int steps=174;
+    #endif
     vec3 coordScale=dims/vec3(width,1.,width);
-    vec3 origin=startPoint*coordScale+vec3(24.,0.,24.);
+    vec3 origin=startPoint*coordScale+center;
     vec3 ray=normalize(rayVector*coordScale);
     vec3 inv=sign(ray+vec3(1.e-12))/max(abs(ray),vec3(1.e-7));
     vec3 a=(vec3(0.)-origin)*inv, b=(dims-origin)*inv;
@@ -204,10 +256,10 @@ const fragmentShader=`
     vec3 boundary=(vec3(cell)+step(vec3(0.),ray)-origin)*inv;
     vec3 axis=abs(inv);
     vec3 faceNormal=-ray;
-    for(int i=0;i<174;i++){
+    for(int i=0;i<steps;i++){
       vec4 sampleCell=texelFetch(cells,cell,0);
       if(sampleCell.a>.001){
-        vec3 hit=(origin+ray*t-vec3(24.,0.,24.))/coordScale;
+        vec3 hit=(origin+ray*t-center)/coordScale;
         vec4 clip=treeToClip*vec4(hit,1.);
         gl_FragDepth=.5+.5*clip.z/clip.w;
         #ifdef TREE_SHADOW
@@ -221,19 +273,34 @@ const fragmentShader=`
           vec3 key=normalize(localSun*coordScale);
           vec3 samplePos=vec3(cell)+.5;
           float shade=1.;
-          for(int j=0;j<4;j++){
-            samplePos+=key*(1.75+float(j)*.58);
-            if(all(greaterThanEqual(samplePos,vec3(0.))) && all(lessThan(samplePos,dims))){
-              shade*=texelFetch(cells,ivec3(samplePos),0).a>.01?.67:1.;
+          #ifdef COARSE_CROWN
+            // The merged cells span four times the original distance.
+            // Two broader samples approximate the original local shade.
+            for(int j=0;j<2;j++){
+              samplePos+=key*(1.+float(j)*.5);
+              if(all(greaterThanEqual(samplePos,vec3(0.))) && all(lessThan(samplePos,dims))){
+                shade*=texelFetch(cells,ivec3(samplePos),0).a>.01?.74:1.;
+              }
             }
-          }
+          #else
+            for(int j=0;j<4;j++){
+              samplePos+=key*(1.75+float(j)*.58);
+              if(all(greaterThanEqual(samplePos,vec3(0.))) && all(lessThan(samplePos,dims))){
+                shade*=texelFetch(cells,ivec3(samplePos),0).a>.01?.67:1.;
+              }
+            }
+          #endif
           float exposed=sampleCell.a;
           float leaf=step(.12,sampleCell.b);
           vec3 needle=mix(vec3(.012,.029,.015),tipColor,clamp(sampleCell.b*.94,0.,1.));
           needle*=species==1.?vec3(.75,.93,1.13):(species==0.?vec3(.93,1.,.87):vec3(1.10,.91,.76));
           vec3 base=mix(vec3(.077,.044,.024)*variation.g,needle*variation,leaf);
           #ifdef HAS_NEEDLES
-            float grain=dot(textureLod(needleMap,vec2(hit.x+hit.z,hit.y)*4.,2.).rgb,vec3(.21,.72,.07));
+            #ifdef COARSE_CROWN
+              float grain=dot(textureLod(needleMap,vec2(hit.x+hit.z,hit.y)*4.,4.).rgb,vec3(.21,.72,.07));
+            #else
+              float grain=dot(textureLod(needleMap,vec2(hit.x+hit.z,hit.y)*4.,2.).rgb,vec3(.21,.72,.07));
+            #endif
             base*=.81+clamp(grain*1.55,0.,.40);
           #endif
           float snow=leaf*winter*smoothstep(.44,.98,n.y*.65+exposed*.50)*(.28+.52*exposed);
@@ -265,7 +332,8 @@ const fragmentShader=`
   }`;
 
 export function createConiferForest(group,surfaces={}){
-  const entries=new Map();
+  const entries=new Map(),distantBatches=[];
+  const localCamera=new THREE.Vector3();
   installAlderVariation(group);
   const environment={
     winter:{value:0},daylight:{value:1},sunDirection:{value:new THREE.Vector3(-.4,.6,-.7).normalize()},
@@ -286,30 +354,83 @@ export function createConiferForest(group,surfaces={}){
   }
   function finalize(){
     const pose=new THREE.Object3D(),color=new THREE.Color(),materials=new Map();
-    for(const [key,trees] of entries){
-      const [kind,variant,far]=key.split('/').map(Number),id=kind*CONIFER_VARIANTS+variant;
+    function materialFor(kind,variant,coarse){
+      const id=[kind,variant,Number(coarse)].join('/');
       if(!materials.has(id)){
-        const {rgba,spec}=grow(kind,variant);
-        const cells=new THREE.Data3DTexture(rgba,W,H,D);
+        const {rgba,spec}=coarse?buildCoarseCrownVolume(kind,variant):grow(kind,variant);
+        const cells=new THREE.Data3DTexture(rgba,coarse?CW:W,coarse?CH:H,coarse?CD:D);
         cells.format=THREE.RGBAFormat;cells.minFilter=cells.magFilter=THREE.NearestFilter;cells.needsUpdate=true;
         const uniforms={...environment,cells:{value:cells},species:{value:kind},width:{value:spec.width},needleMap:{value:surfaces.spruce}};
-        const mat=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms,defines:surfaces.spruce?{HAS_NEEDLES:1}:{}});
+        const defines={...(surfaces.spruce?{HAS_NEEDLES:1}:{}),...(coarse?{COARSE_CROWN:1}:{})};
+        const mat=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms,defines});
         mat.shadowSide=THREE.FrontSide;
-        const depth=new THREE.ShaderMaterial({vertexShader,fragmentShader,defines:{TREE_SHADOW:1},uniforms});
+        const depth=coarse?null:new THREE.ShaderMaterial({vertexShader,fragmentShader,defines:{TREE_SHADOW:1},uniforms});
         materials.set(id,{mat,depth});
       }
-      const {mat,depth}=materials.get(id), data=buildCrownData(kind,variant,!!far);
-      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
-      const mesh=new THREE.InstancedMesh(geo,mat,trees.length);
-      for(const [i,tree] of trees.entries()){
-        pose.position.set(tree.x,tree.y,tree.z);pose.rotation.y=tree.angle;
-        pose.scale.set(tree.height*tree.width,tree.height,tree.height*tree.width);pose.updateMatrix();
-        mesh.setMatrixAt(i,pose.matrix);
-        mesh.setColorAt(i,color.setRGB(tree.value*(1+tree.hue),tree.value,tree.value*(1-tree.hue)));
+      return materials.get(id);
+    }
+    for(const [key,trees] of entries){
+      const [kind,variant,far]=key.split('/').map(Number);
+      function makeMesh(coarse){
+        const {mat,depth}=materialFor(kind,variant,coarse);
+        const data=coarse?buildCoarseCrownData(kind,variant):buildCrownData(kind,variant,!!far);
+        const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(data.positions,3));
+        const mesh=new THREE.InstancedMesh(geo,mat,trees.length);
+        for(const [i,tree] of trees.entries()){
+          pose.position.set(tree.x,tree.y,tree.z);pose.rotation.y=tree.angle;
+          pose.scale.set(tree.height*tree.width,tree.height,tree.height*tree.width);pose.updateMatrix();
+          mesh.setMatrixAt(i,pose.matrix);
+          mesh.setColorAt(i,color.setRGB(tree.value*(1+tree.hue),tree.value,tree.value*(1-tree.hue)));
+        }
+        mesh.name='Voxel canopy / '+CROWN_SPECIES[kind].name;
+        mesh.userData.crownVariant=variant;
+        mesh.userData.crownLOD=coarse?'coarse':far?'far':'near';
+        if(depth)mesh.customDepthMaterial=depth;
+        mesh.castShadow=!far;mesh.computeBoundingSphere();
+        if(far){
+          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        }
+        group.add(mesh);
+        return mesh;
       }
-      mesh.name='Voxel canopy / '+CROWN_SPECIES[kind].name;
-      mesh.userData.crownVariant=variant;
-      mesh.customDepthMaterial=depth;mesh.castShadow=!far;mesh.computeBoundingSphere();group.add(mesh);
+      const fine=makeMesh(false);
+      if(far){
+        const coarse=makeMesh(true);
+        // Store the authored Float32 matrices/colors once. Repartition only
+        // when a tree actually crosses a cutoff; never regenerate a crown.
+        const matrices=fine.instanceMatrix.array.slice(),colors=fine.instanceColor.array.slice();
+        coarse.count=0;coarse.visible=false;
+        distantBatches.push({trees,meshes:[fine,coarse],matrices,colors,levels:new Uint8Array(trees.length),next:new Uint8Array(trees.length)});
+      }
+    }
+    installFoliageView(group,setView);
+  }
+  function setView(cameraPosition,quality='high'){
+    group.worldToLocal(localCamera.copy(cameraPosition));
+    for(const batch of distantBatches){
+      const {trees,meshes,matrices,colors,levels,next}=batch;
+      let changed=false;
+      for(let i=0;i<trees.length;i++){
+        const tree=trees[i];
+        next[i]=Number(selectFoliageLOD(Math.hypot(tree.x-localCamera.x,tree.z-localCamera.z),quality)==='coarse');
+        if(next[i]!==levels[i])changed=true;
+      }
+      if(!changed)continue;
+      const counts=[0,0];
+      for(let i=0;i<trees.length;i++){
+        const level=next[i],mesh=meshes[level],index=counts[level]++;
+        mesh.instanceMatrix.array.set(matrices.subarray(i*16,i*16+16),index*16);
+        mesh.instanceColor.array.set(colors.subarray(i*3,i*3+3),index*3);
+      }
+      levels.set(next);
+      for(let i=0;i<meshes.length;i++){
+        const mesh=meshes[i];
+        mesh.count=counts[i];mesh.visible=mesh.count>0;
+        if(!mesh.count)continue;
+        mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+        mesh.computeBoundingSphere();mesh.computeBoundingBox();
+      }
     }
   }
   function setSeason(season){
@@ -323,5 +444,5 @@ export function createConiferForest(group,surfaces={}){
     if(light.sun)environment.lightColor.value.copy(light.sun);
     environment.daylight.value=light.daylight??1;
   }
-  return {plant,finalize,setSeason,update};
+  return {plant,finalize,setSeason,update,setView};
 }
