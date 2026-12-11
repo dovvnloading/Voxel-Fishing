@@ -16,7 +16,7 @@ export const noise = (x, z) => {
 
 export const CELL = 3.6;
 
-export function buildTerrain(group,box,surfaces,initialSeason) {
+export function buildTerrain(group,box,surfaces,initialSeason,waterline) {
   // A gently scalloped basin, a wooded headland, and a tiny outlying island.
   function groundHeight(x, z) {
     const basin = Math.sqrt((x / 76) ** 2 + ((z + 29) / 58) ** 2);
@@ -97,7 +97,7 @@ export function buildTerrain(group,box,surfaces,initialSeason) {
         .90+rand(x+i,z,426)*.32,rand(x,z+i,425)*2.2);
     }
   }
-  const bank=createBankMesh(group,bankCells,bankStep,-124,-112,surfaces,initialSeason);
+  const bank=createBankMesh(group,bankCells,bankStep,-124,-112,surfaces,initialSeason,waterline);
   return { groundHeight, land, bankCells, bankStep, bank };
 }
 

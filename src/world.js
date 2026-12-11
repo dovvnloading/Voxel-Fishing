@@ -3,7 +3,7 @@ import { SCENE_SPOTS } from './composition.js';
 import { buildRidgeData, createMountainBackdrop, RIDGES } from './landscape.js';
 import { prepareConifers } from './forest.js';
 import { buildAlderSpray } from './broadleaf.js';
-import { cladTimber } from './surfaces.js';
+import { cladTimber, applyWaterline, createWaterlineState } from './surfaces.js';
 import { createShoreDetail } from './shore-detail.js';
 import { buildDocks } from './world/docks.js';
 import { buildCabin } from './world/cabin.js';
@@ -25,6 +25,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
 
   const materials = {};
   const batches = new Map();
+  const waterline=createWaterlineState(initialSeason);
   const makeMat = (key, color, extra = {}) => {
     materials[key] = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, ...extra });
     batches.set(key, []);
@@ -68,7 +69,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   }
 
   // Exposed boulder tops carry the same pack as the bank. Underwater
-  // faces and steep sides keep their original stone and wet line.
+  // faces and steep sides retain their stone beneath the waterline response.
   for(const name of ['stone','stoneDark']){
     materials[name].onBeforeCompile=shader=>{
       shader.uniforms.winterStone=winterStone;
@@ -83,7 +84,9 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.80,.85),winterStone*cap);
       `);
     };
+    applyWaterline(materials[name],waterline);
   }
+  applyWaterline(materials.woodDark,waterline,true);
 
   // Separate distant crowns from the shadow-casting foreground batches.
   // Distant foliage uses a lower-albedo version of the same seasonal palette.
@@ -95,11 +98,11 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     batches.set(far, []);
   }
 
-  function box(key, x, y, z, sx, sy, sz, variation = 1, ry = 0, tilt = 0) {
-    batches.get(key).push({ x, y, z, sx, sy, sz, variation, ry, tilt });
+  function box(key, x, y, z, sx, sy, sz, variation = 1, ry = 0, tilt = 0, waterlinePost = false) {
+    batches.get(key).push({ x, y, z, sx, sy, sz, variation, ry, tilt, waterlinePost });
   }
 
-  const { groundHeight, land, bankCells, bankStep, bank } = buildTerrain(group,box,surfaces,initialSeason);
+  const { groundHeight, land, bankCells, bankStep, bank } = buildTerrain(group,box,surfaces,initialSeason,waterline);
   const forest = placeForest(group,surfaces,box,farKeys,groundHeight,land,bankStep);
   const mountains = createMountainBackdrop(group,surfaces,ridgeData);
 
@@ -140,7 +143,11 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const staticMeshes = {};
   for (const [key, entries] of batches) {
     if (!entries.length) continue;
-    const geo=shapes[key]||boxGeo;
+    // Only this batch needs an extra per-instance shading attribute. Keep
+    // the original positions, indices, transforms and draw call intact.
+    const geo=key==='woodDark'?boxGeo.clone():shapes[key]||boxGeo;
+    if(key==='woodDark')geo.setAttribute('waterlinePost',new THREE.InstancedBufferAttribute(
+      Float32Array.from(entries,b=>b.waterlinePost?1:0),1));
     const mesh=new THREE.InstancedMesh(geo,materials[key],entries.length);
     mesh.name = `Landscape / ${key}`;
     for (let i = 0; i < entries.length; i++) {
@@ -368,5 +375,6 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   }
   setSeason(initialSeason);
   movePlayer('willow');
-  return { group, update, setSeason, movePlayer, player, rodTip, spots, lanterns, lanternPositions, groundHeight, materials };
+  return { group, update, setSeason, movePlayer, player, rodTip, spots, lanterns, lanternPositions, groundHeight, materials,
+    setQuality:waterline.setQuality,setWaterlineLevel:waterline.setLevel };
 }
