@@ -87,6 +87,35 @@ function captureWorldGeometry(){
 // Captured using the project's Node 24 CI runtime.
 const expected=JSON.parse(readFileSync(new URL('./fixtures/world-geometry.json',import.meta.url),'utf8'));
 
-test('world geometry matches the pre-refactor baseline at every spot',()=>{
-  assert.deepEqual(captureWorldGeometry(),expected);
+// WP-3.6 intentionally changes crown bounds and conifer variant batching.
+// Retain the original fixture for every unaffected mesh and the total
+// budget; compare crown counts by species/LOD rather than by variant batch.
+const isCrown=key=>key.startsWith('Voxel canopy / ')||
+  /^Landscape \/ (far_)?(leaf|leafLight|twig)$/.test(key);
+
+function crownCounts(batches){
+  const totals=new Map();
+  for(const {key,count,triangles} of batches.filter(b=>isCrown(b.key))){
+    const lod=triangles/count, id=key+'/'+lod;
+    const total=totals.get(id)||{count:0,triangles:0};
+    total.count+=count;total.triangles+=triangles;totals.set(id,total);
+  }
+  return [...totals.entries()].sort(([a],[b])=>a.localeCompare(b));
+}
+
+test('world geometry retains the baseline outside crowns and stays within the view triangle budget',()=>{
+  const actual=captureWorldGeometry();
+  assert.deepEqual(actual.structures,expected.structures);
+  assert.deepEqual(actual.batches.filter(b=>!isCrown(b.key)),expected.batches.filter(b=>!isCrown(b.key)));
+  assert.deepEqual(crownCounts(actual.batches),crownCounts(expected.batches));
+  assert.deepEqual(Object.keys(actual.spots),Object.keys(expected.spots));
+  for(const [key,view] of Object.entries(actual.spots)){
+    const baseline=expected.spots[key];
+    assert.equal(view.worldTriangles,baseline.worldTriangles,key);
+    assert.ok(Math.abs(view.triangles-baseline.triangles)<=baseline.triangles*.05,key);
+    assert.deepEqual(view.batchKeys.filter(k=>!isCrown(k)),baseline.batchKeys.filter(k=>!isCrown(k)),key);
+    assert.deepEqual(view.playerBounds,baseline.playerBounds,key);
+    assert.deepEqual(view.worldBounds,baseline.worldBounds,key);
+    assert.deepEqual(view.viewBounds,baseline.viewBounds,key);
+  }
 });
