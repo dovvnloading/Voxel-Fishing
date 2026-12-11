@@ -12,6 +12,7 @@ import { checkFieldwork } from './review/checks/fieldwork.mjs';
 import { checkSpeciesTarget } from './review/checks/species-target.mjs';
 import { checkDesktopFishing } from './review/checks/desktop-fishing.mjs';
 import { checkMobileFishing } from './review/checks/mobile-fishing.mjs';
+import { checkKeyboard } from './review/checks/keyboard.mjs';
 
 const cases=selectCases();
 const output='artifacts/environment-review';
@@ -48,6 +49,9 @@ try{
       // Actual phone-sized deck, including the expanded rig and fight HUD.
       if(spot==='willow'&&season==='summer'&&hour===17.5&&width===390&&height===844){
         await checkMobileFishing(page,name,output);
+      }
+      if (fishingReview || (spot==='willow'&&season==='summer'&&hour===17.5&&width===390&&height===844)) {
+        await checkKeyboard(page,width,height);
       }
       assert.deepEqual(sceneErrors,[]);
       report.push({name,status:'pass',snapshot:snap,metrics,performance});
