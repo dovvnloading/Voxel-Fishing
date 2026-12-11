@@ -108,8 +108,8 @@ export function createLake(scene, mobile = false, groundHeight) {
   scene.add(bobber);bobber.visible=false;
   bobber.scale.setScalar(1.37);
   const lineGeo=new THREE.BufferGeometry();lineGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(99),3).setUsage(THREE.DynamicDrawUsage));
-  const lineEnd=new THREE.Vector3();
-  const line=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:'#f5e8bb',transparent:true,opacity:.63,depthWrite:false}));line.frustumCulled=false;line.renderOrder=4;scene.add(line);line.visible=false;
+  const lineOrigin=new THREE.Vector3(),lineEnd=new THREE.Vector3();
+  const line=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:'#f5e8bb',transparent:true,opacity:.63,depthWrite:false}));line.name='Fishing line';line.frustumCulled=false;line.renderOrder=4;scene.add(line);line.visible=false;
   const fishGeo=new THREE.PlaneGeometry(SHADOW_LENGTH,SHADOW_WIDTH);fishGeo.rotateX(-Math.PI/2);
   const shadowTexture=new THREE.DataTexture(shadowMask(),MASK_WIDTH,MASK_HEIGHT,THREE.RGBAFormat);
   shadowTexture.minFilter=THREE.LinearMipmapLinearFilter;shadowTexture.magFilter=THREE.LinearFilter;
@@ -175,9 +175,9 @@ export function createLake(scene, mobile = false, groundHeight) {
       seasonUniform.lerp(seasonTarget,dt>0?1-Math.exp(-dt*2.2):1);
       if(!paused)fishingTime+=dt*(reducedMotion?.25:1);
       const terrain=groundHeight??terrainHeight;
+      const landed=state.phase==='waiting'&&phase!==state.phase;
       if(state.phase!==phase){
         if(state.phase==='casting'){castOrigin.copy(rodTip);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);anatomy=swimStyle(state.fish?.id);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;tailPhase=0;peakWakeTriangles=0;peakActiveWaves=0;}
-        if(state.phase==='waiting')splash(target.x,target.z,reducedMotion?.35:state.activeRig==='bottom'?.82:state.activeRig==='spinner'?.48:.65);
         if(state.phase==='bite')splash(target.x,target.z,reducedMotion?.28:.55);
         if(state.phase==='reeling'){
           if(Number.isFinite(state.fishLength))hookedFish.setLength(state.fishLength);
@@ -218,16 +218,20 @@ export function createLake(scene, mobile = false, groundHeight) {
         if(casting){
           if(state.phaseTime<.23)flightStart.copy(rodTip);
           const f=THREE.MathUtils.clamp((state.phaseTime-.23)/.78,0,1);
-          bobber.position.lerpVectors(flightStart,target,f);
+          if(f===1)bobber.position.copy(target);
+          else bobber.position.lerpVectors(flightStart,target,f);
           bobber.position.y+=Math.sin(f*Math.PI)*THREE.MathUtils.clamp(distance*.29,2.5,6)+.05;
         }else{
           bobber.position.copy(target);
           bobber.position.y=pose.y;
           const driftX=target.x+(dx*pose.along-dz*pose.across)/distance;
           const driftZ=target.z+(dz*pose.along+dx*pose.across)/distance;
-          if(!reeling&&clearWaterPath(terrain,target.x,target.z,driftX,driftZ)){
+          // Land at the selected point even if the last flight frame was skipped.
+          // Idle drift starts on the following frame, not at splashdown.
+          if(!landed&&!reeling&&clearWaterPath(terrain,target.x,target.z,driftX,driftZ)){
             bobber.position.x=driftX;bobber.position.z=driftZ;
           }
+          if(landed)splash(bobber.position.x,bobber.position.z,reducedMotion?.35:state.activeRig==='bottom'?.82:state.activeRig==='spinner'?.48:.65);
           if(state.phase==='waiting'&&state.nibbleCount){
             if(state.nibbleCount!==lastNibble){ripple(target.x,target.z,.45+state.nibbleCount*.15,1.2);lastNibble=state.nibbleCount;}
           }
@@ -250,9 +254,12 @@ export function createLake(scene, mobile = false, groundHeight) {
           }
         }
         bobber.rotation.z=pose.tilt;
-        // Connect to the float in world space, including its scale and tilt.
-        bobber.localToWorld(lineEnd.set(0,.31,.105));
-        writeFishingLine(lineGeo.attributes.position.array,rodTip,lineEnd,{
+        // Anchor the line object at the live rod tip every frame. Its first
+        // vertex stays at local zero, independent of the frozen flight start.
+        // The other endpoint is the actual tilted, scaled float eye.
+        line.position.copy(rodTip);
+        bobber.localToWorld(lineEnd.set(0,.31,.105)).sub(rodTip);
+        writeFishingLine(lineGeo.attributes.position.array,lineOrigin,lineEnd,{
           casting,reeling,tension:state.tension,bow:reeling?(state.fight?.sway??0):Math.sin(fishingTime*.75)*motion
         });
         lineGeo.attributes.position.needsUpdate=true;
