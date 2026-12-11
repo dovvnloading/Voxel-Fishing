@@ -3,7 +3,7 @@ import { SCENE_SPOTS } from './composition.js';
 import { buildRidgeData, createMountainBackdrop, RIDGES } from './landscape.js';
 import { prepareConifers } from './forest.js';
 import { buildAlderSpray } from './broadleaf.js';
-import { cladTimber, applyWaterline, createWaterlineState } from './surfaces.js';
+import { cladTimber, applyWaterline, createWaterlineState, applyFaceSnow, createFaceSnowState } from './surfaces.js';
 import { createShoreDetail } from './shore-detail.js';
 import { buildDocks } from './world/docks.js';
 import { buildCabin } from './world/cabin.js';
@@ -26,6 +26,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const materials = {};
   const batches = new Map();
   const waterline=createWaterlineState(initialSeason);
+  const faceSnow=createFaceSnowState(initialSeason,waterline.uniforms.waterlineLevel);
   const makeMat = (key, color, extra = {}) => {
     materials[key] = new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, ...extra });
     batches.set(key, []);
@@ -59,7 +60,6 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   for (const [key,tint] of Object.entries({wood:'#e4d1ab',woodLight:'#fff0cc',woodDark:'#a58c71',bark:'#8e816c'})) {
     cladTimber(materials[key],surfaces,tint);
   }
-  const winterStone={value:0};
   if (surfaces.schist) {
     for (const [key,tint] of Object.entries({stone:'#d1cebd',stoneDark:'#a1aaa0',roof:'#76867c'})) {
       const mat=materials[key];
@@ -68,24 +68,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     }
   }
 
-  // Exposed boulder tops carry the same pack as the bank. Underwater
-  // faces and steep sides retain their stone beneath the waterline response.
-  for(const name of ['stone','stoneDark']){
-    materials[name].onBeforeCompile=shader=>{
-      shader.uniforms.winterStone=winterStone;
-      shader.vertexShader='varying float snowFacing,stoneHeight;\n'+shader.vertexShader.replace('#include <project_vertex>',`
-        #include <project_vertex>
-        snowFacing=normal.y;
-        stoneHeight=(instanceMatrix*vec4(position,1.)).y;
-      `);
-      shader.fragmentShader='uniform float winterStone; varying float snowFacing,stoneHeight;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-        #include <color_fragment>
-        float cap=smoothstep(.45,.90,snowFacing)*smoothstep(.08,.46,stoneHeight);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.80,.85),winterStone*cap);
-      `);
-    };
-    applyWaterline(materials[name],waterline);
-  }
+  for(const name of ['stone','stoneDark'])applyWaterline(materials[name],waterline);
   applyWaterline(materials.woodDark,waterline,true);
 
   // Separate distant crowns from the shadow-casting foreground batches.
@@ -97,6 +80,13 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     materials[far] = materials[key].clone();
     batches.set(far, []);
   }
+
+  // Snow settles on exposed stone, logs, deck planks, posts and slate
+  // edges without changing the existing roof/drift geometry or draw calls.
+  for(const key of ['stone','stoneDark','roof'])applyFaceSnow(materials[key],faceSnow);
+  // Leave some cedar grain visible, especially in the walked dock strip.
+  for(const key of ['wood','woodLight','woodDark','bark','far_bark'])
+    applyFaceSnow(materials[key],faceSnow,.85);
 
   function box(key, x, y, z, sx, sy, sz, variation = 1, ry = 0, tilt = 0, waterlinePost = false) {
     batches.get(key).push({ x, y, z, sx, sy, sz, variation, ry, tilt, waterlinePost });
@@ -284,7 +274,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     if (!palettes[season]) season = 'summer';
     if(currentSeason===season)return;
     currentSeason = season;
-    winterStone.value=season==='winter'?1:0;
+    faceSnow.setSeason(season);
     for (const [key, value] of Object.entries(palettes[season])) materials[key].color.set(value);
     bank.setSeason(season);forest.setSeason(season);shoreDetail.setSeason(season);
     for(const [key,far] of Object.entries(farKeys)) materials[far].color.copy(materials[key].color).multiplyScalar(key==='snow'?1:.60);
@@ -310,6 +300,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const smokeDummy = new THREE.Object3D();
   function update(t, dt, env = {}, state = {}, target) {
     if (env.season && env.season !== currentSeason) setSeason(env.season);
+    faceSnow.update(dt);
     mountains.update(env);forest.update(env);
     const night = env.night ?? (1 - (env.daylight ?? 1));
     const glow = THREE.MathUtils.smoothstep(night, .12, .9);
@@ -376,5 +367,5 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   setSeason(initialSeason);
   movePlayer('willow');
   return { group, update, setSeason, movePlayer, player, rodTip, spots, lanterns, lanternPositions, groundHeight, materials,
-    setQuality:waterline.setQuality,setWaterlineLevel:waterline.setLevel };
+    setQuality(quality){waterline.setQuality(quality);faceSnow.setQuality(quality);},setWaterlineLevel:waterline.setLevel };
 }
