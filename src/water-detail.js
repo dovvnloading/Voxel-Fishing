@@ -134,36 +134,8 @@ export function detailWaterShader(source){
   ].join('\n'));
 }
 
-/** All three rigs keep a readable float. Only their visible motion differs. */
-export function floatMotion(state,t,reducedMotion=false){
-  const motion=reducedMotion?.35:1,rig=state.activeRig??'float';
-  const drift=rig==='bottom'?.025:rig==='spinner'?.11:.065;
-  const phase=state.phase,age=state.nibbleAge??0;
-  let along=Math.sin(t*1.16)*drift,across=Math.sin(t*.83+.7)*drift*.6;
-  let y=.03+(Math.sin(t*3.1)*.023+Math.sin(t*1.47+.5)*.014)*motion;
-  let tilt=Math.sin(t*2)*.075*motion;
-  if(phase==='waiting'){
-    if(state.nibbleCount&&age>=0&&age<.62){
-      const bite=Math.sin(age/.62*Math.PI)*(state.nibbleCount===1?.7:1);
-      y-=bite*(rig==='bottom'?.085:rig==='spinner'?.15:.12)*motion;
-      tilt+=bite*.16*motion;
-    }
-    const flick=state.presentation?.age;
-    if(flick!=null&&flick>=0&&flick<.55){
-      const pulse=Math.sin(flick/.55*Math.PI);
-      along-=.5*pulse;y+=.18*pulse*motion;tilt-=.23*pulse*motion;
-    }
-  }else if(phase==='bite'){
-    const pulse=Math.sin(state.phaseTime*15);
-    y-=.12; y+=pulse*.085*motion;tilt+=pulse*.20*motion;
-    along-=.10;across+=pulse*.08;
-  }else if(phase==='reeling'){
-    along=across=0;
-    y+=Math.sin(t*15)*.035*motion-state.tension*.09-(state.fight?.depth??0)*.18;
-    tilt+=(state.fight?.sway??0)*.25*motion;
-  }
-  return {along:along*motion,across:across*motion,y,tilt};
-}
+// Preserve the existing presentation-math import path for other callers.
+export { floatMotion } from './tackle-motion.js';
 
 /** The end points stay attached. Taut line straightens; slack bows sideways
  * and sags, with a bounded amount of movement on long casts. */

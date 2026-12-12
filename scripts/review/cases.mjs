@@ -40,3 +40,16 @@ export function selectCases(env=process.env){
   if(!selected.length)throw new Error('STILLWATER_CASES selects no cases in the active review set');
   return selected;
 }
+
+// The manual contact sheet deliberately ignores the legacy review partitions.
+export function contactSheetCases(){
+  const cases=[];
+  for(const spot of ['willow','pines','moonfall']){
+    for(const season of ['spring','summer','autumn','winter']){
+      for(const [preset,hour] of [['dawn',6.5],['day',12],['golden',17.5],['night',23]]){
+        cases.push({spot,season,preset,hour,quality:'balanced',width:1440,height:810,name:[spot,season,preset].join('-')});
+      }
+    }
+  }
+  return cases;
+}

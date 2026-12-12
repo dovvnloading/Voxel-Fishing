@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tagShadowBoxes } from './shadow-casters.js';
 
 // Snow bridges the risers of the stepped slate roof. A short skirt keeps
 // a visible lip at the eaves and gable ends when viewed from the pier.
@@ -46,6 +47,7 @@ function createRoofSnow(material) {
 }
 
 export function buildCabin(group,box,groundHeight,surfaces,lantern) {
+  box=tagShadowBoxes(box,'cabin');
   // The cabin shares the same timber and palette as the docks.
   const cabinX = -20, cabinZ = 22, cabinY = groundHeight(cabinX, cabinZ) + .3;
   box('stoneDark', cabinX, cabinY + .15, cabinZ, 9.8, .7, 8.4);

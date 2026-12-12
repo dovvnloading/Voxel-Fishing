@@ -2,7 +2,7 @@ import { FISH, habitatNote } from '../fishing.js';
 import { getFightProfile } from '../fight.js';
 import { preferredRig } from '../angling.js';
 import { esc, fishIllustration, speciesCount } from './shared.js';
-import { fieldworkLink } from './fieldwork.js';
+import { fieldworkLink } from './fieldwork-link.js';
 
 export function journalContent(state,environment,selectedFish) {
   const selected = FISH.find(fish => fish.id === selectedFish);

@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildWorld, prepareWorldGeometry } from './world.js';
+import { createShadowCasterController } from './world/shadow-casters.js';
 import { loadWorldSurfaces } from './surfaces.js';
 import { framingForSpot, framingForPlay } from './composition.js';
 import { createFishingCamera, fishingCameraTransition, framingForClose } from './fishing-camera.js';
@@ -14,6 +15,7 @@ import { parseReviewSeed, createSeededRandom } from './review-seed.js';
 import { castZone } from './fight.js';
 import { planCastTargets, CAST_RANGES, RIGS } from './angling.js';
 import { createFrameClock, advanceFishing } from './timing.js';
+import { createFrameIntervals } from './frame-diagnostics.js';
 import { createAudio } from './audio.js';
 import { scoreId, SCORE_LEVELS } from './soundtrack.js';
 import { createUI } from './ui.js';
@@ -35,7 +37,7 @@ environment.music=scoreId(savedSettings.music);
 environment.musicLevel=Object.hasOwn(SCORE_LEVELS,savedSettings.musicLevel)?savedSettings.musicLevel:'standard';
 const saveSettings=()=>{try{localStorage.setItem(SETTINGS_KEY,JSON.stringify({hour:environment.hour,season:environment.season,autoTime:environment.autoTime,sound:environment.sound,music:environment.music,musicLevel:environment.musicLevel,quality:environment.quality,reducedMotion:environment.reducedMotion}));}catch{}};
 const audio=createAudio({enabled:environment.sound,volume:.46,music:environment.music,musicLevel:environment.musicLevel});
-let world,lake,renderer,composer,ui,scene,camera,atmosphere;
+let world,lake,renderer,composer,ui,scene,camera,atmosphere,shadowCasters;
 let castTargets={};
 let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,shadowAccumulator=0,lastPeriod='',running=true;
 let renderedFrames=0,lastUiPhase='',fovGoal=59,framedClose=false;
@@ -122,7 +124,9 @@ function setPhoto(enabled){
 }
 function moveToSpot(id){
   if(!world)return;const aliases={pines:'pine',moonfall:'moon'};const spot=world.spots.find(s=>s.id===id)||world.spots.find(s=>s.id===aliases[id])||world.spots[0];
-  world.movePlayer(spot.id);castTargets=planCastTargets(spot,world.groundHeight);
+  world.movePlayer(spot.id);
+  if(shadowCasters?.setView(environment.quality,spot.position))renderer.shadowMap.needsUpdate=true;
+  castTargets=planCastTargets(spot,world.groundHeight);
   const authoredRange=castZone(Math.hypot(spot.cast.x-spot.position.x,spot.cast.z-spot.position.z));
   const target=castTargets[authoredRange]||castTargets.mid||Object.values(castTargets)[0]||spot.cast;
   lake.setTarget(target.x,target.z);environment.castRange=castZone(castDistance());environment.castRanges=Object.keys(castTargets);
@@ -137,6 +141,7 @@ ui.setLoading(12,'Finding a quiet placeâ€¦');ui.update(game.getState(),envir
 function applyQuality(){
   if(!renderer)return;const quality=environment.quality;
   world?.setQuality(quality);
+  if(world)shadowCasters?.setView(quality,world.player.position);
   renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;if(lake)lake.water.userData.reflectionInterval=quality==='low'?4:2;
   if(atmosphere){atmosphere.setQuality(quality);const size=quality==='high'?2048:1024;if(atmosphere.sun.shadow.mapSize.x!==size){atmosphere.sun.shadow.mapSize.setScalar(size);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;}atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
@@ -177,6 +182,48 @@ function resize(){
   composer?.setPixelRatio(renderer.getPixelRatio());
   composer?.setSize(w,h);
 }
+// Only installed in diagnostics mode. Water's reflection is a nested
+// renderer.render(scene, mirrorCamera) inside the main scene render.
+function installRenderDiagnostics(){
+  const info=renderer.info;
+  const render=renderer.render,renderFrame=composer.render;
+  let main=null,reflection=null,lastReflection=null,renderingMain=false;
+  // Accumulate the whole composer frame (reflection, scene and postprocessing)
+  // instead of reporting only the last renderer.render() call.
+  info.autoReset=false;
+  renderer.render=function(renderScene,renderCamera){
+    if(renderScene!==scene)return render.call(this,renderScene,renderCamera);
+    if(renderingMain){
+      const start=performance.now();
+      try{return render.call(this,renderScene,renderCamera);}
+      finally{reflection=(reflection??0)+(performance.now()-start);}
+    }
+    if(renderCamera!==camera)return render.call(this,renderScene,renderCamera);
+    renderingMain=true;
+    const start=performance.now();
+    try{return render.call(this,renderScene,renderCamera);}
+    finally{
+      // CPU wall time, exclusive of the nested reflection render call.
+      main=Math.max(0,performance.now()-start-(reflection??0));
+      renderingMain=false;
+    }
+  };
+  composer.render=function(...args){
+    info.reset();
+    main=reflection=null;
+    const result=renderFrame.apply(this,args);
+    if(reflection!==null)lastReflection=reflection;
+    return result;
+  };
+  return ()=>({
+    // null means the reflection did not render this frame. Retain the latest
+    // actual reflection measurement even when quality throttles the pass.
+    renderPassMs:{main,reflection,lastReflection},
+    rendererInfo:{calls:info.render.calls,triangles:info.render.triangles,
+      geometries:info.memory.geometries,textures:info.memory.textures},
+  });
+}
+
 async function boot(){
   try{
     const canvas=document.getElementById('world');
@@ -197,6 +244,7 @@ async function boot(){
     const surfaces=await surfacesReady;
     if(diagnostics)performance.mark('lake-surfaces-ready');
     world=buildWorld(scene,surfaces,ridgeData,environment.season);
+    shadowCasters=createShadowCasterController(world.group);
     environment.castRangesBySpot=Object.fromEntries(world.spots.map(spot=>[spot.id,Object.keys(planCastTargets(spot,world.groundHeight))]));
     if(diagnostics)performance.mark('landscape-ready');
     ui.setLoading(64,'Waking the lakeâ€¦');lake=createLake(scene,mobile,world.groundHeight);
@@ -209,6 +257,8 @@ async function boot(){
     cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     camera.fov=fovGoal;camera.updateProjectionMatrix();
     camera.position.copy(cameraBase);camera.lookAt(lookBase);camera.updateMatrixWorld(true);
+    const frameIntervals=diagnostics?createFrameIntervals():null;
+    const renderDiagnostics=diagnostics?installRenderDiagnostics():null;
     if(diagnostics)Object.defineProperty(window,'stillwaterDiagnostics',{configurable:true,value:()=>({
       seed:reviewSeed,
       renderedFrames,quality:environment.quality,season:environment.season,hour:environment.hour,
@@ -226,14 +276,19 @@ async function boot(){
       floatScreen:(environment.closeView&&!environment.photoMode&&['reeling','caught'].includes(game.getState().phase)?lake.bobber.position:lake.target).clone().add(new THREE.Vector3(0,.4,0)).project(camera).toArray(),
       cameraRemaining:cameraBase.distanceTo(cameraGoal)+lookBase.distanceTo(lookGoal),
       reflectionInterval:lake.water.userData.reflectionInterval,
+      frameTimeMs:frameIntervals.snapshot(),...renderDiagnostics(),
       shadowMap:renderer.shadowMap.enabled,
       skyDetail:atmosphere.sky.material.uniforms.uQuality.value,
       programs:renderer.info.programs?.length??0,
       textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,
       sceneryTriangles:world.group.children.reduce((sum,mesh)=>{
         if(!mesh.isMesh||!mesh.visible||!mesh.geometry)return sum;
-        const count=mesh.geometry.index?.count??mesh.geometry.attributes.position.count;
-        return sum+count/3*(mesh.isInstancedMesh?mesh.count:1);
+        mesh.traverseVisible(part=>{
+          if(!part.isMesh||!part.geometry)return;
+          const count=part.geometry.index?.count??part.geometry.attributes.position.count;
+          sum+=count/3*(part.isInstancedMesh?part.count:1);
+        });
+        return sum;
       },0),
     })});
     if(diagnostics)performance.mark('lake-ready-to-render');
@@ -244,18 +299,32 @@ async function boot(){
     await programsReady;
     composer.render();renderedFrames++;
     if(diagnostics)performance.mark('lake-first-render');
+    ui.prefetchPanels();
     await new Promise(requestAnimationFrame);ui.hideLoading();setupInput(canvas);audio.preload();
-    let previous=performance.now(),sampleStart=previous,frames=0,renderMilliseconds=0,maxFrame=0;
-    const frameClock=createFrameClock();
-    frameClock.sample(previous,!document.hidden);
+    const initialTime=performance.now(),frameClock=createFrameClock();
+    frameClock.sample(initialTime,!document.hidden);
     document.addEventListener('visibilitychange',()=>frameClock.reset());
-    renderer.setAnimationLoop(now=>{
-      const rawDelta=(now-previous)/1000,visible=running&&!document.hidden;
-      const dt=frameClock.sample(now,visible);previous=now;
-      if(!visible)return;
-      const renderStart=performance.now();tick(dt);
-      if(diagnostics){frames++;renderMilliseconds+=performance.now()-renderStart;maxFrame=Math.max(maxFrame,rawDelta);if(now-sampleStart>5000){console.info('Stillwater performance',JSON.stringify({fps:+(frames*1000/(now-sampleStart)).toFixed(1),cpuMs:+(renderMilliseconds/frames).toFixed(1),maxFrameMs:Math.round(maxFrame*1000),quality:environment.quality,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles}));sampleStart=now;frames=0;renderMilliseconds=0;maxFrame=0;}}
-    });
+    if(diagnostics){
+      let sampleStart=initialTime,frames=0,renderMilliseconds=0,maxFrame=0;
+      document.addEventListener('visibilitychange',()=>frameIntervals.breakInterval());
+      renderer.setAnimationLoop(now=>{
+        const visible=running&&!document.hidden,dt=frameClock.sample(now,visible);
+        if(!visible){frameIntervals.breakInterval();return;}
+        const interval=frameIntervals.sample(now);
+        const renderStart=performance.now();tick(dt);
+        frames++;renderMilliseconds+=performance.now()-renderStart;maxFrame=Math.max(maxFrame,interval??0);
+        if(now-sampleStart>5000){
+          console.info('Stillwater performance',JSON.stringify({fps:+(frames*1000/(now-sampleStart)).toFixed(1),cpuMs:+(renderMilliseconds/frames).toFixed(1),maxFrameMs:Math.round(maxFrame),quality:environment.quality,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles}));
+          sampleStart=now;frames=0;renderMilliseconds=0;maxFrame=0;
+        }
+      });
+    }else{
+      // No extra clocks, samples, wrappers or renderer.info changes in play.
+      renderer.setAnimationLoop(now=>{
+        const visible=running&&!document.hidden,dt=frameClock.sample(now,visible);
+        if(visible)tick(dt);
+      });
+    }
   }catch(error){console.error('Stillwater could not initialize',error);ui.hideLoading();const message=document.createElement('section');message.className='render-error';message.setAttribute('role','alert');message.innerHTML='<h1>A little trouble reaching the lake.</h1><p>Stillwater needs WebGL 2. Try a current browser with hardware acceleration enabled.</p><button type="button">Try again</button>';message.querySelector('button').addEventListener('click',()=>location.reload());document.body.append(message);}
 }
 function tick(dt){

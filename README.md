@@ -67,6 +67,8 @@ npm run build
 
 Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, builds, and deploys to GitHub Pages on each push to `main`. No API keys or backend are needed. All visuals and sounds are procedural; the game makes no third-party asset requests.
 
+**Bundle audit (WP-7.1):** `npm run build` automatically runs the production bundle-budget test (also available as `npm run test:bundle` after a build). Run `npm run bundle:report` to see raw and gzip bytes for each JS chunk and the initial, deferred and total JS sums. The entry budget is strictly below 300 KiB (307,200 raw bytes); the initial total also includes the eager Three.js vendor chunks. Panel modules are warmed after the first scene render, without blocking the cast controls. Once warming completes, opening those panels requires no further JavaScript requests. Existing art/audio loading and offline-reload behavior are unchanged.
+
 ### Formal verification
 
 The [Lean 4 fieldwork model](formal/README.md) proves bounded expedition progress, one-time bonuses over arbitrary catch traces, and bounded catch history. A separate CI job checks the proofs and compares the executable specification with the JavaScript implementation. It requires no changes to the browser build.

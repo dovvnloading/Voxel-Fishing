@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths: ['src/**','tests/**','scripts/**','public/**','index.html','package*.json','.github/workflows/environment-review.yml','.github/workflows/visual-correction.yml']
   workflow_dispatch:
+    inputs:
+      contact_sheet:
+        description: Render all 48 spot/season/time combinations and a contact sheet
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,7 +20,8 @@ jobs:
   review:
     runs-on: ubuntu-24.04
     # Software-rendered Chromium scenes can exceed 25 minutes on shared runners.
-    timeout-minutes: 45
+    # The 48-scene manual review needs a longer budget; keep the legacy timeout otherwise.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.contact_sheet && 180 || 45 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,9 +36,13 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
       - name: Render production scenes
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.contact_sheet }}
         env:
           STILLWATER_REMAINING_SCENES: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         run: node scripts/review-environment.mjs
+      - name: Render contact sheet
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.contact_sheet }}
+        run: node scripts/review/contact-sheet.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

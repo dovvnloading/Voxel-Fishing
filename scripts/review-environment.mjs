@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
 import { caseName, selectCases } from './review/cases.mjs';
 import { url, startPreview, waitForPreview, launchBrowser, createReviewContext } from './review/server-context.mjs';
-import { state } from './review/state.mjs';
+import { state, renderPerformance } from './review/state.mjs';
 import { checkScene } from './review/checks/scene.mjs';
 import { checkSettings } from './review/checks/settings.mjs';
 import { captureScenicView } from './review/checks/scenic.mjs';
@@ -34,6 +34,8 @@ try{
         await checkSettings(page,name,output);
       }
       const {snap,metrics}=await captureScenicView(page,name,output);
+      const performance=renderPerformance(snap);
+      assert.ok(performance,'missing render diagnostics: '+name);
       // Preserve the original scenic screenshot before changing the fixture's settings.
       if(fieldworkReview){
         await checkFieldwork(page,name,output);
@@ -48,11 +50,11 @@ try{
         await checkMobileFishing(page,name,output);
       }
       assert.deepEqual(sceneErrors,[]);
-      report.push({name,status:'pass',snapshot:snap,metrics});
+      report.push({name,status:'pass',snapshot:snap,metrics,performance});
       console.log(name,'PASS',JSON.stringify(metrics));
     }catch(e){
       const failureState=await state(page).catch(()=>null);
-      errors.push({name,error:String(e),cause:e.cause?String(e.cause):null,sceneErrors,fishing:failureState?.fishing??null,performanceSamples});
+      errors.push({name,error:String(e),cause:e.cause?String(e.cause):null,sceneErrors,fishing:failureState?.fishing??null,performance:renderPerformance(failureState),performanceSamples});
       await page.screenshot({path:output+'/'+name+'-failed.png',timeout:15000}).catch(()=>{});
       console.error(name,'FAIL',e);
     }finally{await context.close();}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createBankMesh } from '../bank.js';
+import { registerShadowBoxes, tagShadowBoxes } from './shadow-casters.js';
 
 export const rand = (x, z = 0, salt = 0) => {
   const n = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453123;
@@ -17,6 +18,8 @@ export const noise = (x, z) => {
 export const CELL = 3.6;
 
 export function buildTerrain(group,box,surfaces,initialSeason,waterline) {
+  registerShadowBoxes(group,box);
+  box=tagShadowBoxes(box,'rock');
   // A gently scalloped basin, a wooded headland, and a tiny outlying island.
   function groundHeight(x, z) {
     const basin = Math.sqrt((x / 76) ** 2 + ((z + 29) / 58) ** 2);
@@ -102,6 +105,7 @@ export function buildTerrain(group,box,surfaces,initialSeason,waterline) {
 }
 
 export function buildRockPoint(box) {
+  box=tagShadowBoxes(box,'rock');
   // A quiet broken-rock point and spruce island beyond the first fishing spot.
   for (let i = 0; i < 16; i++) {
     const a = i * 2.39996;
