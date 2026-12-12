@@ -16,6 +16,12 @@
 .hud-top,.dialog-header { border-bottom-width:2px; padding-bottom:10px; }
 .hud-bottom { border-top-width:2px; padding-top:9px; }
 .catch-stats { border-block-width:2px; padding-block:9px; }
+/* A decision has two equal choices, independent of label/icon width. */
+#game .catch-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+#game .catch-actions button { width:100%; min-height:44px; }
+@media (min-width:900px) and (min-height:641px), (min-width:560px) and (orientation:landscape) and (min-height:641px) {
+  .catch-card .catch-art { height:clamp(150px,23dvh,208px); }
+}
 .brand,.location-top,.weather-button,.location-button,.bottom-left button,.bottom-right button { display:flex; align-items:center; gap:7px; }
 .brand,.location-button,.weather-button { min-height:44px; text-align:left; }
 .brand { flex-direction:column; gap:4px; align-items:flex-start; justify-content:center; padding-block:3px; margin-bottom:4px; }
@@ -70,9 +76,9 @@
   .bottom-left button,.bottom-right button { font-size:11px; }.bottom-left .desk-icon,.bottom-right .desk-icon { width:16px; height:16px; }
   .journal-count,.coin-amount { font-size:10px; }
   .catch-card.visible { gap:6px; }
-  .catch-summary { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); align-items:center; gap:12px; }
+  .catch-summary { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-items:center; gap:12px; }
   .catch-heading { grid-column:2; grid-row:1; text-align:left; }
-  .catch-art { grid-column:1; grid-row:1; height:85px; padding:5px 6px 3px; gap:1px; }
+  .catch-art { grid-column:1; grid-row:1; height:clamp(86px,12.6dvh,110px); padding:5px 6px 3px; gap:1px; }
   .catch-name { font-size:22px; }
   .catch-kicker { font-size:9px; }.catch-stats { padding-block:3px; }
   .game-dialog { inset:auto 0 0; width:100%; height:var(--dock-size); }
@@ -131,8 +137,9 @@
   #game .reel-panel { padding:6px 0; }
   #game .hud-bottom { padding-top:5px;gap:3px; }
   #game .journal-button,#game .gear-button,#game .icon-button { padding:3px; }
-  #game .catch-summary { flex-direction:row;align-items:center; }
-  #game .catch-art { width:64px;height:34px;flex-shrink:0; }
+  #game .catch-summary { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;gap:8px; }
+  #game .catch-heading { grid-column:2;grid-row:1;text-align:left; }
+  #game .catch-art { grid-column:1;grid-row:1;width:100%;height:76px;padding:5px 6px 3px;gap:1px; }
   #game .catch-name { font-size:19px; }
   #game .catch-stats { padding:5px 0; }
   #game .hud .catch-card.visible { gap:6px; }
@@ -167,7 +174,6 @@
   #game .action-subtitle { font-size:12px; }
   #game .hud .catch-card.visible { gap:4px; }
   #game .catch-summary { min-height:40px; }
-  #game .catch-art { flex-basis:50px; }
   #game .catch-name { font-size:18px; }
   #game .catch-stats { padding:3px 0; }
   #game .catch-actions button { min-height:44px; }
