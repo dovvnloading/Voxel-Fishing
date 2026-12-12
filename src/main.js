@@ -257,6 +257,7 @@ async function boot(){
     cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     camera.fov=fovGoal;camera.updateProjectionMatrix();
     camera.position.copy(cameraBase);camera.lookAt(lookBase);camera.updateMatrixWorld(true);
+    const estimateGpuMemory=diagnostics?(await import('./gpu-memory.js')).estimateGpuMemory:null;
     const frameIntervals=diagnostics?createFrameIntervals():null;
     const renderDiagnostics=diagnostics?installRenderDiagnostics():null;
     if(diagnostics)Object.defineProperty(window,'stillwaterDiagnostics',{configurable:true,value:()=>({
@@ -277,6 +278,7 @@ async function boot(){
       cameraRemaining:cameraBase.distanceTo(cameraGoal)+lookBase.distanceTo(lookGoal),
       reflectionInterval:lake.water.userData.reflectionInterval,
       frameTimeMs:frameIntervals.snapshot(),...renderDiagnostics(),
+      gpuMemory:estimateGpuMemory(scene,composer,lake.water),
       shadowMap:renderer.shadowMap.enabled,
       skyDetail:atmosphere.sky.material.uniforms.uQuality.value,
       programs:renderer.info.programs?.length??0,
