@@ -4,6 +4,19 @@ import { assertDeskControls } from './dock.mjs';
 
 const minimum=44;
 const margin=8;
+const inputTimeout=15000;
+
+// Mouse methods have no built-in timeout. Bound each dispatch locally, without
+// increasing the Environment review's default actionability/screenshot limits.
+async function mouseStep(label,action){
+  let timer;
+  try{
+    await Promise.race([
+      action(),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Cast mouse '+label+' timed out after '+inputTimeout+'ms')),inputTimeout);}),
+    ]);
+  }finally{clearTimeout(timer);}
+}
 
 // Use the real desk button and native mouse/keyboard pseudo-states. The
 // disabled fixture holds its native disabled property only for the capture,
@@ -13,10 +26,11 @@ export async function checkCastStates(page,name,output,result){
   const button=page.locator('#action-button');
   const viewport=page.viewportSize();
   Object.assign(result,{viewport,minimumTargetCssPx:minimum,disabledFixture:'native disabled attribute, idle label',states:{}});
-  await button.waitFor({state:'visible'});
+  await button.waitFor({state:'visible',timeout:inputTimeout});
   assert.equal((await state(page)).phase,'idle');
   assert.equal(await button.isEnabled(),true);
-  await button.scrollIntoViewIfNeeded();
+  // Avoid Playwright's multi-frame stability wait on software WebGL.
+  await button.evaluate(el=>el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'}),undefined,{timeout:inputTimeout});
   const pngs=new Map();
 
   async function capture(label,expected){
@@ -57,17 +71,26 @@ export async function checkCastStates(page,name,output,result){
 
   // The phone-width fixture intentionally retains mouse and keyboard input
   // so all five states are reviewable at both viewport sizes.
-  await page.mouse.move(1,1);
+  await mouseStep('move outside',()=>page.mouse.move(1,1));
   await capture('idle',{hover:false,active:false,focusVisible:false,disabled:false});
-  await button.hover();
+  const box=await button.boundingBox({timeout:inputTimeout});
+  assert.ok(box&&box.width>=minimum&&box.height>=minimum,'missing or undersized cast target');
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  assert.ok(x>=0&&x<viewport.width&&y>=0&&y<viewport.height,'cast target centre is outside the viewport');
+  // Dispatch at the measured centre instead of waiting for locator stability.
+  // capture() still verifies the real :hover/:active states and hit target.
+  await mouseStep('hover',()=>page.mouse.move(x,y));
   await capture('hover',{hover:true,active:false,focusVisible:false,disabled:false});
-  await page.mouse.down();
   try{
+    await mouseStep('press',()=>page.mouse.down());
     await capture('pressed',{hover:true,active:true,disabled:false});
   }finally{
     // Release outside the button: the visual check must not cast the line.
-    await page.mouse.move(1,1);
-    await page.mouse.up();
+    try{
+      await mouseStep('move outside',()=>page.mouse.move(1,1));
+    }finally{
+      await mouseStep('release',()=>page.mouse.up());
+    }
   }
   assert.equal((await state(page)).phase,'idle','pressed capture unexpectedly cast the line');
 

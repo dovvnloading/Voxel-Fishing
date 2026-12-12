@@ -34,10 +34,10 @@ try{
     let castStates;
     try{
       await checkScene(page,{url,spot,season,hour,quality,name,output});
-      // Both fixtures belong to the remaining-scene Environment PR gate.
-      // Do not add the state captures to the quick first-look partition.
-      if(process.env.STILLWATER_QUICK_REVIEW!=='1'&&(
-        (spot==='willow'&&season==='spring'&&hour===6.5&&width===1440&&height===810)||
+      // Use existing low-quality remaining-scene fixtures so software WebGL
+      // does not starve cast input. Keep the quick first-look partition unchanged.
+      if(process.env.STILLWATER_QUICK_REVIEW!=='1'&&quality==='low'&&(
+        (spot==='pines'&&season==='summer'&&hour===17.5&&width===1440&&height===810)||
         (spot==='pines'&&season==='winter'&&hour===12&&width===390&&height===844)
       )){
         castStates={};
