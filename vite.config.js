@@ -17,6 +17,7 @@ export default defineConfig(({ command }) => ({
       output: {
         codeSplitting: {
           groups: [
+            { name: 'lighting', test: /[\\/]src[\\/](?:baked-light|light-field)\.js$/, priority: 1 },
             // The wind field and wildlife share geometry and run from the first frame.
             { name: 'lake-life', test: /[\\/]src[\\/]world[\\/](?:motion|loons|voxel-parts)\.js$/, priority: 1 },
             { name: 'fish-model', test: /[\\/]src[\\/]fish-(?:model|skin)\.js$/, priority: 1 },

@@ -3,3 +3,5 @@ dist/
 .DS_Store
 *.log
 .qa/
+
+public/lighting/lake.bin

@@ -25,7 +25,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Bake lake lighting and ambient occlusion
+        run: npm run bake
       - run: npm run build
+      - name: Verify baked shaders and fallback on still frames
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node scripts/review/bake.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighting-review
+          path: artifacts/lighting/
+          retention-days: 3
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

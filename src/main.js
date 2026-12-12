@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createLakeFinish } from './finish.js';
 import { buildWorld, prepareWorldGeometry } from './world.js';
+import { loadLight,installLight } from './baked-light.js';
 import { createShadowCasterController } from './world/shadow-casters.js';
 import { loadWorldSurfaces } from './surfaces.js';
 import { framingForSpot, framingForPlay } from './composition.js';
@@ -42,7 +43,7 @@ environment.music=scoreId(savedSettings.music);
 environment.musicLevel=Object.hasOwn(SCORE_LEVELS,savedSettings.musicLevel)?savedSettings.musicLevel:'standard';
 const saveSettings=()=>{try{localStorage.setItem(SETTINGS_KEY,JSON.stringify({hour:environment.hour,season:environment.season,autoTime:environment.autoTime,sound:environment.sound,music:environment.music,musicLevel:environment.musicLevel,quality:environment.quality,reducedMotion:environment.reducedMotion}));}catch{}};
 const audio=createAudio({enabled:environment.sound,volume:.46,music:environment.music,musicLevel:environment.musicLevel});
-let world,lake,renderer,composer,ui,scene,camera,atmosphere,shadowCasters;
+let world,lake,renderer,composer,ui,scene,camera,atmosphere,shadowCasters,updateLight;
 let castTargets={};
 let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,shadowAccumulator=0,lastPeriod='',running=true;
 let updateAir;
@@ -137,8 +138,8 @@ function changeDrag(id){
   syncFishingUI();
 }
 function cancelFishing(){if(environment.photoMode)return;game.cancelCast();syncFishingUI();}
-function setSeason(season){if(!SEASONS.includes(season))return;environment.season=season;world?.setSeason(season);if(renderer)renderer.shadowMap.needsUpdate=true;game.setEnvironment({season});saveSettings();}
-function setTime(period){if(presets[period]===undefined)return;environment.hour=presets[period];environment.autoTime=false;syncFishingPeriod();if(renderer)renderer.shadowMap.needsUpdate=true;saveSettings();}
+function setSeason(season){if(!SEASONS.includes(season))return;environment.season=season;world?.setSeason(season);if(renderer?.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;game.setEnvironment({season});saveSettings();}
+function setTime(period){if(presets[period]===undefined)return;environment.hour=presets[period];environment.autoTime=false;syncFishingPeriod();if(renderer?.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;saveSettings();}
 function toggleCloseView(){
   if(environment.photoMode||ui?.isModalOpen()||!world||!lake)return;
   lake.stopFollowing();
@@ -180,7 +181,7 @@ function applyQuality(){
   if(!renderer)return;const quality=environment.quality;
   world?.setQuality(quality);
   if(world)shadowCasters?.setView(quality,world.player.position);
-  renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;if(lake)lake.water.userData.reflectionInterval=quality==='low'?4:2;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=!updateLight&&quality!=='low';renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled;if(lake)lake.water.userData.reflectionInterval=quality==='low'?4:2;
   if(atmosphere){atmosphere.setQuality(quality);const size=quality==='high'?2048:1024;if(atmosphere.sun.shadow.mapSize.x!==size){atmosphere.sun.shadow.mapSize.setScalar(size);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;}atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
 function frameSpot(spot,state=game.getState()){
@@ -303,6 +304,7 @@ async function boot(){
     scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#66869c',CLEAR_AIR_DENSITY);
     camera=new THREE.PerspectiveCamera(45,Math.max(1,sceneViewport.clientWidth)/Math.max(1,sceneViewport.clientHeight),1,1000);camera.position.copy(cameraBase);camera.lookAt(lookBase);atmosphere=createAtmosphere(scene);
     const surfacesReady=loadWorldSurfaces(renderer);
+    const lightReady=loadLight(renderer);
     composer=new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene,camera));
     const grading=createLakeFinish(composer,camera,atmosphere.sky.material.uniforms.uQuality);
@@ -317,14 +319,19 @@ async function boot(){
     const surfaces=await surfacesReady;
     if(diagnostics)performance.mark('lake-surfaces-ready');
     world=buildWorld(scene,surfaces,ridgeData,environment.season);
-    shadowCasters=createShadowCasterController(world.group);
+    const baked=await lightReady;
+    if(!baked)shadowCasters=createShadowCasterController(world.group);
     environment.castRangesBySpot=Object.fromEntries(world.spots.map(spot=>[spot.id,Object.keys(planCastTargets(spot,world.groundHeight))]));
     if(diagnostics)performance.mark('landscape-ready');
     ui.setLoading(64,'Waking the lake…');lake=createLake(scene,mobile,world.groundHeight);
+    if(baked){
+      updateLight=installLight(baked,world,lake.water,grading);
+      atmosphere.sun.castShadow=false;
+    }
     world.setWaterlineLevel(lake.water.position.y);
     moveToSpot(game.getState().spot);cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     composer.addPass(grading);composer.addPass(new OutputPass());applyQuality();game.setEnvironment({season:environment.season});syncFishingPeriod();
-    const light=lightingAt(environment.hour,environment.season);atmosphere.update(0,0,light);world.update(0,0,light);lake.update(0,0,light,game.getState(),world.rodTip);
+    const light=lightingAt(environment.hour,environment.season);atmosphere.update(0,0,light);world.update(0,0,light);updateLight?.(environment.hour);lake.update(0,0,light,game.getState(),world.rodTip);
     // The first rendered frame must use the actual selected spot camera.
     cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     camera.fov=fovGoal;camera.updateProjectionMatrix();
@@ -355,7 +362,7 @@ async function boot(){
       reflectionInterval:lake.water.userData.reflectionInterval,
       frameTimeMs:frameIntervals.snapshot(),...renderDiagnostics(),
       gpuMemory:estimateGpuMemory(scene,composer,lake.water),
-      shadowMap:renderer.shadowMap.enabled,
+      shadowMap:renderer.shadowMap.enabled,bakedLighting:!!updateLight,
       skyDetail:atmosphere.sky.material.uniforms.uQuality.value,
       programs:renderer.info.programs?.length??0,
       textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,
@@ -433,7 +440,7 @@ function tick(dt,render=true){
   syncFishingPeriod();
   visualTime+=dt*(environment.reducedMotion?.25:1);
   const light=lightingAt(environment.hour,environment.season),state=game.getState();
-  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,lake.target,environment.reducedMotion,paused);lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused);
+  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,lake.target,environment.reducedMotion,paused);updateLight?.(environment.hour);lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused);
   world.setWaterlineLevel(lake.water.position.y);
   audio.setEnvironment({night:light.night,wind:light.wind,spot:state.spot,season:light.season});
   audio.update(elapsed);if(state.holding && !paused)audio.event('reel',state);
@@ -447,7 +454,10 @@ function tick(dt,render=true){
   camera.position.copy(cameraBase).sub(lookBase).multiplyScalar(zoom).add(lookBase);
   if(!environment.reducedMotion&&!framedClose){camera.position.x+=pointer.x*.48;camera.position.y+=pointer.y*.22;}
   camera.lookAt(lookBase);renderer.toneMappingExposure=1.04+light.night*.04;
-  shadowAccumulator+=dt;if(shadowAccumulator>.4){renderer.shadowMap.needsUpdate=true;shadowAccumulator=0;}
+  if(renderer.shadowMap.enabled){
+    shadowAccumulator+=dt;
+    if(shadowAccumulator>.4){renderer.shadowMap.needsUpdate=true;shadowAccumulator=0;}
+  }
   updateAir(light,visualTime);
   if(render){composer.render();renderedFrames++;}
   uiAccumulator+=dt;if(uiAccumulator>.08||state.phase!==lastUiPhase){ui.update(state,environment);uiAccumulator=0;lastUiPhase=state.phase;}

@@ -209,9 +209,15 @@ const vertexShader=`
   flat varying vec3 localSun;
   flat varying vec3 variation;
   flat varying vec2 treeElevation;
+  #ifdef BAKED_CANOPY
+    flat varying mat4 restTree;
+  #endif
   uniform vec3 sunDirection;
   void main(){
     mat4 tree=modelMatrix*instanceMatrix;
+    #ifdef BAKED_CANOPY
+      restTree=tree;
+    #endif
     // Shear about the planted base in both the ray and shadow passes.
     float lean=lakeWind(tree[3].xz,lakeBreeze)*.043*tree[1].y;
     tree[1].xz+=vec2(lean,-.41*lean);
@@ -233,6 +239,9 @@ const fragmentShader=`
   flat varying vec3 localSun;
   flat varying vec3 variation;
   flat varying vec2 treeElevation;
+  #ifdef BAKED_CANOPY
+    flat varying mat4 restTree;
+  #endif
   uniform sampler3D cells;
   uniform sampler2D needleMap;
   uniform float width, winter, daylight, species, amber;
@@ -276,6 +285,10 @@ const fragmentShader=`
           float radial=sqrt(max(0.,1.-y*y));
           vec3 n=normalize(mix(vec3(cos(angle)*radial,y,sin(angle)*radial),faceNormal,.21));
           float light=max(0.,dot(n,localSun));
+          #ifdef BAKED_CANOPY
+          vec3 branchLight=lakeLight((restTree*vec4(hit,1.)).xyz,vec3(0.,.38,0.));
+          float shade=mix(.31,1.,branchLight.x)*mix(.60,1.,sampleCell.a);
+          #else
           vec3 key=normalize(localSun*coordScale);
           vec3 samplePos=vec3(cell)+.5;
           float shade=1.;
@@ -295,6 +308,7 @@ const fragmentShader=`
                 shade*=texelFetch(cells,ivec3(samplePos),0).a>.01?.67:1.;
               }
             }
+          #endif
           #endif
           float exposed=sampleCell.a;
           float leaf=step(.12,sampleCell.b);
@@ -341,6 +355,9 @@ const fragmentShader=`
             // The merged volume represents a stand, not an individual
             // needle. Avoid firing a full light glint on a four-voxel face.
             lit=mix(lit,base*fill+lightColor*base*shade*light*1.4,.67);
+          #endif
+          #ifdef BAKED_CANOPY
+            lit*=mix(.56,1.,branchLight.y);
           #endif
           float mist=smoothstep(67.,169.,clip.w)*(.24+.76*smoothstep(2.,26.,h));
           // Keep the last stand cool in front of the sunlit valley.

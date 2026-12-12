@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cpSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, cpSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 
 export const PUBLIC_DIRECTORY_PATTERN = /^public-[a-f0-9]{16}$/;
@@ -26,7 +26,10 @@ export function publicAssetDirectory(root) {
 
 export function versionPublicAssets(publicDir, command) {
   const directory = command === 'build' ? publicAssetDirectory(publicDir) : '';
-  const define = { __PUBLIC_ASSET_DIRECTORY__: JSON.stringify(directory) };
+  const define = {
+    __PUBLIC_ASSET_DIRECTORY__: JSON.stringify(directory),
+    __LAKE_BAKE__: existsSync(join(publicDir,'lighting','lake.bin')),
+  };
   if (!directory) return { define };
 
   let config;

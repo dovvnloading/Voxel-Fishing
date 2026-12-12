@@ -77,6 +77,7 @@ export function createLakeFinish(composer,camera,quality) {
         vec2 texel=1./vec2(textureSize(tDiffuse,0));
         vec3 color=texture2D(tDiffuse,vUv).rgb;
         float d=depth(vUv);
+        #ifndef BAKED_OCCLUSION
         if(quality>.1 && d<134.){
           float reach=clamp(d*.025,.12,2.);
           // At landing distance a 12-pixel depth tap imprints a second
@@ -89,6 +90,7 @@ export function createLakeFinish(composer,camera,quality) {
             +recess(tap*vec2(.46,-.3),d,reach*.6);
           color*=1.-min(.55,occlusion*.184)*(1.-smoothstep(45.,135.,d)*.86);
         }
+        #endif
         // A restrained soft fringe on HDR facets and water sparkles.
         if(quality>.1){
           vec3 light=vec3(0.);

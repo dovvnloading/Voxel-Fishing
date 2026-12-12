@@ -69,6 +69,7 @@ try{
   await ready(page);
   await page.locator('#loading.loaded').waitFor({state:'attached',timeout:15000});
   const initial=await state(page);
+  if(expectedIndex)assert.equal(initial.bakedLighting,true,'Live lake light field did not load');
   assert.ok(initial.programs>0,'No rendered WebGL programs');
   assert.ok(!initial.contextLost,'WebGL context lost');
   assert.equal(initial.phase,'idle','Fresh game must be ready to cast');
