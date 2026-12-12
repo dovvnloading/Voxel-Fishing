@@ -9,31 +9,52 @@ const color=hex=>new THREE.Color(hex);
 const white=color(0xffffff),still=[0,0,0];
 const turn=2*PI;
 
-// Local -X is the nose. Sweep transverse sections along the spine, with
-// individual sections for the snout, skull, shoulder and caudal peduncle.
-function bodyPlan(p){
+// Landmark measurements from the field guide, as fractions of total
+// length. Eye station, iris radius, mouth length and fall to the hinge.
+// The sturgeons feed through a separate opening below the rostrum.
+const skulls={
+  dace:    [.107,.017,.060,.022],
+  perch:   [.100,.018,.081,.037],
+  bluegill:[.099,.019,.055,.030],
+  bream:   [.108,.019,.064,.028],
+  trout:   [.109,.015,.116,.043],
+  carp:    [.119,.014,.050,.023],
+  bass:    [.124,.017,.129,.056],
+  pike:    [.164,.013,.141,.035],
+  sterlet: [.163,.011,0,0],
+  sail:    [.100,.016,.071,.028],
+  cat:     [.104,.011,.098,.035],
+  veil:    [.113,.016,.068,.024],
+};
+
+// Local -X is the nose. Sweep transverse sections along the spine.
+function bodyPlan(p,id){
   const {form,depth,girth}=p;
+  const [eye,radius,gape,fall]=skulls[id]??skulls[form];
   const long=form==='pike'||form==='sterlet',flat=form==='cat';
   const high=form==='bream'||form==='carp'||form==='perch';
-  const eye=long?.169:flat?.096:form==='bass'?.132:.114;
-  const jaw=form==='sterlet'?-.13:form==='carp'?-.21:form==='bass'||form==='pike'?.12:-.045;
+  const jaw=form==='sterlet'?-.13:form==='carp'?-.16:flat?-.056:form==='bass'||form==='pike'?.106:.022;
   // Station, half-height, half-width, centre offset. Long snouts and
   // broad flat skulls need different cross sections even at the same length.
   const sections=[
-    [0,.05,.11,jaw],[.012,flat?.19:long?.112:.142,flat?.53:.30,jaw],
-    [.038,long?.158:flat?.34:high?.324:.294,flat?.82:long?.29:.52,jaw*.9],
-    [.075,long?.221:flat?.55:high?.479:.45,flat?.97:long?.42:.718,jaw*.62],
-    [.12,long?.37:high?.625:.596,flat?1:long?.57:.84,jaw*.35],
-    [.18,long?.62:.702,flat?.987:.891,.007],
+    [0,.092,flat?.42:long?.27:.19,jaw],
+    [.008,flat?.16:long?.137:.157,flat?.57:long?.38:.308,jaw*.83-.025],
+    [.022,flat?.26:long?.192:.247,flat?.74:long?.44:.448,jaw*.7-.042],
+    [.042,long?.235:flat?.41:high?.365:.379,flat?.87:long?.48:.587,jaw*.58-.052],
+    [.075,long?.284:flat?.55:high?.508:.53,flat?.976:long?.518:.726,jaw*.43-.042],
+    [.12,long?.435:high?.63:.646,flat?1:long?.67:.84,jaw*.24-.018],
+    [.18,long?.66:.748,flat?.987:.891,.007],
     [.238,.836,.953,.024],[.296,.944,.985,high?.062:.035],
     [.37,1,1,high?.078:.045],[.448,.983,.94,high?.057:.042],
     [.54,.855,.8,.029],[.62,.655,.612,.003],[.7,.441,.398,.002],
-    [.773,high?.26:.32,.225,.018],[.811,high?.233:.298,.167,.027],
+    [.773,high?.303:.36,.245,.018],[.811,high?.265:.33,.184,.027],
     [.846,.265,.107,.03],[.863,.203,.054,.03]
   ];
   if(form==='sterlet'){
     sections[0]=[0,.022,.046,-.065];
-    sections[1]=[.015,.065,.132,-.06];
+    sections[1]=[.008,.061,.114,-.06];
+    sections[2]=[.022,.103,.205,-.058];
+    sections[3]=[.042,.165,.316,-.05];
   }
   function sample(u){
     let i=1;
@@ -46,8 +67,8 @@ function bodyPlan(p){
     return point(u-.5,s.y+s.h*v,side*(s.w*sqrt(Math.max(0,1-v*v))+extra));
   }
   // The sturgeon's mouth sits underneath the projecting rostrum.
-  const mouth=form==='sterlet'?skin(.103,-.96,0):point(-.499,jaw*depth-.004,0);
-  return {eye,sections,sample,skin,mouth};
+  const mouth=gape?point(-.5,jaw*depth,0):skin(.103,-.96,0);
+  return {eye,radius,gape,fall,sections,sample,skin,mouth};
 }
 
 // Bake the entire animal into a single indexed mesh. Hinge weights travel
@@ -69,6 +90,15 @@ function builder(){
     for(let j=0;j<n;j++){
       const a=start+j,b=start+(j+1)%n;
       indices.push(center,flip?b:a,flip?a:b);
+    }
+  }
+  // Join the matching edges across the front of the snout so the
+  // crease and the hinge weights continue around the end of the lips.
+  function closeSnout(start,n){
+    for(let i=0;i<n/2;i++){
+      const a=start+i,b=a+1,c=start+n-i-1,d=start+n-i;
+      if(i>0)indices.push(a,d,c);
+      if(i+1<n/2)indices.push(a,c,b);
     }
   }
   function orb(origin,rx,ry,rz,c,weights=still,n=12){
@@ -129,7 +159,10 @@ function builder(){
       const coords=skinUV?.(s,t);
       // A negative jaw weight stores the sail height above its hinge.
       const sail=fold?Math.min(0,rows[i][0].y-rows[i][k].y):0;
-      const index=vertex(offset.add(rows[i][k]),pigmentHere,[hinge*t*t,sail,gill*t],coords?.[0],coords?.[1]);
+      // A negative U encodes the ray and V measures distance along it.
+      // This keeps the stripes attached as the web folds or curls.
+      const index=vertex(offset.add(rows[i][k]),pigmentHere,[hinge*t*t,sail,gill*t],
+        coords?.[0]??-2-i*.5,coords?.[1]??t);
       if(i<count&&k<steps){
         const a=index,b=a+stride,c=a+1,d=b+1;
         if(sign>0)indices.push(a,b,c,b,d,c);else indices.push(a,c,b,b,c,d);
@@ -167,60 +200,113 @@ function builder(){
     geometry.computeVertexNormals();
     return geometry;
   }
-  return {vertex,stitch,cap,orb,tube,fan,scute,finish};
+  return {vertex,stitch,cap,closeSnout,orb,tube,fan,scute,finish};
 }
 
 function trunk(mesh,plan,p){
-  const n=24;
+  const n=32,half=n/2;
+  const {gape,fall,mouth}=plan;
+  // End the mouth on its own cross section, even for a very short snout.
+  const stations=plan.sections.map(([u])=>u);
+  if(gape)stations.push(gape*.67,gape*.90,gape*1.04);
+  stations.sort((a,b)=>a-b);
   let prev;
-  for(const [u] of plan.sections){
+  for(const u of stations){
     const {h,w,y}=plan.sample(u);
+    const t=gape?Math.min(1,u/gape):1;
+    // Terminate the crease before redistributing the ring vertices over
+    // the cheek. Otherwise its last triangles turn upward into the eye.
+    const edge=1-smoothstep(t,.57,1);
+    const shape=gape?1-smoothstep(u,gape,gape+.102):0;
+    const hinge=1-smoothstep(t,0,1);
+    const seam=clamp((mouth.y-.002-fall*t*(.89+.11*t)-y)/h,-.68,.12);
+    const lip=Math.min(.155,.0033/h)*(1-.54*t);
     let ring;
     for(let j=0;j<n;j++){
-      const a=turn*j/n;
-      const v=cos(a);
-      const pointOnBody=point(u-.5,y+h*v,w*sin(a));
-      const gill=u>.12&&u<.28?sin(a)*smoothstep(u,.12,.238):0;
-      const id=mesh.vertex(pointOnBody,white,[0,0,gill],.002+u,.5+.5*v);
-      ring??=id;
+      const k=Math.min(j,n-j),side=j<half?1:-1;
+      let v=cos(k*PI/half),tint=white,jaw=0,recess=0;
+      if(shape>0){
+        // Sample both halves of the skull all the way to the lip.
+        // The three middle rows turn inward into the mouth. Only the
+        // mandible opens, tapering to zero motion at the articulation.
+        let contour;
+        if(k<6)contour=cos(Math.acos(seam+2*lip)*k/6);
+        else if(k>10)contour=-cos(Math.acos(-seam+2*lip)*(half-k)/6);
+        else{
+          contour=seam+(8-k)*lip;
+          const band=abs(k-8);
+          recess=edge*(band===0?.0038:band===1?-.0015:0);
+          const shade=band===0?.115:k===7?.83:k>8?1.24:.92;
+          tint=white.clone().multiplyScalar(lerp(1,shade,edge));
+        }
+        v=lerp(v,contour,shape);
+        jaw=hinge*(k>8?1:k===8?.5:0);
+      }
+      const span=sqrt(Math.max(0,1-v*v));
+      const pt=point(u-.5+recess*hinge,y+h*v,side*(w*span-recess));
+      const gill=u>.12&&u<.28?side*span*smoothstep(u,.12,.238):0;
+      const index=mesh.vertex(pt,tint,[0,jaw,gill],.002+u,.5+.5*v);
+      ring??=index;
     }
-    if(prev===undefined)mesh.cap(ring,mesh.vertex(point(-.5,y,0),color(p.back)),n,true);
+    if(prev!==undefined)mesh.stitch(prev,ring,n);
+    else if(gape)mesh.closeSnout(ring,n);
+    else mesh.cap(ring,mesh.vertex(point(-.5,y,0),color(p.back)),n,true);
+    prev=ring;
+  }
+  const end=stations.at(-1);
+  mesh.cap(prev,mesh.vertex(point(end-.5,plan.sample(end).y,0),color(p.fin)),n,false);
+}
+
+// Concentric rings follow the local cheek curvature. A low convex cornea
+// meets a narrow mottled iris and a bony rim that sinks into the skull.
+function orbit(mesh,plan,p,id,side){
+  const {eye,radius,skin,sample}=plan;
+  const {h,y}=sample(eye);
+  const center=y+h*(p.form==='cat'?.29:p.form==='pike'?.41:.27);
+  const iris=color(id==='willow-rudd'?0xa14d34:p.form==='sterlet'?0x988e78:
+    p.form==='bass'?0x935a42:0xad935d);
+  const pupil=color(0x081012),rim=color(p.back).multiplyScalar(.38);
+  const bone=color(p.side).lerp(color(p.belly),.24);
+  const lens=(r,a,e,c)=>{
+    const u=eye+radius*r*cos(a),s=sample(u);
+    const v=(center-side*.94*radius*r*sin(a)-s.y)/s.h;
+    return mesh.vertex(skin(u,v,side,e*radius),c,still,-1,0);
+  };
+  const n=20,front=lens(0,0,.345,pupil);
+  let prev;
+  for(const [r,e,c] of [
+    [.54,.278,pupil],[.62,.229,rim],[.69,.21,iris],[.91,.108,iris],
+    [1,.044,rim],[1.09,.077,bone],[1.24,-.01,color(p.side)],[1.47,-.33,color(p.back)]
+  ]){
+    let ring;
+    for(let j=0;j<n;j++){
+      const a=turn*j/n,upper=-side*sin(a);
+      const shade=(c===iris?.88+.20*cos(11*a)+.13*sin(7*a):1)*(.81-.30*upper);
+      const i=lens(r,a,e,c.clone().multiplyScalar(shade));
+      ring??=i;
+    }
+    if(prev===undefined)mesh.cap(ring,front,n,true);
     else mesh.stitch(prev,ring,n);
     prev=ring;
   }
-  mesh.cap(prev,mesh.vertex(point(-.5+plan.sections.at(-1)[0],plan.sample(.86).y,0),color(p.fin)),n,false);
+  mesh.cap(prev,lens(0,0,-.64,rim),n,false);
 }
 
 function head(mesh,plan,p,id){
-  const {form,depth,girth}=p,{skin,eye,mouth:anchor}=plan;
-  const armored=form==='sterlet',jaw=anchor.y+.004;
-  const back=color(p.back),pale=color(p.belly),dark=back.clone().multiplyScalar(.25);
-  const bronze=color(0xffbc4b),ink=color(0x060e17);
-  const eyeSize=clamp(depth*.176,.02,.028)*(form==='cat'||form==='sterlet'?.68:1);
-  const gape=form==='bass'||form==='pike'||form==='cat'?.128:.074;
-  // Recess the mouth between two lips. The lower jaw and gill covers
-  // flex independently of the tail beat.
-  const lip=pale.clone().lerp(back,.37);
-  const chin=[0,1,0],width=girth*(form==='cat'?.63:.38);
-  const lipPoint=(x,y)=>anchor.clone().add(point(x,y,0));
-  mesh.orb(lipPoint(.018,-.010),.021,.013,width,lip,chin);
-  mesh.orb(lipPoint(.007,0),.009,.007,width*.95,ink);
-  mesh.orb(lipPoint(.012,.009),.015,.008,width,back.clone().lerp(lip,.41));
+  const {form,girth}=p,{skin,eye,mouth}=plan;
+  const armored=form==='sterlet';
+  const back=color(p.back),pale=color(p.belly),dark=back.clone().multiplyScalar(.29);
+  const lip=pale.clone().lerp(back,.43);
+  if(armored){
+    // The feeding aperture lies flat against the underside of the head.
+    const chin=[0,1,0];
+    mesh.orb(mouth.clone().add(point(.012,-.002,0)),.021,.009,girth*.31,lip,chin);
+    mesh.orb(mouth.clone().add(point(.012,-.009,0)),.014,.003,girth*.205,dark,chin);
+  }
   for(const side of [-1,1]){
-    const iris=form==='veil'||form==='sterlet'?color(p.mark):id==='willow-rudd'?color(0xff6439):bronze;
-    const center=skin(eye,form==='cat'?.22:.32,side,.0007);
-    const at=d=>center.clone().add(point(0,0,side*d*eyeSize));
-    mesh.orb(at(-.27),eyeSize*1.31,eyeSize*1.29,eyeSize*.72,back,still,16);
-    mesh.orb(at(.17),eyeSize*1.04,eyeSize*1.07,eyeSize*.61,iris,still,16);
-    mesh.orb(at(.58),eyeSize*.78,eyeSize*.83,eyeSize*.49,ink,still,16);
-    mesh.orb(at(.992).add(point(-.25*eyeSize,.34*eyeSize,0)),eyeSize*.226,eyeSize*.212,eyeSize*.112,white,still,8);
-    mesh.orb(skin(eye*.51,.41,side,.001),.006,.003,.0038,dark,still,8);
-    const mouth=armored?[lipPoint(0,0),lipPoint(.012,-.003).add(point(0,0,side*width)),
-      skin(.139,-.90,side,.003),skin(.157,-.76,side,.001)]:
-      [point(-.498,jaw-.003,side*width*.58),skin(.023,-.25,side,.002),
-      skin(gape*.63,-.31,side,.002),skin(gape,-.154,side,.001)];
-    mesh.tube(mouth,.0043,ink,.33);
-    mesh.tube(mouth.map(v=>v.clone().add(point(.003,-.008,side*.001))),.006,lip,.46,chin);
+    orbit(mesh,plan,p,id,side);
+    const nostril=skin(eye*.54,.39,side,.0004);
+    mesh.orb(nostril,.004,.0021,.0014,dark,still,8);
     // The operculum wraps from throat to temple, following the contour
     // of the head. Its dark rear edge opens to reveal the gill slit.
     function cheekUV(s,t){
@@ -230,13 +316,13 @@ function head(mesh,plan,p,id){
     }
     mesh.fan(8,(s,t)=>{
       const [u,v]=cheekUV(s,t);
-      const crown=.011*sin(t*PI*.77)*sin(s*PI);
+      const crown=.0065*sin(t*PI*.76)*sin(s*PI);
       return skin(u-.002,v*2-1,side,crown+.002*t-.012*(1-t)**2);
     },(s,t)=>{
-      if(t>.96)return white.clone().multiplyScalar(.24);
-      return white.clone().multiplyScalar(1+.23*t+.065*sin(s*PI*5));
+      if(t>.96)return white.clone().multiplyScalar(.35);
+      return white.clone().multiplyScalar(1+.31*t+.09*sin(s*PI*5));
     },{thickness:.0016,gill:side,skinUV:cheekUV});
-    if(id==='bluegill')mesh.orb(skin(.217,.23,side,.008),.026,.019,.009,ink,[0,0,side]);
+    if(id==='bluegill')mesh.orb(skin(.218,.26,side,.004),.023,.023,.006,color(0x142129),[0,0,side]);
     if(form==='cat'||form==='carp'||form==='sterlet'){
       const reach=form==='cat'?.215:form==='carp'?.069:.04;
       for(let j=0;j<2;j++){
@@ -265,46 +351,55 @@ function fins(mesh,plan,p,id){
   const spiny=form==='perch'||form==='bass';
   const rake=form==='carp'||form==='bream'||veil;
   const stain=color(fin),shade=color(back),pearl=color(belly);
-  function tissue(s,t,rib){
-    const c=stain.clone().lerp(shade,.49*(1-t)+.17*s);
-    if(rib)c.lerp(pearl,.17+.12*(1-s));
-    c.multiplyScalar((rib?1.04:.74)*(.64+.53*t));
-    if(t>.96)c.lerp(shade,.51);
-    if((id==='brook-trout'||id==='arctic-char')&&s<.056)c.copy(pearl);
-    if(veil||id==='aurora-trout')c.lerp(color(mark),.77*t*t);
+  // Rays carry pigment farther than the web. The dorsal rays pick up
+  // the back colour, while the lower fins retain the warmer belly tones.
+  function tissue(s,t,rib,dorsal=false){
+    const grain=sin(71*s+3*t)*.07+cos(37*s-5*t)*.05;
+    const c=stain.clone().lerp(shade,.36*(1-t)+.12*s);
+    if(dorsal)c.lerp(shade,spiny?.64:.37);
+    const bone=rib?.095+.08*t:.026+.046*t;
+    c.lerp(pearl,bone).multiplyScalar((rib?1.04:.89)*(.72+.28*t+grain));
+    if(form==='trout'||form==='pike'){
+      const spots=sin(s*66+t*19)+sin(s*25-t*23);
+      if(spots>.57)c.lerp(shade,dorsal?.85:.41);
+    }
+    if(t>.96)c.lerp(shade,rib?.38:.15);
+    if((id==='brook-trout'||id==='arctic-char')&&s<.056&&!dorsal)c.lerp(pearl,.77);
+    if(veil||id==='aurora-trout')c.lerp(color(mark),.49*t*t);
     return c;
   }
   // Fork, rounded paddle, or an extended upper lobe on the sturgeons.
   const tailHeight=clamp(depth*.91,.101,.143)*(veil?1.28:1);
-  mesh.fan(15,(s,t,rib)=>{
+  mesh.fan(18,(s,t,rib)=>{
     const k=2*s-1,lobe=abs(k);
     const root=.817+.012*(1-k*k);
-    const tip=1-p.fork*(1-k*k)-.012*lobe**9-(armored?.042*(1-k):0);
+    const tip=1-p.fork*(1-k*k)-.025*lobe**11-(armored?.042*(1-k):0)+.0025*sin(57*s);
     const spread=tailHeight*(armored?(1+.3*k):1);
     return point(lerp(root,tip,t)-.5-(rib?0:.004*t),depth*.03+
-      k*lerp(.243*depth,spread,t)+.021*sin(PI*t)*k,.014*sin(PI*t)*k+.009*t*t);
-  },tissue,{thickness:.006});
+      k*lerp(.254*depth,spread,t)+.017*sin(PI*t)*k,.014*sin(PI*t)*k+.009*t*t);
+  },(s,t,rib)=>tissue(s,t,rib,form==='trout'),{thickness:.0038});
   function median(start,end,rise,lean,up,spikes=false,show=false){
     const dorsal=up>0;
-    mesh.fan(show?15:spikes?10:8,(s,t,rib)=>{
+    mesh.fan(show?18:spikes?12:11,(s,t,rib)=>{
       const u=lerp(start,end,s);
-      const arc=show?.69+.31*sin(PI*s):.098+.902*(1-s)**.64;
-      const cut=spikes&&!rib?.71:1;
+      const arch=sin(PI*(.12+.88*s));
+      const arc=show?.6+.43*sin(PI*s):.26+.78*arch**.79-.13*s;
+      const cut=(spikes&&!rib?.67:1)*(.965+.036*sin(29*s)+.015*cos(47*s));
       const top=sample(u);
       return point(u-.5+lean*t*(.86+.28*s)+.017*sin(PI*t),
         top.y+up*(top.h*.93+rise*arc*t*cut),.007*sin(PI*t)*(dorsal?1:-1));
     },(s,t,rib)=>{
-      const c=tissue(s,t,rib);
+      const c=tissue(s,t,rib,dorsal);
       if(show){
         if(t>.92||(!rib&&t>.33&&t<.68))c.lerp(color(mark),.9);
-        else if(rib)c.lerp(color(0x4ddcfe),.36);
-      }else if(dorsal&&spikes)c.lerp(shade,.34);
+        else if(rib)c.lerp(color(0x608aaa),.27);
+      }else if(dorsal&&spikes&&!rib)c.lerp(pearl,.096);
       return c;
     },{fold:show});
   }
   if(spiny){
-    median(.245,.462,.097,.074,1,true);
-    median(.47,.655,.098,.083,1);
+    median(.234,.474,.114,.058,1,true);
+    median(.493,.681,.087,.058,1);
   }else if(form==='pike'||armored)median(.61,.728,.093,.088,1);
   else if(form==='cat')median(.289,.42,.078,.047,1);
   else if(sail)median(.279,.634,.167,.079,1,false,true);
@@ -317,12 +412,12 @@ function fins(mesh,plan,p,id){
     for(const pelvic of [false,true]){
       const base=pelvic?(spiny?.302:.456):.212;
       const reach=pelvic?.114:veil?.214:.16;
-      mesh.fan(pelvic?5:8,(s,t,rib)=>{
+      mesh.fan(pelvic?7:11,(s,t,rib)=>{
         const u=base+.074*s;
         const root=skin(u,pelvic?-.84:-.04-.34*s,side,-.009);
-        const length=reach*(1-.58*s+.17*sin(PI*s))*(rib?1:.973);
-        const reachOut=pelvic?.051:veil?.132:.092;
-        return root.add(point(length*t,-t*((pelvic?.053:.005)+s*.062)+.011*sin(PI*t),
+        const length=reach*(.82-.59*s+.37*sin(PI*s)**.63)*(rib?1:.985);
+        const reachOut=pelvic?.038:veil?.132:.065;
+        return root.add(point(length*t,t*((pelvic?-.06:.022)-s*.054)+.009*sin(PI*t),
           side*(t*reachOut*(1-.41*s)+.024*sin(PI*t))));
       },tissue,{hinge:side});
     }
@@ -340,7 +435,7 @@ function fins(mesh,plan,p,id){
 
 export function buildCatchModel(id,roll=0){
   const profile=profiles[id]??profiles['silver-bream'];
-  const mesh=builder(),plan=bodyPlan(profile);
+  const mesh=builder(),plan=bodyPlan(profile,id);
   trunk(mesh,plan,profile);
   head(mesh,plan,profile,id);
   fins(mesh,plan,profile,id);

@@ -15,7 +15,8 @@ test('each species has a solid trunk, hinged fins, gills, jaw and distinct opaqu
   const skins=new Set();
   for(const {id} of FISH){
     const {geometry,texture}=buildCatchModel(id);
-    const {position,uv,joint,normal}=geometry.attributes;
+    const {position,uv,joint,normal,color}=geometry.attributes;
+    const crease=[],eyes=new Set();
     assert.ok(texture.isDataTexture);
     assert.ok(texture.image.data.every((byte,i)=>i%4!==3||byte===255));
     skins.add(createHash('sha256').update(texture.image.data).digest('hex'));
@@ -23,6 +24,11 @@ test('each species has a solid trunk, hinged fins, gills, jaw and distinct opaqu
     let sail=false;
     for(let i=0;i<position.count;i++){
       assert.ok(Math.abs(new Vector3().fromBufferAttribute(normal,i).length()-1)<1e-5,id);
+      if(uv.getX(i)===-1)eyes.add(Math.sign(position.getZ(i)));
+      // Trace the shaded seam on one side. Its last segment used to
+      // climb back up the cheek and produce the same grin on every fish.
+      if(joint.getY(i)>0&&uv.getX(i)>0&&color.getX(i)<.81&&position.getZ(i)>0)
+        crease.push(new Vector3().fromBufferAttribute(position,i));
       if(joint.getX(i))fins.add(Math.sign(joint.getX(i)));
       if(joint.getZ(i))gills.add(Math.sign(joint.getZ(i)));
       if(joint.getY(i)<0)sail=true;else jaw.add(joint.getY(i));
@@ -32,7 +38,14 @@ test('each species has a solid trunk, hinged fins, gills, jaw and distinct opaqu
     assert.ok(radii.size>6,id+' has a curved cross-section');
     assert.deepEqual(fins,new Set([-1,1]),id);
     assert.deepEqual(gills,new Set([-1,1]),id);
-    assert.deepEqual(jaw,new Set([0,1]),id);
+    assert.ok(jaw.has(0)&&jaw.has(1)&&[...jaw].every(w=>w>=0&&w<=1),id);
+    assert.deepEqual(eyes,new Set([-1,1]),id);
+    if(profiles[id].form!=='sterlet'){
+      assert.ok(jaw.size>2,id+' has a tapered jaw hinge');
+      assert.ok(crease.length>2,id+' has a recessed mouth');
+      crease.sort((a,b)=>a.x-b.x);
+      for(let k=1;k<crease.length;k++)assert.ok(crease[k].y<=crease[k-1].y,id+' upturned mouth');
+    }
     assert.equal(sail,id==='sailfin-grayling',id);
     geometry.dispose();texture.dispose();
   }

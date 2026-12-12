@@ -66,15 +66,27 @@ const deformation=`
     float breath=sin(beat*1.3);
     p.z+=bend*u*u*u*sin(beat-u*5.2)-arch(beat,bend)*u*(1.-u);
     p.z+=joint.x*(.025*sin(beat*1.57)+.012)+joint.z*.004*breath;
-    p.y-=(.006+.005*breath)*max(joint.y,0.)+.011*abs(joint.x)*cos(beat*1.57);
+    p.y-=(.0036+.003*breath)*max(joint.y,0.)+.011*abs(joint.x)*cos(beat*1.57);
     return p;
   }`;
 
-// The trunk carries pigment UVs. Eyes, lips, fin rays and scutes carry
-// their own vertex colours and use a reserved coordinate at the origin.
+// Trunk UVs are positive. Zero marks untextured details, -1 marks
+// the eyes, and values below -1 encode the rays of the different fins.
 const pigment=`
   vec3 pigment(sampler2D skin,vec2 coords){
-    return mix(vec3(1.),texture2D(skin,coords).rgb,step(.001,coords.x));
+    vec3 c=texture2D(skin,coords).rgb;
+    float width=fwidth(coords.x);
+    if(coords.x>=.001)return c;
+    if(coords.x>=-1.5)return vec3(1.);
+    float ray=-coords.x-2.;
+    float lengthwise=coords.y;
+    float distanceToRay=abs(fract(ray+.5)-.5);
+    float split=smoothstep(.41,.93,lengthwise)*.19;
+    float vein=1.-smoothstep(.018,.123,abs(distanceToRay-split));
+    float shade=1.-smoothstep(.078,.21,distanceToRay);
+    float fibre=sin(ray*28.+sin(ray+lengthwise*5.))*.077;
+    float contrast=1.-smoothstep(.17,.55,width);
+    return vec3(1.)+contrast*(vec3(.41,.39,.33)*vein-.33*shade+fibre);
   }`;
 
 // A second pass of the same flexing body for the part below the surface.
@@ -144,7 +156,7 @@ export function createCatchFish(scene) {
   const models=new Map();
   const phase={value:0}, amplitude={value:0};
   const fill={value:.10},size={value:1};
-  const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.35});
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.43});
   material.onBeforeCompile=shader=>{
     shader.uniforms.swimPhase=phase;shader.uniforms.sweep=amplitude;
     shader.uniforms.fishFill=fill;shader.uniforms.fishSize=size;
@@ -164,7 +176,23 @@ export function createCatchFish(scene) {
     shader.fragmentShader=pigment+'\nvarying vec3 fishWorld; uniform float swimPhase,fishFill,fishSize;\n'+shader.fragmentShader.replace(
       '#include <map_fragment>',`
         #ifdef USE_MAP
-          diffuseColor.rgb*=pigment(map,vMapUv);
+          vec3 skinColour=pigment(map,vMapUv);
+          diffuseColor.rgb*=skinColour;
+        #endif`).replace(
+      '#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        #ifdef USE_MAP
+          if(vMapUv.x<-.5&&vMapUv.x> -1.5)roughnessFactor=.23;
+          else if(vMapUv.x<=0.)roughnessFactor=.55;
+        #endif`).replace(
+      '#include <normal_fragment_maps>',`
+        #include <normal_fragment_maps>
+        #ifdef USE_MAP
+          // Break up the broad highlight with fine skin relief. Derivatives
+          // follow the mip-filtered scale pattern on either side of the fish.
+          float grain=dot(skinColour,vec3(.27,.59,.14));
+          vec2 slope=clamp(vec2(dFdx(grain),dFdy(grain)),vec2(-.1),vec2(.1));
+          normal=normalize(normal-vec3(slope*.84,0.));
         #endif`).replace(
       '#include <opaque_fragment>',`
         float rim=1.-abs(dot(normal,normalize(vViewPosition)));
@@ -172,11 +200,17 @@ export function createCatchFish(scene) {
         float height=abs(fishWorld.y)/fishSize;
         float wetEdge=1.-smoothstep(.0,.046,height);
         outgoingLight+=diffuseColor.rgb*fishFill;
+        #ifdef USE_MAP
+          // Thin membranes transmit some of the skylight from behind.
+          if(vMapUv.x< -1.5){
+            outgoingLight+=diffuseColor.rgb*(.14+.35*vMapUv.y);
+          }
+        #endif
         outgoingLight=mix(outgoingLight,outgoingLight*vec3(.56,.83,.86),wetEdge);
         // Sky reflected in the strip of water clinging to the scales.
         float film=1.-smoothstep(.001,.009,height);
         outgoingLight+=vec3(.26,.41,.43)*film*(.68+.32*wash);
-        outgoingLight+=vec3(.17,.27,.29)*rim*rim*rim*(.72+.28*wash);
+        outgoingLight+=vec3(.089,.139,.145)*rim*rim*rim*(.72+.28*wash);
         #include <opaque_fragment>`);
   };
   const actor=new THREE.Mesh(new THREE.BufferGeometry(),material);
