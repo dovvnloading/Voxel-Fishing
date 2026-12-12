@@ -2,6 +2,18 @@ import { createFoley } from './foley.js';
 import { createSeededRandom } from './review-seed.js';
 import { bedFor, createBedPlayer, createMusicDucker, createScorePlayer, scoreId, SCORE_LEVELS } from './soundtrack.js';
 
+/**
+ * Map projected screen x (NDC: -1 left, +1 right) to subtle float placement.
+ * The quadratic ease keeps small offsets near centre. With mono sources and
+ * the equal-power stereo panner, the summed level relative to centre is
+ * cos(pan * PI / 4), at worst about -0.33 dB at either edge.
+ */
+export function floatPanFromScreenX(screenX) {
+  if (!Number.isFinite(screenX) || screenX === 0) return 0;
+  const x = Math.max(-1, Math.min(1, screenX));
+  return .35 * x * Math.abs(x);
+}
+
 /** Quiet, self-contained lake ambience. Audio starts only after unlock(). */
 export function createAudio({ enabled: initialEnabled = true, volume: initialVolume = .55, music = 'docklight', musicLevel = 'standard', audioSeed = 0x41554449 } = {}) {
   let enabled = Boolean(initialEnabled);
@@ -29,7 +41,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
   let noiseBuffer = null;
   let windGain = null;
   let waterGain = null;
-  let environment = { night:0, wind:.35, spot:'willow', season:'summer', pan:0 };
+  let environment = { night:0, wind:.35, spot:'willow', season:'summer' };
   let nextBird = 7;
   let lastReel = -1;
   let lastUpdate = 0;
@@ -294,7 +306,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     track(oscillator, envelope, panner);
   }
 
-  function splash(duration = .25, gain = .16, frequency = 550, delay = 0) {
+  function splash(duration = .25, gain = .16, frequency = 550, delay = 0, pan = 0) {
     if (!canPlay()) return;
     const source = context.createBufferSource();
     source.buffer = noiseBuffer;
@@ -304,17 +316,21 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     const envelope = context.createGain();
     const start = context.currentTime + delay;
     envelope.gain.setValueAtTime(0, start);
-    envelope.gain.linearRampToValueAtTime(gain, start + .025);
-    envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
-    source.connect(filter).connect(envelope).connect(interactionBus);
+    // The old mono splash was upmixed at unity per channel. Compensate for
+    // the panner's -3 dB centre gain to keep its established centred level.
+    envelope.gain.linearRampToValueAtTime(gain * Math.SQRT2, start + .025);
+    envelope.gain.exponentialRampToValueAtTime(.0001 * Math.SQRT2, start + duration);
+    const panner = context.createStereoPanner();
+    panner.pan.value = pan;
+    source.connect(filter).connect(envelope).connect(panner).connect(interactionBus);
     source.start(start, random() * 4);
     source.stop(start + duration + .03);
-    track(source, filter, envelope);
+    track(source, filter, envelope, panner);
   }
 
   function playCast() {
     if (!canPlay()) return;
-    if (!foley.play('cast',interactionBus,.97,environment.pan*.44)) {
+    if (!foley.play('cast',interactionBus,.97,0)) {
       splash(.32,.16,2100);
       tone(410,.16,.016,.02,160);
     }
@@ -353,7 +369,6 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       if (['willow','pines','moonfall'].includes(value.spot)) environment.spot=value.spot;
       if (value.season)environment.season=value.season;
       if (shoreChanged && canPlay()) bedPlayer.select(bedFor(environment.spot,environment.season));
-      if (Number.isFinite(value.pan))environment.pan=Math.max(-.80,Math.min(.80,value.pan));
       if (typeof value.wind === 'number') environment.wind = Math.max(0, Math.min(1, value.wind));
     },
     event(name,detail={}) {
@@ -373,7 +388,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         return;
       }
       if(name==='cast'){
-        if(foley.play('cast',interactionBus,.97,environment.pan*.44))return;
+        if(foley.play('cast',interactionBus,.97,0))return;
         const epoch = generation, opened = performance.now();
         // Give the local bank one short attack window; discard it on pause.
         Promise.race([preparing,new Promise(done=>setTimeout(done,90))]).then(()=>{
@@ -381,7 +396,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         });
         return;
       }
-      const pan=environment.pan;
+      const pan=floatPanFromScreenX(detail.screenX);
       const strength=Number.isFinite(detail.strength)?Math.max(0,Math.min(1,detail.strength)):.55;
       if(name==='bite'){
         const now=context.currentTime;
@@ -401,25 +416,25 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         lastReel=now;
         // Allow subtle take pitch variation without exceeding WP-2.8's
         // established playback-rate range at either tension extreme.
-        if(!foley.play('reel',interactionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025,1.005,1.08)){
-          tone(145,.036,.028,0,92,'triangle',pan*.46);
+        if(!foley.play('reel',interactionBus,.23+strength*.07,0,.88+angularSpeed*.025,1.005,1.08)){
+          tone(145,.036,.028,0,92,'triangle');
         }
       }else if(name==='splash' || name==='release'){
-        if(!foley.play(name,interactionBus,name==='release'?1.13:.76,pan))splash(.46,.21,690);
+        if(!foley.play(name,interactionBus,name==='release'?1.13:.76,pan))splash(.46,.21,690,0,pan);
       }else if(name==='nibble'){
-        if(!foley.play(name,interactionBus,.29+.18*strength,pan,.95+strength*.12))tone(380,.12,.034,0,165);
+        if(!foley.play(name,interactionBus,.29+.18*strength,pan,.95+strength*.12))tone(380,.12,.034,0,165,'sine',pan);
       }else if(name==='bite'){
-        if(!foley.play(name,interactionBus,1.02,pan)){tone(620,.24,.055);tone(850,.28,.042,.12);}
+        if(!foley.play(name,interactionBus,1.02,pan)){tone(620,.24,.055,0,620,'sine',pan);tone(850,.28,.042,.12,850,'sine',pan);}
       }else if(name==='hook'){
-        if(!foley.play(name,interactionBus,.73,pan*.45))splash(.19,.14,1200);
+        if(!foley.play(name,interactionBus,.73,0))splash(.19,.14,1200);
       }else if(name==='rush'){
-        if(!foley.play(name,interactionBus,.62,pan))splash(.32,.14,520);
+        if(!foley.play(name,interactionBus,.62,pan))splash(.32,.14,520,0,pan);
       }else if(name==='catch'){
-        if(!foley.play(name,interactionBus,1.02,pan))splash(.5,.18,680);
+        if(!foley.play(name,interactionBus,1.02,pan))splash(.5,.18,680,0,pan);
       } else if (name==='journal' || name==='tackle' || name==='keep' || name==='escape') {
         const level=name==='escape'?.82:.60;
         if (!foley.play(name,interactionBus,level,name==='escape'?pan:0)) {
-          if (name==='escape') splash(.25,.075,460);
+          if (name==='escape') splash(.25,.075,460,0,pan);
           else if (name==='journal' || name==='tackle') {
             const opened=performance.now(), epoch=generation;
             preparing?.then(ready=>{

@@ -1,8 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAudio} from '../src/audio.js';
+import {createAudio,floatPanFromScreenX} from '../src/audio.js';
 import {createSeededRandom} from '../src/review-seed.js';
 import bank from '../src/foley-cues.json' with {type:'json'};
+
+test('float screen x maps to eased, clamped and mono-safe pan',()=>{
+  assert.equal(floatPanFromScreenX(0),0);
+  assert.equal(floatPanFromScreenX(-0),0);
+  assert.equal(floatPanFromScreenX(-1),-.35);
+  assert.equal(floatPanFromScreenX(1),.35);
+  assert.equal(floatPanFromScreenX(-20),-.35);
+  assert.equal(floatPanFromScreenX(20),.35);
+  for(const invalid of [NaN,Infinity,-Infinity,undefined,null,'0.5']){
+    assert.equal(floatPanFromScreenX(invalid),0);
+  }
+  assert.ok(floatPanFromScreenX(.5)>0 && floatPanFromScreenX(.5)<.35*.5);
+  assert.equal(floatPanFromScreenX(-.5),-floatPanFromScreenX(.5));
+  for(let i=-200;i<=200;i++){
+    const pan=floatPanFromScreenX(i/100);
+    assert.ok(Math.abs(pan)<=.35);
+    // StereoPannerNode's mono-input equal-power coefficients, compared
+    // with their sum at centre (any mono downmix factor cancels).
+    const angle=(pan+1)*Math.PI/4;
+    const monoDb=20*Math.log10((Math.cos(angle)+Math.sin(angle))/Math.SQRT2);
+    assert.ok(Math.abs(monoDb)<=1,'mono level within 1 dB of centre');
+  }
+});
 
 // Record graph connections and AudioParam automation, without a browser,
 // a sound device, timers on the audio clock, or network/recording reads.
@@ -683,6 +706,29 @@ test('nibble is a soft recorded tick distinct from the bite on the interaction b
   assert.equal(ctx.nodes.filter(n=>n.kind==='oscillator').length,0);
 });
 
+test('recorded water cues follow event-local float pan; rod and UI cues stay centred',async t=>{
+  const {audio,ctx}=await fixture(t);
+  const {interaction}=graph(ctx);
+  const check=(name,screenX,pan)=>{
+    const before=foleySources(ctx).length;
+    audio.event(name,{screenX});
+    const sources=foleySources(ctx);
+    assert.equal(sources.length,before+1,name);
+    const path=pathFrom(sources.at(-1));
+    assert.equal(path[2].pan.value,pan,name);
+    assert.equal(path[3],interaction,name);
+  };
+  for(const name of ['splash','nibble','bite','lure','rush','catch','release','escape']){
+    check(name,-.75,floatPanFromScreenX(-.75));
+    check(name,2,.35);
+  }
+  for(const name of ['cast','hook','reel','journal','tackle','keep','rig','upgrade','unlock']){
+    check(name,1,0);
+  }
+  check('nibble',undefined,0);
+  check('bite',NaN,0);
+});
+
 test('reel cadence and playback rate follow the crank speed and stay bounded',async t=>{
   const {audio,ctx}=await fixture(t);
   const {interaction}=graph(ctx);
@@ -739,8 +785,8 @@ test('reel cadence and playback rate follow the crank speed and stay bounded',as
 
 const oscillators=ctx=>ctx.nodes.filter(n=>n.kind==='oscillator');
 
-// The oscillator shapes, envelopes, panning and timing below are the
-// established main-branch fallbacks, not new or alternate sound designs.
+// Keep the established oscillator shapes, envelopes and timing; only
+// placement changes (float cues pan, the reel stays centred).
 function assertFallback(source,interaction,{frequency,endFrequency=frequency,duration,gain,start,type='sine',pan=0}){
   assert.equal(source.type,type);
   assert.deepEqual(source.starts,[[start]]);
@@ -758,16 +804,16 @@ function assertFallback(source,interaction,{frequency,endFrequency=frequency,dur
 
 function checkFallbacks(audio,ctx){
   const {interaction}=graph(ctx),start=ctx.currentTime;
-  audio.setEnvironment({pan:.6});
-  for(const name of ['nibble','bite','reel'])audio.event(name,{tension:.5});
+  const screenX=.6,pan=floatPanFromScreenX(screenX);
+  for(const name of ['nibble','bite','reel'])audio.event(name,{tension:.5,screenX});
   assert.equal(foleySources(ctx).length,0);
   const [nibble,bite,biteTail,reel]=oscillators(ctx);
   assert.equal(oscillators(ctx).length,4);
-  assertFallback(nibble,interaction,{frequency:380,endFrequency:165,duration:.12,gain:.034,start});
-  assertFallback(bite,interaction,{frequency:620,duration:.24,gain:.055,start});
-  assertFallback(biteTail,interaction,{frequency:850,duration:.28,gain:.042,start:start+.12});
+  assertFallback(nibble,interaction,{frequency:380,endFrequency:165,duration:.12,gain:.034,start,pan});
+  assertFallback(bite,interaction,{frequency:620,duration:.24,gain:.055,start,pan});
+  assertFallback(biteTail,interaction,{frequency:850,duration:.28,gain:.042,start:start+.12,pan});
   assertFallback(reel,interaction,{frequency:145,endFrequency:92,duration:.036,gain:.028,
-    start,type:'triangle',pan:.6*.46});
+    start,type:'triangle'});
   // The fallback consumes the same reel cadence slot as a recorded tick.
   const interval=Math.PI*.25/6.5;
   ctx.currentTime=start+interval-.001;
@@ -777,7 +823,19 @@ function checkFallbacks(audio,ctx){
   audio.event('reel',{tension:.5});
   assert.equal(oscillators(ctx).length,5);
   assertFallback(oscillators(ctx).at(-1),interaction,{frequency:145,endFrequency:92,
-    duration:.036,gain:.028,start:ctx.currentTime,type:'triangle',pan:.6*.46});
+    duration:.036,gain:.028,start:ctx.currentTime,type:'triangle'});
+
+  for(const [name,x,gain] of [['splash',-2,.21],['release',.6,.21],
+    ['rush',1,.14],['catch',-.6,.18],['escape',1,.075],['hook',1,.14]]){
+    const before=ctx.nodes.length;
+    audio.event(name,{screenX:x});
+    const source=ctx.nodes.slice(before).find(n=>n.kind==='buffer' && n.buffer?.kind==='noise');
+    assert.ok(source,name+' uses the existing noise fallback');
+    const path=pathFrom(source);
+    assert.equal(path[3].pan.value,name==='hook'?0:floatPanFromScreenX(x),name);
+    assert.equal(path[4],interaction,name);
+    assert.equal(path[2].gain.events[1][1],gain*Math.SQRT2,'centred splash level preserved');
+  }
 }
 
 test('loading bank uses the main fallbacks, then recorded cues without replay or extra reel clicks',async t=>{
@@ -808,6 +866,10 @@ test('failed bank load still uses the main fallbacks on the interaction bus',asy
     },
   });
   checkFallbacks(audio,ctx);
+  const splashes=ctx.nodes.filter(n=>n.kind==='buffer' && n.buffer?.kind==='noise' && !n.loop);
+  const nodes=splashes.flatMap(source=>pathFrom(source).slice(0,4));
+  audio.setEnabled(false);
+  assert.ok(nodes.every(n=>n.outputs.length===0),'fallback panners disconnect on pause');
 });
 
 test('audio setup, fallbacks, recorded cues and ambience do not advance gameplay RNG',async t=>{

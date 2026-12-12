@@ -46,8 +46,15 @@ let renderedFrames=0,lastUiPhase='',fovGoal=59,framedClose=false;
 let fishingCamera=createFishingCamera();
 const soundPosition=new THREE.Vector3();
 const pointer=new THREE.Vector2(),cameraGoal=new THREE.Vector3(36,32,62),lookGoal=new THREE.Vector3(0,5,-18),cameraBase=cameraGoal.clone(),lookBase=lookGoal.clone();
+// Events arrive before the next lake update. Use the last displayed float
+// and camera, except splashdown where the landing point is known exactly.
+function floatScreenX(type){
+  if(!lake||!camera)return 0;
+  camera.updateMatrixWorld(true);
+  return soundPosition.copy(type==='splash'?lake.target:lake.bobber.position).project(camera).x;
+}
 const game=createFishingGame({random:reviewSeed===null?Math.random:createSeededRandom(reviewSeed),onEvent(event){
-  audio.event(event.type,event);
+  audio.event(event.type,{...event,screenX:floatScreenX(event.type)});
   fishingCamera=fishingCameraTransition(fishingCamera,event.type);
   environment.closeView=fishingCamera.close;
   if(event.type==='fieldwork')ui?.toast(`Fieldwork complete · +${event.bonus} lake tokens`);
@@ -371,8 +378,7 @@ function tick(dt){
   const light=lightingAt(environment.hour,environment.season),state=game.getState();
   atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,lake.target,environment.reducedMotion);lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused);
   world.setWaterlineLevel(lake.water.position.y);
-  const pan=soundPosition.copy(lake.target).project(camera).x;
-  audio.setEnvironment({night:light.night,wind:light.wind,spot:state.spot,season:light.season,pan});
+  audio.setEnvironment({night:light.night,wind:light.wind,spot:state.spot,season:light.season});
   audio.update(elapsed);if(state.holding && !paused)audio.event('reel',state);
   if(!environment.photoMode&&(environment.closeView||framedClose)){
     const spot=world.spots.find(s=>s.id===state.spot);
