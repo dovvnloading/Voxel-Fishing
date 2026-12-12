@@ -25,6 +25,32 @@ function browserStorage() {
   try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
 }
 
+export const SETTINGS_KEY = 'stillwater.settings.v1';
+
+// Only a genuinely new settings record takes its default from the OS.
+// Legacy records without a choice keep the original (full-motion) default.
+// The caller uses the existing settings-save callback when needsSave is true.
+export function readReducedMotionSetting({
+  storage = browserStorage(),
+  prefersReducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true,
+} = {}) {
+  const systemDefault = needsSave => ({ reducedMotion: Boolean(prefersReducedMotion()), needsSave });
+  if (!storage) return systemDefault(false);
+  let raw;
+  try { raw = storage.getItem(SETTINGS_KEY); }
+  catch { return systemDefault(false); }
+  if (raw === null) return systemDefault(true);
+
+  let settings;
+  try { settings = JSON.parse(raw); }
+  catch { return systemDefault(false); }
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return systemDefault(false);
+  if (typeof settings.reducedMotion === 'boolean') {
+    return { reducedMotion: settings.reducedMotion, needsSave: false };
+  }
+  return { reducedMotion: false, needsSave: true };
+}
+
 function blankSave(fishCatalog) {
   return { version: SAVE_VERSION, coins: 0, totalCatches: 0, released: 0, streak: 0, bestStreak: 0, collection: {}, gear: { rod: 0, line: 0, lure: 0 }, spot: 'willow', rig: 'float', targetFishId: null, fieldwork: normalizeFieldwork(null,fishCatalog) };
 }
