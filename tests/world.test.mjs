@@ -532,7 +532,7 @@ test('Pinehaven root fans attach to planted conifers and fractured rocks hug exp
   // Verify the tint on the actual shared canopy instances, including the
   // original unmodified trees elsewhere; green/wood and season are preserved.
   const matrix=new THREE.Matrix4(),color=new THREE.Color();
-  let cooled=0,unchanged=0;
+  let cooled=0,unchanged=0,regionalTrees=0;
   const colors=[];
   for(const mesh of group.children.filter(m=>m.name.startsWith('Voxel canopy / ')&&m.count)){
     for(let i=0;i<mesh.count;i++){
@@ -544,21 +544,41 @@ test('Pinehaven root fans attach to planted conifers and fractured rocks hug exp
       if(!tree)continue;
       const weight=pinehavenCanopyWeight(tree.x,tree.z);
       const {value,hue}=treeCrownVariation(tree.x,tree.z,CONIFER_VARIANTS);
-      const expected=[value*(1+hue)*(1-.32*weight),value,value*(1-hue)*(1+1.55*weight)].map(Math.fround);
+      const expected=[value*(1+hue)*(1-.13*weight),value,value*(1-hue)*(1+.48*weight)].map(Math.fround);
       assert.deepEqual(color.toArray(),expected);
+      if(tree.x>=-100&&tree.x<=-55&&tree.z>=-48&&tree.z<=2){
+        // Cover the inland trees as well as the two shoreline root sites.
+        assert.equal(weight,1,'consistent tint throughout Pinehaven woodland');
+        regionalTrees++;
+      }
       if(weight>.99){
         cooled++;
-        assert.ok(color.r/color.g<.75&&color.b/color.g>2.3,'muted blue-green instead of olive');
+        // Compare relative to the original hue, not a single species color.
+        // These bounds deliberately reject the saturated first revision.
+        assert.ok(color.r/(value*(1+hue))>=.869&&color.r/(value*(1+hue))<=.872);
+        assert.ok(color.b/(value*(1-hue))>=1.474&&color.b/(value*(1-hue))<=1.481);
       }
       if(weight===0)unchanged++;
     }
     colors.push([mesh,mesh.instanceColor.array.slice()]);
   }
-  assert.ok(cooled>=2&&unchanged>0);
-  assert.equal(pinehavenCanopyWeight(-64,-23),1);
-  assert.equal(pinehavenCanopyWeight(-8,8),0);
-  assert.equal(pinehavenCanopyWeight(36,-40),0);
-  assert.ok(pinehavenCanopyWeight(-46,-23)>0&&pinehavenCanopyWeight(-46,-23)<1);
+  assert.ok(cooled>=regionalTrees&&regionalTrees>=6&&unchanged>0);
+  // Full strength across shoreline, mid-forest and inland slopes, then a
+  // smooth fade toward other fishing spots, not a small near-shore island.
+  for(const [x,z] of [[-43,-22],[-64,-23],[-46,-23],[-98,-45],[-110,-15],[-76,-60],[-76,12]])
+    assert.equal(pinehavenCanopyWeight(x,z),1);
+  for(const [x,z] of [[-8,8],[-20,22],[36,-40]])
+    assert.equal(pinehavenCanopyWeight(x,z),0);
+  const fringe=[-34,-28,-22,-16,-10,-7].map(x=>pinehavenCanopyWeight(x,-23));
+  assert.equal(fringe[0],1);
+  assert.equal(fringe.at(-1),0);
+  for(let i=1;i<fringe.length;i++)assert.ok(fringe[i]<fringe[i-1],'gradual regional falloff');
+  // No discontinuity at either edge of the feather.
+  for(const distance of [1,1.55]){
+    const a=pinehavenCanopyWeight(-76+44*(distance-.001),-23);
+    const b=pinehavenCanopyWeight(-76+44*(distance+.001),-23);
+    assert.ok(Math.abs(a-b)<.00002);
+  }
   for(const season of ['spring','autumn','winter','summer']){
     forest.setSeason(season);
     for(const [mesh,original] of colors)assert.deepEqual(mesh.instanceColor.array,original);
@@ -567,10 +587,11 @@ test('Pinehaven root fans attach to planted conifers and fractured rocks hug exp
     if(season==='autumn'){
       const tip=mesh.material.uniforms.tipColor.value;
       assert.equal(tip.getHexString(),'8e9856','original seasonal tip palette');
-      // With the linear instance tint, autumn tips retain their muted
-      // green but shift blue toward green rather than yellow/olive.
-      assert.ok(tip.b*2.37/tip.g>.68);
-      assert.ok(tip.r*.73/tip.g<.72);
+      // Preserve the seasonal olive-green tip palette, with a modest
+      // increase in blue relative to green (well short of teal).
+      const blue=tip.b*1.48/tip.g,red=tip.r*.87/tip.g;
+      assert.ok(blue>.35&&blue<.55);
+      assert.ok(red>.65&&red<.85);
     }
   }
 });

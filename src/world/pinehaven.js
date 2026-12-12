@@ -34,10 +34,14 @@ function clearPart(p,corridors){
     (p.x+r<-58.5||p.x-r>-40.5||Math.abs(p.z+22)>1.55+r);
 }
 
-// A feathered, spatial tint, not a spot/camera switch. The green channel
-// (also used by the conifer wood shader) stays unchanged.
+// Color the whole western woodland around Pinehaven, from the headland
+// to the wooded slopes behind it. A broad, constant core avoids a patch of
+// differently colored shoreline trees; feather the outer forest back into
+// the shared palette before reaching the Willow and Moonfall compositions.
+// This is world-space placement, not a change when the player moves.
 export function pinehavenCanopyWeight(x,z){
-  const t=Math.max(0,Math.min(1,(1.2-Math.hypot((x+64)/22,(z+23)/19))/.5));
+  const distance=Math.hypot((x+76)/44,(z+23)/43);
+  const t=Math.max(0,Math.min(1,(1.55-distance)/.55));
   return t*t*(3-2*t);
 }
 
