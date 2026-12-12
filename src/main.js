@@ -10,6 +10,7 @@ import { framingForSpot, framingForPlay } from './composition.js';
 import { createFishingCamera, fishingCameraTransition, framingForClose } from './fishing-camera.js';
 import { createAtmosphere, lightingAt, getPeriod, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { createLake } from './lake.js';
+import { MAIN_ONLY_LAYER } from './world/reflection-layers.js';
 import { withoutFloatBandEmission } from './tackle-actor.js';
 import { createFishingGame, speciesPlan } from './fishing.js';
 import { parseReviewSeed, createSeededRandom } from './review-seed.js';
@@ -111,8 +112,8 @@ function syncFishingPeriod(){
 function reelStart(){if(environment.photoMode||ui?.isModalOpen())return;wakeAudio();game.setReeling(true);syncFishingUI();}
 function reelEnd(){game.setReeling(false);syncFishingUI();}
 function cancelFishing(){if(environment.photoMode)return;game.cancelCast();syncFishingUI();}
-function setSeason(season){if(!SEASONS.includes(season))return;environment.season=season;world?.setSeason(season);if(renderer)renderer.shadowMap.needsUpdate=true;game.setEnvironment({season});saveSettings();}
-function setTime(period){if(presets[period]===undefined)return;environment.hour=presets[period];environment.autoTime=false;syncFishingPeriod();if(renderer)renderer.shadowMap.needsUpdate=true;saveSettings();}
+function setSeason(season){if(!SEASONS.includes(season))return;environment.season=season;world?.setSeason(season);lake?.refreshReflection();if(renderer)renderer.shadowMap.needsUpdate=true;game.setEnvironment({season});saveSettings();}
+function setTime(period){if(presets[period]===undefined)return;environment.hour=presets[period];environment.autoTime=false;syncFishingPeriod();lake?.refreshReflection();if(renderer)renderer.shadowMap.needsUpdate=true;saveSettings();}
 function toggleCloseView(){
   if(environment.photoMode||ui?.isModalOpen()||!world||!lake)return;
   const state=game.getState();
@@ -134,7 +135,7 @@ function setPhoto(enabled){
 }
 function moveToSpot(id){
   if(!world)return;const aliases={pines:'pine',moonfall:'moon'};const spot=world.spots.find(s=>s.id===id)||world.spots.find(s=>s.id===aliases[id])||world.spots[0];
-  world.movePlayer(spot.id);
+  world.movePlayer(spot.id);lake?.refreshReflection();
   if(shadowCasters?.setView(environment.quality,spot.position))renderer.shadowMap.needsUpdate=true;
   castTargets=planCastTargets(spot,world.groundHeight);
   const authoredRange=castZone(Math.hypot(spot.cast.x-spot.position.x,spot.cast.z-spot.position.z));
@@ -152,7 +153,7 @@ function applyQuality(){
   if(!renderer)return;const quality=environment.quality;
   world?.setQuality(quality);
   if(world)shadowCasters?.setView(quality,world.player.position);
-  renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;if(lake)lake.water.userData.reflectionInterval=quality==='low'?4:2;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,quality==='high'?1.75:quality==='low'?1:1.25));renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;lake?.setReflectionQuality(quality);
   if(atmosphere){atmosphere.setQuality(quality);const size=quality==='high'?2048:1024;if(atmosphere.sun.shadow.mapSize.x!==size){atmosphere.sun.shadow.mapSize.setScalar(size);atmosphere.sun.shadow.map?.dispose();atmosphere.sun.shadow.map=null;}atmosphere.sun.shadow.needsUpdate=true;}resize();
 }
 function frameSpot(spot,state=game.getState()){
@@ -253,16 +254,12 @@ function captureNightFloat(){
       right:Math.ceil(Math.max(...xs)),bottom:Math.ceil(Math.max(...ys))};
   };
   const bandBounds=bounds(lake.floatBand),floatBounds=bounds(lake.bobber);
-  const interval=lake.water.userData.reflectionInterval;
-  lake.water.userData.reflectionInterval=1;
-  try{
-    const disabled=withoutFloatBandEmission(material,()=>{
-      composer.render(0);
-      return canvas.toDataURL('image/png');
-    });
-    composer.render(0);
-    return {enabled:canvas.toDataURL('image/png'),disabled,width,height,bandBounds,floatBounds};
-  }finally{lake.water.userData.reflectionInterval=interval;}
+  const disabled=withoutFloatBandEmission(material,()=>{
+    lake.refreshReflection();composer.render(0);
+    return canvas.toDataURL('image/png');
+  });
+  lake.refreshReflection();composer.render(0);
+  return {enabled:canvas.toDataURL('image/png'),disabled,width,height,bandBounds,floatBounds};
 }
 
 async function boot(){
@@ -271,7 +268,7 @@ async function boot(){
     renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
     scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#66869c',CLEAR_AIR_DENSITY);
-    camera=new THREE.PerspectiveCamera(45,Math.max(1,sceneViewport.clientWidth)/Math.max(1,sceneViewport.clientHeight),1,1000);camera.position.copy(cameraBase);camera.lookAt(lookBase);atmosphere=createAtmosphere(scene);
+    camera=new THREE.PerspectiveCamera(45,Math.max(1,sceneViewport.clientWidth)/Math.max(1,sceneViewport.clientHeight),1,1000);camera.position.copy(cameraBase);camera.lookAt(lookBase);camera.layers.enable(MAIN_ONLY_LAYER);atmosphere=createAtmosphere(scene);
     const surfacesReady=loadWorldSurfaces(renderer);
     composer=new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene,camera));
@@ -288,7 +285,7 @@ async function boot(){
     shadowCasters=createShadowCasterController(world.group);
     environment.castRangesBySpot=Object.fromEntries(world.spots.map(spot=>[spot.id,Object.keys(planCastTargets(spot,world.groundHeight))]));
     if(diagnostics)performance.mark('landscape-ready');
-    ui.setLoading(64,'Waking the lakeâ€¦');lake=createLake(scene,mobile,world.groundHeight);
+    ui.setLoading(64,'Waking the lakeâ€¦');lake=createLake(scene,mobile,world.groundHeight,world.group);
     world.setWaterlineLevel(lake.water.position.y);
     moveToSpot(game.getState().spot);cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     const grading=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float v=1.-dot(vUv-.5,vUv-.5)*.18;float l=dot(c.rgb,vec3(.2126,.7152,.0722));c.rgb=mix(vec3(l),c.rgb,1.06)*v;gl_FragColor=c;}'});
@@ -320,7 +317,7 @@ async function boot(){
       anglerHead:world.player.position.clone().add(new THREE.Vector3(0,2.45,0)).project(camera).toArray(),
       floatScreen:(environment.closeView&&!environment.photoMode&&['reeling','caught'].includes(game.getState().phase)?lake.bobber.position:lake.target).clone().add(new THREE.Vector3(0,.4,0)).project(camera).toArray(),
       cameraRemaining:cameraBase.distanceTo(cameraGoal)+lookBase.distanceTo(lookGoal),
-      reflectionInterval:lake.water.userData.reflectionInterval,
+      reflectionInterval:lake.water.userData.reflectionInterval,reflectionSettings:lake.reflectionDiagnostics(),
       frameTimeMs:frameIntervals.snapshot(),...renderDiagnostics(),
       gpuMemory:estimateGpuMemory(scene,composer,lake.water),
       shadowMap:renderer.shadowMap.enabled,
@@ -330,7 +327,7 @@ async function boot(){
       sceneryTriangles:world.group.children.reduce((sum,mesh)=>{
         if(!mesh.isMesh||!mesh.visible||!mesh.geometry)return sum;
         mesh.traverseVisible(part=>{
-          if(!part.isMesh||!part.geometry)return;
+          if(!part.isMesh||!part.geometry||!part.layers.test(camera.layers))return;
           const count=part.geometry.index?.count??part.geometry.attributes.position.count;
           sum+=count/3*(part.isInstancedMesh?part.count:1);
         });

@@ -21,5 +21,5 @@ export async function checkGentleQuality(page){
   assert.ok(await settingsClose.evaluate(button=>button.isConnected&&button===document.querySelector('#game-dialog .dialog-close')),'Settings refresh replaced the close button');
   await settingsClose.dispose();
   await page.locator('[data-action="close"]').click();
-  await nextFrame(page,s=>{assert.equal(s.quality,'low');assert.equal(s.shadowMap,false);assert.equal(s.reflectionInterval,4);});
+  await nextFrame(page,s=>{assert.equal(s.quality,'low');assert.equal(s.shadowMap,false);assert.equal(s.reflectionInterval,3);assert.equal(s.reflectionSettings.textureWidth,256);assert.equal(s.reflectionSettings.textureHeight,256);});
 }
