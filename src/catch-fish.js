@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fishModelScale } from './water-detail.js';
-import { mouthFromMask } from './tackle-motion.js';
+import { mouthFromMask, swimStyle } from './tackle-motion.js';
 
 import { publicAssetUrl } from './asset-url.js';
 
@@ -98,6 +98,48 @@ function meshFromPlate(image) {
   return buildFishGeometry(mask,canvas.width,canvas.height);
 }
 
+// The end matches the existing landed display: centered above the water,
+// turned .52 rad toward the viewer, with a slight axial roll.
+const presentationPose=Object.freeze({
+  along:0, across:0, y:.12, heading:.52, roll:.22, pitch:0,
+  beat:4*Math.PI, strength:0, opacity:1,
+});
+
+/** Relative surface pose, with time normalized by the caller's existing
+ * presentation window. Length is the measured length in cm; anatomy is the
+ * existing swimStyle() profile, not a second species table. No clock, scene
+ * state or settlement side effects. */
+export function surfaceTurnPose(style, length, normalizedTime, reducedMotion=false) {
+  const t=THREE.MathUtils.clamp(Number.isFinite(normalizedTime)?normalizedTime:0,0,1);
+  if(t===1)return {...presentationPose};
+  if(reducedMotion){
+    // A short stationary fade-in replaces all translation and rotation.
+    return {...presentationPose,opacity:THREE.MathUtils.smoothstep(t,0,.24)};
+  }
+  const size=fishModelScale(Number.isFinite(length)&&length>0?length:30);
+  const angularSize=.65+.25*size;
+  // Cadence shifts the peak earlier for darting fish and later for slower
+  // fish; the warp is monotonic and all styles share the same endpoints.
+  const quick=THREE.MathUtils.clamp((style.cadence-1.75)/(5-1.75),0,1);
+  const p=t+.65*(2*quick-1)*t*(1-t);
+  const envelope=Math.sin(Math.PI*p)**2;
+  const beat=4*Math.PI*p;
+  const flick=Math.sin(2*Math.PI*p*style.cadence/3.2);
+  return {
+    // Lift also controls the forward run: salmonids surge, while the flatter
+    // panfish pivot broadly and the high-cadence minnows flick sideways.
+    along:.23*size*style.lift**2*envelope,
+    across:.15*size*style.sweep*envelope*flick,
+    y:.12+.20*size*style.lift*envelope,
+    heading:.52*THREE.MathUtils.smoothstep(t,0,1)+.50*angularSize*style.sweep*envelope*(.30+.70*flick),
+    roll:.22+.64*angularSize*style.roll*envelope*(.82+.18*Math.cos(2*Math.PI*p)),
+    pitch:-.22*angularSize*style.pitch*envelope*Math.cos(Math.PI*p),
+    beat,
+    strength:.12*style.sweep*envelope,
+    opacity:1,
+  };
+}
+
 export function createCatchFish(scene) {
   const loader=new THREE.TextureLoader(), plates=new Map();
   const phase={value:0}, amplitude={value:0};
@@ -121,12 +163,12 @@ export function createCatchFish(scene) {
   fallback.scale(1,.37,.24);fallback.userData.mouth={x:-.48,y:0,z:0};
   const actor=new THREE.Mesh(fallback,material);
   actor.name='Hooked fish';actor.visible=false;scene.add(actor);
-  let current,plateReady=false, length=1;
+  let current,plateReady=false, length=1, lengthCm=30, anatomy=swimStyle(null);
   async function setSpecies(fish) {
     if (!fish || (fish.id===current && plateReady)) return;
     current=fish.id;plateReady=false;
     actor.geometry=fallback;material.map=null;material.color.set(fish.color);material.needsUpdate=true;
-    length=fishModelScale(fish.length[1]);
+    anatomy=swimStyle(fish.id);setLength(fish.length[1]);
     if (!plates.has(current)) {
       plates.set(current,loader.loadAsync(publicAssetUrl('webp','art','fish',current)).then(texture=>{
         texture.colorSpace=THREE.SRGBColorSpace;
@@ -140,13 +182,33 @@ export function createCatchFish(scene) {
     actor.geometry=plate.geometry;material.map=plate.texture;material.color.set(0xffffff);material.needsUpdate=true;
     plateReady=true;
   }
-  function swim(x,y,z,heading,roll,beat,strength,visible,pitch=0) {
+  function applyPose(x,y,z,heading,roll,beat,strength,visible,pitch,opacity) {
     actor.visible=visible && Boolean(current);
+    // Reset material even on a hidden swim frame (e.g. keeping a catch
+    // before its fade finishes), so the next fish cannot inherit the fade.
+    const fading=opacity<1;
+    if(material.transparent!==fading){
+      material.transparent=fading;material.depthWrite=!fading;material.needsUpdate=true;
+    }
+    material.opacity=opacity;
     if (!actor.visible) return;
     actor.position.set(x,y,z);actor.rotation.set(roll,heading,pitch,'YXZ');
     actor.scale.setScalar(length);phase.value=beat;amplitude.value=strength;
   }
-  function setLength(cm){if(Number.isFinite(cm)&&cm>0)length=fishModelScale(cm);}
+  function swim(x,y,z,heading,roll,beat,strength,visible,pitch=0) {
+    applyPose(x,y,z,heading,roll,beat,strength,visible,pitch,1);
+  }
+  // A presentation caller supplies its real time and motion preference;
+  // do not infer either from fight or release poses.
+  function surfaceTurn(x,z,heading,normalizedTime,reducedMotion=false) {
+    const pose=surfaceTurnPose(anatomy,lengthCm,normalizedTime,reducedMotion);
+    const cos=Math.cos(heading),sin=Math.sin(heading);
+    applyPose(x-cos*pose.along+sin*pose.across,pose.y,z+sin*pose.along+cos*pose.across,
+      heading+pose.heading,pose.roll,pose.beat,pose.strength,true,pose.pitch,pose.opacity);
+  }
+  function setLength(cm){
+    if(Number.isFinite(cm)&&cm>0){lengthCm=cm;length=fishModelScale(cm);}
+  }
   function mouthWorld(out){
     if(!actor.visible)return null;
     const mouth=actor.geometry.userData.mouth??fallback.userData.mouth;
@@ -156,5 +218,5 @@ export function createCatchFish(scene) {
     const z=mouth.z+amplitude.value*along**3*Math.sin(phase.value-along*5.2);
     return actor.localToWorld(out.set(mouth.x,mouth.y,z));
   }
-  return {setSpecies,setLength,swim,mouthWorld};
+  return {setSpecies,setLength,swim,surfaceTurn,mouthWorld};
 }
