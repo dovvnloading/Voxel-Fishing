@@ -43,6 +43,8 @@ export async function checkCastStates(page,name,output,result){
         focusVisible:el.matches(':focus-visible'),disabled:el.matches(':disabled'),
         reducedMotion:document.documentElement.classList.contains('reduced-motion'),
         borderImage:style.borderImageSource,filter:style.filter,
+        iconFilter:getComputedStyle(el.querySelector('.desk-icon')).filter,
+        labelDecoration:getComputedStyle(el.querySelector('#action-label')).textDecorationLine,
         focusFrame:focus.content,transition:style.transitionProperty,animation:style.animationName,
       };
     });
@@ -53,6 +55,9 @@ export async function checkCastStates(page,name,output,result){
     const screenshot=name+'-cast-'+label+'.png';
     const target={width,height,meetsMinimum:width>=minimum&&height>=minimum};
     result.states[label]={target,observed,screenshot};
+    assert.equal(observed.filter,'none','cast control must not use a CSS filter: '+label);
+    assert.equal(observed.iconFilter,'none','cast icon must not use a CSS filter: '+label);
+    assert.equal(observed.labelDecoration,label==='hover'?'underline':'none','cast hover cue: '+label);
     assert.ok(right>left&&bottom>top,'cast control crop is outside the viewport: '+label);
     const png=await page.screenshot({path:output+'/'+screenshot,clip:{x:left,y:top,width:right-left,height:bottom-top},animations:'disabled',timeout:90000});
     assert.ok(target.meetsMinimum,'cast target below 44 CSS px: '+label+' '+JSON.stringify(target));
