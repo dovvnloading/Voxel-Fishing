@@ -1,4 +1,4 @@
-const audioRoot = (import.meta.env?.BASE_URL || './') + 'audio/';
+import { publicAssetUrl } from './asset-url.js';
 
 export const SCORES = [
   {id:'docklight', title:'Docklight', genre:'Fingerstyle chamber folk'},
@@ -88,7 +88,7 @@ export function createScorePlayer(context, bus, makeMedia = () => document.creat
         if (!deck.released && Number.isFinite(media.duration) && media.duration > 0) media.currentTime = start % media.duration;
       }, {once:true});
     }
-    media.src = audioRoot + 'music/' + id + '.mp3';
+    media.src = publicAssetUrl('mp3','audio','music',id);
     if (typeof document !== 'undefined') document.body.append(media);
     try {
       await media.play();
@@ -114,7 +114,7 @@ export function createBedPlayer(context, bus) {
 
   function load(name) {
     if (!buffers.has(name)) {
-      const job = fetch(audioRoot + 'ambience/' + name + '.mp3')
+      const job = fetch(publicAssetUrl('mp3','audio','ambience',name))
         .then(response => {
           if (!response.ok) throw new Error('Shore recording unavailable');
           return response.arrayBuffer();
