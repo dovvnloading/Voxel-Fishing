@@ -34,6 +34,32 @@ export function buildBankData(cells,step,originX,originZ){
   }
   return {pos,normal,indices,tint,types};
 }
+// One texture tile spans two world units along either tangent of a bank face.
+const BANK_UV_SCALE=.5;
+
+// The bank vertices are already in world coordinates. Project onto the
+// dominant normal's tangent plane, without resetting the phase per cell.
+// The unsigned axes keep opposing faces in the same world-space frame.
+export function buildBankUVs(positions,normals){
+ const uv=new Float32Array(positions.length/3*2);
+ for(let i=0,j=0;i<positions.length;i+=3,j+=2){
+   // Match the uploaded position precision even when chunk origins differ.
+   const x=Math.fround(positions[i]),y=Math.fround(positions[i+1]),z=Math.fround(positions[i+2]);
+   const nx=Math.abs(normals[i]),ny=Math.abs(normals[i+1]),nz=Math.abs(normals[i+2]);
+   if(ny>=nx&&ny>=nz){
+     uv[j]=x*BANK_UV_SCALE;uv[j+1]=z*BANK_UV_SCALE;
+   }else{
+     const along=nx>=nz?z:x;
+     const plane=nx>=nz?x:z;
+     // The dropped coordinate is constant on an axial wall. Use it only
+     // as a phase offset so X and Z walls also meet at the same UV at a
+     // vertical corner, while U stays horizontal and V stays vertical.
+     uv[j]=(along+plane)*BANK_UV_SCALE;uv[j+1]=y*BANK_UV_SCALE;
+   }
+ }
+ return uv;
+}
+
 const PALETTES={
  spring:['#59875a','#415f49','#877e62'],summer:['#486c43','#365440','#8b7c62'],
  autumn:['#8a7446','#68563e','#87725a'],winter:['#c9d8d8','#87999c','#8e9694']
@@ -42,17 +68,12 @@ export function createBankMesh(group,cells,step,originX,originZ,surfaces={},init
  const d=buildBankData(cells,step,originX,originZ),geo=new THREE.BufferGeometry();
  geo.setAttribute('position',new THREE.Float32BufferAttribute(d.pos,3));
  geo.setAttribute('normal',new THREE.Float32BufferAttribute(d.normal,3));
- const uv=[],top=[],sides=[];
- for(let i=0;i<d.types.length;i++){
-   const x=d.pos[i*3],y=d.pos[i*3+1],z=d.pos[i*3+2];
-   if(d.types[i]===0)uv.push(x*.22,z*.22);
-   else uv.push((d.normal[i*3]===0?x:z)*.21,y*.38);
- }
+ const uv=buildBankUVs(d.pos,d.normal),top=[],sides=[];
  for(let i=0;i<d.indices.length;i+=6){
    const batch=d.types[d.indices[i]]===0?top:sides;
    for(let j=i;j<i+6;j++)batch.push(d.indices[j]);
  }
- geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+ geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
  geo.setIndex(top.concat(sides));
  geo.addGroup(0,top.length,0);
  geo.addGroup(top.length,sides.length,1);
@@ -74,6 +95,9 @@ export function createBankMesh(group,cells,step,originX,originZ,surfaces={},init
  const powderPosition=new Float32Array(d.pos.length);
  const powderNormals=new Float32Array(d.normal);
  const powderColors=new Float32Array(d.pos.length);
+ // The snowpack keeps its authored texture scale and phase, independent
+ // of the finer bank detail (including the UVs on its vertical lips).
+ const powderUV=new Float32Array(d.types.length*2);
  // Adjacent tops and vertical lips meet at the same horizontal corner.
  // Evaluate its drift height and analytic slope once for all adjoining faces.
  const cornerRows=new Map();
@@ -93,7 +117,10 @@ export function createBankMesh(group,cells,step,originX,originZ,surfaces={},init
    const upper=d.types[i/3]===0;
    const topY=Math.max(d.pos[i+1],d.pos[i+4],d.pos[i+7],d.pos[i+10]);
    for(let j=i;j<i+12;j+=3){
-     const x=d.pos[j],z=d.pos[j+2],atTop=d.pos[j+1]===topY;
+     const x=d.pos[j],y=d.pos[j+1],z=d.pos[j+2],atTop=y===topY;
+     const k=j/3*2;
+     powderUV[k]=upper?x*.22:(d.normal[j]===0?x:z)*.21;
+     powderUV[k+1]=upper?z*.22:y*.38;
      const sample=drift(x,z),thickness=sample.depth;
      powderPosition[j]=x;powderPosition[j+1]=topY+(atTop?thickness:-.008);powderPosition[j+2]=z;
      if(upper){
@@ -105,7 +132,7 @@ export function createBankMesh(group,cells,step,originX,originZ,surfaces={},init
  }
  cornerRows.clear();
  powderGeometry.setAttribute('position',new THREE.BufferAttribute(powderPosition,3));
- powderGeometry.setAttribute('uv',geo.getAttribute('uv'));
+ powderGeometry.setAttribute('uv',new THREE.BufferAttribute(powderUV,2));
  powderGeometry.setAttribute('normal',new THREE.BufferAttribute(powderNormals,3));
  powderGeometry.setAttribute('color',new THREE.BufferAttribute(powderColors,3));
  powderGeometry.setIndex(d.indices);
