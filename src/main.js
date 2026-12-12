@@ -10,6 +10,7 @@ import { framingForSpot, framingForPlay } from './composition.js';
 import { createFishingCamera, fishingCameraTransition, framingForClose } from './fishing-camera.js';
 import { createAtmosphere, lightingAt, getPeriod, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { createLake } from './lake.js';
+import { withoutFloatBandEmission } from './tackle-actor.js';
 import { createFishingGame, speciesPlan } from './fishing.js';
 import { parseReviewSeed, createSeededRandom } from './review-seed.js';
 import { castZone } from './fight.js';
@@ -225,6 +226,37 @@ function installRenderDiagnostics(){
   });
 }
 
+// Diagnostics only: compare two renders of the very same simulation/camera
+// state. Force both mirror passes to refresh, and leave the enabled frame on
+// screen. Read the drawing buffer synchronously before the browser clears it.
+function captureNightFloat(){
+  const canvas=renderer.domElement,{width,height}=canvas;
+  const material=lake.floatBand.material;
+  if(game.getState().phase!=='waiting'||!lake.bobber.visible||material.emissiveIntensity<=0)return null;
+  camera.updateMatrixWorld(true);
+  const bounds=object=>{
+    const {min,max}=new THREE.Box3().setFromObject(object);
+    const xs=[],ys=[];
+    for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z]){
+      const p=new THREE.Vector3(x,y,z).project(camera);
+      xs.push((p.x+1)*width*.5);ys.push((1-p.y)*height*.5);
+    }
+    return {left:Math.floor(Math.min(...xs)),top:Math.floor(Math.min(...ys)),
+      right:Math.ceil(Math.max(...xs)),bottom:Math.ceil(Math.max(...ys))};
+  };
+  const bandBounds=bounds(lake.floatBand),floatBounds=bounds(lake.bobber);
+  const interval=lake.water.userData.reflectionInterval;
+  lake.water.userData.reflectionInterval=1;
+  try{
+    const disabled=withoutFloatBandEmission(material,()=>{
+      composer.render(0);
+      return canvas.toDataURL('image/png');
+    });
+    composer.render(0);
+    return {enabled:canvas.toDataURL('image/png'),disabled,width,height,bandBounds,floatBounds};
+  }finally{lake.water.userData.reflectionInterval=interval;}
+}
+
 async function boot(){
   try{
     const canvas=document.getElementById('world');
@@ -294,6 +326,7 @@ async function boot(){
         return sum;
       },0),
     })});
+    if(diagnostics)Object.defineProperty(window,'stillwaterNightFloatCapture',{configurable:true,value:captureNightFloat});
     if(diagnostics)performance.mark('lake-ready-to-render');
     ui.setLoading(90,'Your spot is ready.');
     renderer.setRenderTarget(composer.readBuffer);

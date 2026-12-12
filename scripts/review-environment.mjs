@@ -13,6 +13,7 @@ import { checkSpeciesTarget } from './review/checks/species-target.mjs';
 import { checkDesktopFishing } from './review/checks/desktop-fishing.mjs';
 import { checkMobileFishing } from './review/checks/mobile-fishing.mjs';
 import { checkKeyboard } from './review/checks/keyboard.mjs';
+import { checkNightFloat } from './review/checks/night-float.mjs';
 import { checkReceipt } from './review/checks/receipt.mjs';
 
 const cases=selectCases();
@@ -43,10 +44,12 @@ try{
         await checkFieldwork(page,name,output);
         await checkSpeciesTarget(page,name,output);
       }
+      // One dedicated night cast, after preserving the original scenic frame.
+      const nightFloat=spot==='willow'&&season==='winter'&&hour===23&&quality==='high'&&width===1440
+        ?await checkNightFloat(page,name,output):null;
       // Exercise public controls on one full-quality desktop scene.
       if(fishingReview){
         await checkDesktopFishing(page,name,output);
-        if(!process.env.STILLWATER_QUICK_REVIEW)await checkReceipt(browser,output);
       }
       // Actual phone-sized deck, including the expanded rig and fight HUD.
       if(spot==='willow'&&season==='summer'&&hour===17.5&&width===390&&height===844){
@@ -56,7 +59,7 @@ try{
         await checkKeyboard(page,width,height);
       }
       assert.deepEqual(sceneErrors,[]);
-      report.push({name,status:'pass',snapshot:snap,metrics,performance});
+      report.push({name,status:'pass',snapshot:snap,metrics,performance,...(nightFloat?{nightFloat}:{})});
       console.log(name,'PASS',JSON.stringify(metrics));
     }catch(e){
       const failureState=await state(page).catch(()=>null);
@@ -65,10 +68,23 @@ try{
       console.error(name,'FAIL',e);
     }finally{await context.close();}
   }
+  // Receipt review owns its contexts and must run once even when the
+  // first-look desktop scene is excluded from the remaining-scenes job.
+  if(!process.env.STILLWATER_QUICK_REVIEW){
+    const name='receipt';
+    try{
+      await checkReceipt(browser,output);
+      report.push({name,status:'pass'});
+      console.log(name,'PASS');
+    }catch(e){
+      errors.push({name,error:String(e),cause:e.cause?String(e.cause):null});
+      console.error(name,'FAIL',e);
+    }
+  }
 }finally{
   await browser?.close();
   server.kill('SIGTERM');
   await writeFile(output+'/report.json',JSON.stringify({passed:report,failed:errors},null,2));
 }
 assert.deepEqual(errors,[],'One or more environment scenarios failed');
-console.log(report.length+' production scene checks passed');
+console.log(report.length+' production review checks passed');
