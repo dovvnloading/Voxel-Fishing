@@ -94,8 +94,18 @@ export async function checkLoadOrder(browser,evidence){
     stage='cast';
     mark('firstInput');
     await page.locator('#action-button').click();
-    await page.waitForFunction(phases=>phases.includes(window.stillwaterDiagnostics?.().phase),
-      activePhases,{timeout:90000});
+    // The catch model starts loading its one species plate as soon as the
+    // cast begins, before the hook/receipt. Read the actual encounter from
+    // diagnostics, not the seed or the requested asset URL.
+    const encounter=await page.waitForFunction(phases=>{
+      const fishing=window.stillwaterDiagnostics?.().fishing;
+      return phases.includes(fishing?.phase)&&fishing.fish?.id
+        ?{phase:fishing.phase,species:fishing.fish.id}:false;
+    },activePhases,{timeout:90000});
+    const cast=await encounter.jsonValue();
+    await encounter.dispose();
+    evidence.allowedPreJournalSpecies=[cast.species];
+    assert.ok(FISH.some(fish=>fish.id===cast.species),'unknown cast species: '+cast.species);
     const failed=page.waitForEvent('requestfailed',{
       predicate:request=>isPlate(request.url(),'pines'),timeout:30000,
     });
@@ -113,7 +123,6 @@ export async function checkLoadOrder(browser,evidence){
     }
     assert.ok(waterfall.some(entry=>isPlate(entry.url,'moonfall')&&entry.stage==='cast'&&entry.status>=200&&entry.status<400),
       'Moonfall was not independently prefetched after interaction');
-    assert.ok(!waterfall.some(entry=>entry.art?.group==='fish'),'fish catalog loaded before the journal');
     assert.equal(await page.locator('.render-error').count(),0);
 
     // Return through the real cancel control, then exercise the existing
@@ -121,6 +130,12 @@ export async function checkLoadOrder(browser,evidence){
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>['idle','escaped'].includes(window.stillwaterDiagnostics?.().phase),
       null,{timeout:15000});
+    // Snapshot all requests before opening the journal, including any
+    // late-arriving cast request. Only the actual encounter is exempt.
+    const earlyFish=waterfall.filter(entry=>entry.art?.group==='fish');
+    evidence.preJournalFishSpecies=[...new Set(earlyFish.map(entry=>entry.art.name))];
+    assert.deepEqual(evidence.preJournalFishSpecies.filter(id=>!evidence.allowedPreJournalSpecies.includes(id)),[],
+      'unrelated fish art loaded before the journal');
     stage='journal';
     mark('journalOpened');
     await page.locator('.journal-button').click();
@@ -129,8 +144,11 @@ export async function checkLoadOrder(browser,evidence){
       return images.length===count&&images.every(img=>img.complete&&img.naturalWidth>0);
     },FISH.length,{timeout:60000});
     for(const fish of FISH){
-      assert.ok(waterfall.some(entry=>entry.art?.group==='fish'&&entry.art.name===fish.id&&entry.stage==='journal'),
-        'missing on-demand journal request: '+fish.id);
+      // The encounter's plate may already be cached; every other species
+      // must make its first request only when the journal is opened.
+      if(evidence.preJournalFishSpecies.includes(fish.id))continue;
+      const first=waterfall.find(entry=>entry.art?.group==='fish'&&entry.art.name===fish.id);
+      assert.equal(first?.stage,'journal','missing or premature on-demand journal request: '+fish.id);
     }
     await page.locator('.dialog-close').click();
 
