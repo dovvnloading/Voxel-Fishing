@@ -172,7 +172,11 @@ export function createCatchFish(scene) {
     if (!plates.has(current)) {
       plates.set(current,loader.loadAsync(publicAssetUrl('webp','art','fish',current)).then(texture=>{
         texture.colorSpace=THREE.SRGBColorSpace;
-        return {texture,geometry:meshFromPlate(texture.image)};
+        const geometry=meshFromPlate(texture.image);
+        // One retained geometry/texture pair per catalog species, not per cast.
+        geometry.name=texture.name='Fish plate / '+fish.id;
+        geometry.userData.fishPlateId=texture.userData.fishPlateId=fish.id;
+        return {texture,geometry};
       }).catch(()=>null));
     }
     const id=fish.id;
@@ -218,5 +222,7 @@ export function createCatchFish(scene) {
     const z=mouth.z+amplitude.value*along**3*Math.sin(phase.value-along*5.2);
     return actor.localToWorld(out.set(mouth.x,mouth.y,z));
   }
-  return {setSpecies,setLength,swim,surfaceTurn,mouthWorld};
+  return {setSpecies,setLength,swim,surfaceTurn,mouthWorld,
+    plateDiagnostics:()=>({id:current??null,ready:plateReady,cacheSize:plates.size,
+      geometryId:actor.geometry.id,textureId:material.map?.id??null})};
 }

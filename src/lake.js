@@ -160,7 +160,7 @@ export function createLake(scene, mobile = false, groundHeight) {
   const encounter=createFishApproach(),terrainHeight=groundHeight;
   let approachCue=null;
   return {
-    water,bobber,target,splash,ripple,
+    water,bobber,target,splash,ripple,fishPlateDiagnostics:hookedFish.plateDiagnostics,
     surfaceDiagnostics(){return {activeWaves,waveLimit:water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS,
       wakePoints:retrieveWake.points.length,wakeTriangles:wakeVerticesUsed/3,peakWakeTriangles,peakActiveWaves,tailPhase,
       seasonWater:seasonUniform.toArray(),tackle:tackle.diagnostics(),

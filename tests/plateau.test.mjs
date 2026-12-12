@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectPlateau } from '../scripts/review/checks/plateau.mjs';
+import { detectPlateau, plateCacheCounts } from '../scripts/review/checks/plateau.mjs';
+import { stepReview, createGeometryAudit } from '../src/review-plateau.js';
 
 test('warm-up growth is ignored and stable or declining resources pass',()=>{
   assert.equal(detectPlateau([0,4,9,20,20,20,20,20],{warmup:3,tolerance:2}).ok,true);
@@ -40,4 +41,67 @@ test('byte thresholds are absolute and missing samples fail closed',()=>{
   assert.throws(()=>detectPlateau([1,2,3],{warmup:1,tolerance:2}),/at least three/);
   assert.throws(()=>detectPlateau([1,2,3],{warmup:-1,tolerance:2}),/invalid warm-up/);
   assert.throws(()=>detectPlateau([1,2,3],{tolerance:-1}),/invalid tolerance/);
+});
+
+test('only uniquely identified, visited species plates are excluded from the gate',()=>{
+  const seen=new Set(['perch','bream','minnow']);
+  const row=(id,plateId,plateTextureId)=>({id,plateId,plateTextureId});
+  assert.deepEqual(plateCacheCounts([row(1,null,null),row(2,'perch',12),row(3,'bream',13)],seen),
+    {geometries:2,textures:2,species:['bream','perch']});
+  assert.throws(()=>plateCacheCounts([row(2,'perch',12),row(3,'perch',13)],seen),/duplicate live plate/);
+  assert.throws(()=>plateCacheCounts([row(2,'perch',12),row(3,'bream',12)],seen),/duplicate plate resource/);
+  assert.throws(()=>plateCacheCounts([row(2,'unknown',12)],seen),/unvisited species/);
+  assert.throws(()=>plateCacheCounts([row(2,'perch',null)],seen),/unidentified plate/);
+  // The reported +10/trip cannot be dismissed as one new species per trip.
+  assert.equal(detectPlateau([77-1,87-2,97-3],{tolerance:2}).ok,false);
+  assert.equal(detectPlateau([77-1,78-2,79-3],{tolerance:2}).ok,true);
+});
+
+test('review clock advances real tick in bounded steps and renders phase boundaries',()=>{
+  let elapsed=0,phase='casting';
+  const ticks=[],draws=[];
+  const driver={
+    tick(dt,render){assert.equal(render,false);assert.ok(dt<=.25);ticks.push(dt);elapsed+=dt;
+      phase=elapsed>=1?'bite':elapsed>=.5?'waiting':'casting';},
+    draw(){draws.push(phase);},phase:()=>phase
+  };
+  assert.deepEqual(stepReview(driver,{seconds:9,until:['bite']}),{elapsed:1,frames:2,phase:'bite'});
+  assert.deepEqual(ticks,[.25,.25,.25,.25]);
+  assert.deepEqual(draws,['waiting','bite']);
+  assert.deepEqual(stepReview(driver,{seconds:0}),{elapsed:0,frames:1,phase:'bite'});
+  assert.equal(ticks.at(-1),0);
+  assert.deepEqual(stepReview(driver,{seconds:4,until:['bite']}),{elapsed:0,frames:1,phase:'bite'});
+  assert.equal(ticks.at(-1),0);
+  assert.throws(()=>stepReview(driver,{seconds:13}),/Invalid review clock/);
+  assert.throws(()=>stepReview(driver,{seconds:-1}),/Invalid review clock/);
+});
+
+test('geometry census distinguishes retained, detached, disposed and re-uploaded IDs',()=>{
+  class Geometry extends EventTarget{
+    constructor(id,plateId=null){super();this.id=id;this.isBufferGeometry=true;
+      this.type='BufferGeometry';this.userData={fishPlateId:plateId};}
+    dispose(){this.dispatchEvent(new Event('dispose'));}
+  }
+  const a=new Geometry(1),b=new Geometry(2,'perch');
+  let objects=[{name:'Static bank',geometry:a},{name:'Hooked fish',geometry:b}];
+  const scene={traverse:fn=>objects.forEach(fn)};
+  const renderer={info:{memory:{geometries:2}},renderBufferDirect(){assert.equal(this,renderer);return 7;}};
+  const audit=createGeometryAudit(renderer,scene);
+  assert.equal(renderer.renderBufferDirect(null,scene,a,{},objects[0],null),7);
+  renderer.renderBufferDirect(null,scene,b,{map:{id:3,userData:{fishPlateId:'perch'}}},objects[1],null);
+  renderer.renderBufferDirect(null,scene,a,{},objects[0],null);
+  const first=audit();
+  assert.equal(first.observedCount,2);
+  assert.equal(first.unattributed,0);
+  assert.equal(first.live.find(row=>row.id===2).plateTextureId,3);
+  objects=objects.slice(0,1);
+  assert.equal(audit().live.find(row=>row.id===2).inScene,false);
+  b.dispose();renderer.info.memory.geometries=1;
+  const next=audit();
+  assert.equal(next.observedCount,1);
+  assert.deepEqual(next.disposed.map(row=>row.id),[2]);
+  assert.equal(audit().disposed.length,0);
+  renderer.info.memory.geometries=2;
+  renderer.renderBufferDirect(null,scene,b,{map:{id:3,userData:{fishPlateId:'perch'}}},{name:'Hooked fish'},null);
+  assert.equal(audit().observedCount,2);
 });
