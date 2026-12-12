@@ -12,6 +12,50 @@ export const SCORE_LEVELS = {low:.31, standard:.54, full:.82};
 export const bedFor = (spot, season) => season === 'winter' ? 'cove-ice'
   : spot === 'pines' ? 'pine-wind' : spot === 'moonfall' ? 'cove-water' : 'willow-lap';
 
+// A short, roughly -4 dB dip. The separate gain scales the user's music
+// level instead of replacing it; new decks also pass through this envelope.
+const DUCK_GAIN = .63;
+const DUCK_ATTACK = .04;
+const DUCK_HOLD = .45;
+const DUCK_RELEASE = .50;
+
+export function createMusicDucker(context, bus) {
+  const input = context.createGain();
+  const gain = input.gain;
+  gain.value = 1;
+  input.connect(bus);
+  let envelope;
+
+  // AudioParam.value is not a reliable way to sample scheduled ramps on
+  // every browser. Remember the envelope so even the fallback can retrigger
+  // from the actual current level, not jump back to unity or stack dips.
+  function levelAt(now) {
+    if (!envelope) return 1;
+    const {start, from, attackEnd, holdEnd, end} = envelope;
+    if (now < attackEnd) return from + (DUCK_GAIN - from) * (now - start) / (attackEnd - start);
+    if (now < holdEnd) return DUCK_GAIN;
+    if (now < end) return DUCK_GAIN + (1 - DUCK_GAIN) * (now - holdEnd) / (end - holdEnd);
+    return 1;
+  }
+
+  function trigger() {
+    const start = context.currentTime;
+    const from = levelAt(start);
+    const attackEnd = start + DUCK_ATTACK;
+    const holdEnd = attackEnd + DUCK_HOLD;
+    const end = holdEnd + DUCK_RELEASE;
+    if (typeof gain.cancelAndHoldAtTime === 'function') gain.cancelAndHoldAtTime(start);
+    else gain.cancelScheduledValues(start);
+    gain.setValueAtTime(from, start);
+    gain.linearRampToValueAtTime(DUCK_GAIN, attackEnd);
+    gain.setValueAtTime(DUCK_GAIN, holdEnd);
+    gain.linearRampToValueAtTime(1, end);
+    envelope = {start, from, attackEnd, holdEnd, end};
+  }
+
+  return {input, trigger};
+}
+
 function ramp(gain, target, now, duration) {
   if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
   else {
