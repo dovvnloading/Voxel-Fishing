@@ -74,6 +74,10 @@ npm test
 npm run build
 ```
 
+GitHub Actions runs `npm run bake` before the Pages build and caches the result by source hash. To preview the same lighting locally, run it before starting Vite or building. Re-run after changing geometry, placement or lighting. The generated `public/lighting/lake.bin` is ignored by Git. Without the file the game uses the real-time path.
+
+The bake traces six sun and moon positions, short-range ambient occlusion and lantern falloff through a shared basin grid and finer grids at the docks and cabin. The renderer blends them with the clock. Surface normals, weather, moving actors, emissive lights and water reflections still respond at runtime. Vegetation casts from its resting pose.
+
 Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, builds, and deploys to GitHub Pages on each push to `main`. The game uses procedural scenery and bundled illustrations, music and effects. No API keys, backend or third-party asset requests are needed. The [shore fish art notes](docs/production/shore-fish.json) include the image generator, prompts and export settings for the new plates.
 
 **Bundle audit (WP-7.1):** `npm run build` automatically runs the production bundle-budget test (also available as `npm run test:bundle` after a build). Run `npm run bundle:report` to see raw and gzip bytes for each JS chunk and the initial, deferred and total JS sums. The entry budget is strictly below 300 KiB (307,200 raw bytes); the initial total also includes the eager Three.js vendor chunks. Panel modules are warmed after the first scene render, without blocking the cast controls. Once warming completes, opening those panels requires no further JavaScript requests. Existing art/audio loading and offline-reload behavior are unchanged.
