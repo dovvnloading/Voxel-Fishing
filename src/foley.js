@@ -41,13 +41,16 @@ export function createFoley() {
     return decoded;
   }
   function play(name, bus, level, pan, rate=1) {
-    if (!buffer || !bus || !bank.cues[name]) return false;
-    const takes=bank.cues[name];
+    const takes=Object.hasOwn(bank.cues,name)?bank.cues[name]:null;
+    if (!buffer || !bus || !Array.isArray(takes) || !takes.length) return false;
     const previous=lastTake.get(name);
     const pick=previous===undefined ? Math.floor(Math.random()*takes.length)
       : (previous+1+Math.floor(Math.random()*Math.max(1,takes.length-1)))%takes.length;
+    const [start,count]=takes[pick]??[];
+    // A missing or truncated take must not start an unrelated bank slice.
+    if(!Number.isInteger(start)||start<0||!Number.isInteger(count)||count<=0||
+      (Number.isFinite(buffer.duration)&&(start+count)/bank.rate>buffer.duration))return false;
     lastTake.set(name,pick);
-    const [start,count]=takes[pick];
     const source=context.createBufferSource();
     const volume=context.createGain(),position=context.createStereoPanner();
     source.buffer=buffer;source.playbackRate.value=rate;

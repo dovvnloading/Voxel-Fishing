@@ -378,7 +378,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         return;
       }
       const pan=environment.pan;
-      const strength=detail.strength??.55;
+      const strength=Number.isFinite(detail.strength)?Math.max(0,Math.min(1,detail.strength)):.55;
       if(name==='bite'){
         const now=context.currentTime;
         ambientBus.gain.cancelScheduledValues(now);
@@ -387,9 +387,14 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       }
       if(name==='bite' || name==='catch') musicDuck.trigger();
       if(name==='reel'){
-        const angularSpeed=5+3*(detail.tension||0);
-        if(context.currentTime-lastReel<Math.PI*.25/angularSpeed)return;
-        lastReel=context.currentTime;
+        // Match the visible crank (world.js): 5–8 radians/sec, eight
+        // pawl ticks per revolution. Clamp incoming tension to its game range.
+        const tension=Number.isFinite(detail.tension)?Math.max(0,Math.min(1,detail.tension)):0;
+        const angularSpeed=5+3*tension;
+        const now=context.currentTime;
+        if(now-lastReel<Math.PI*.25/angularSpeed)return;
+        // Both recorded and fallback ticks consume the same cadence slot.
+        lastReel=now;
         if(!foley.play('reel',interactionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025)){
           tone(145,.036,.028,0,92,'triangle',pan*.46);
         }
