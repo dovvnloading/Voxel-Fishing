@@ -10,8 +10,9 @@ export const pools=[
 ];
 
 export function loonPose(pool,time,follower=false,pose={}){
-  const rate=.178;
-  const a=pool.offset+time*rate-(follower?1.22:0);
+  // The pair shares a cadence and keeps its spacing through a turn.
+  const rate=.304;
+  const a=pool.offset+time*rate+.093*Math.sin(time*1.24)-(follower?1.22:0);
   const c=Math.cos(a),s=Math.sin(a);
   const x=pool.x+pool.rx*s,z=pool.z+pool.rz*c;
   pose.x=x;pose.z=z;pose.yaw=Math.atan2(pool.rz*s,pool.rx*c);
@@ -85,20 +86,25 @@ export function addLoons(group){
     for(const {bird,face,pool,wake,follower,size} of swimmers){
       bird.visible=wake.visible=active;
       if(!active)continue;
-      wake.material.opacity=.12+.36*(env.daylight??1);
+      // Submerge head first, then emerge farther around the circuit.
+      // The birds take turns so the partner stays visible.
+      const cycle=(time+pool.offset+(follower?9:0))%18;
+      const dive=THREE.MathUtils.smoothstep(cycle,5.1,5.96)*(1-THREE.MathUtils.smoothstep(cycle,7,7.94));
+      const dip=Math.sin(cycle*1.94)*dive;
+      wake.material.opacity=(.18+.54*(env.daylight??1))*(1-dive*.81);
       if(time===drawnTime)continue;
       const {x,z,yaw}=loonPose(pool,time,follower,sample);
       const beat=time+pool.offset*2+(follower?5:0);
-      bird.position.set(x,.021*Math.sin(beat*1.94),z);
-      bird.rotation.set(.053*Math.sin(beat*2.23),yaw,.038*Math.cos(beat*1.71),'YXZ');
+      bird.position.set(x,.036*Math.sin(beat*1.94)-1.09*dive,z);
+      bird.rotation.set(.053*Math.sin(beat*2.23),yaw,.068*Math.cos(beat*1.71)+.67*dip,'YXZ');
       face.rotation.y=.47*Math.sin(beat*.83);
-      face.rotation.z=-.23-.81*Math.pow(Math.max(0,Math.sin(beat*.71)),9);
+      face.rotation.z=-.23-.74*dive-.81*Math.pow(Math.max(0,Math.sin(beat*.71)),9);
       const vertex=wake.geometry.attributes.position;
       for(let i=0;i<=steps;i++){
         const t=i/steps;
         const prior=loonPose(pool,time-t*2.9,follower,sample);
         for(let side=0;side<2;side++)for(let k=0;k<3;k++){
-          const width=(.28+.89*t+(k-1)*(.098+t*.16))*size*(side?1:-1);
+          const width=(.28+.89*t+(k-1)*(.139+t*.19))*size*(side?1:-1);
           const px=prior.x+Math.sin(prior.yaw)*width;
           const pz=prior.z+Math.cos(prior.yaw)*width;
           vertex.setXYZ(3*(side*(steps+1)+i)+k,px,.021,pz);

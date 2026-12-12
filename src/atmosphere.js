@@ -44,7 +44,7 @@ export function lightingAt(hour, season = 'summer') {
   // Slow the descent over the pass, then continue below the horizon.
   // This lets a whole cast play out before the disc slips behind the ridge.
   const sunset=smooth(15.5,17.45,hour)*(1-smooth(18.35,19.65,hour));
-  const elevation=THREE.MathUtils.lerp(Math.max(-.2,.104+.75*Math.sin(angle)),.206+.026*(17.5-hour),sunset);
+  const elevation=THREE.MathUtils.lerp(Math.max(-.2,.104+.75*Math.sin(angle)),.189+.023*(17.5-hour),sunset);
   const solarDirection=new THREE.Vector3(Math.sin(bearing),elevation,-Math.cos(bearing)).normalize();
   const moonDirection = new THREE.Vector3(-.48, .30, -.94).normalize();
   const sunDirection = solarDirection.clone().lerp(moonDirection, smooth(.15, .88, night)).normalize();
@@ -196,7 +196,7 @@ export function createAtmosphere(scene) {
       const dusk=env.daylight*env.twilight;
       fill.position.set(78,48-12*dusk,30-69*dusk);
       fill.color.copy(env.sun).lerp(color('#d5e7ff'),.42-.27*dusk);
-      fill.intensity=.46+env.daylight*1.44+1.25*dusk;
+      fill.intensity=.46+env.daylight*1.41+.88*dusk;
       scene.fog.color.copy(env.fog);
       scene.fog.density = env.airDensity;
       uniforms.uAirColor.value.copy(env.fog);

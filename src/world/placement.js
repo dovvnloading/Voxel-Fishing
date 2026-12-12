@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { anchored, PAD } from './motion.js';
 import { emitBroadleaf, RIDGES, ridgeHeight } from '../landscape.js';
 import { createConiferForest } from '../forest.js';
 import { rand, noise, CELL } from './terrain.js';
@@ -59,8 +60,9 @@ export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankSte
         const ox = x + (rand(x, z, j + 101) - .5) * 3;
         const oz = z + (rand(x, z, j + 120) - .5) * 3;
         const ht = .45 + rand(x, z, j + 141) * .9;
-        groundBox('reed', ox, h + ht * .5, oz, .09, ht, .12, .88 + r * .2);
-        if (j === 0) groundBox('bark', ox, h + ht, oz, .14, .28, .17, 1.1);
+        const stem=anchored(groundBox,ox,h,oz,-ht);
+        stem('reed', ox, h + ht * .5, oz, .09, ht, .12, .88 + r * .2);
+        if (j === 0) stem('bark', ox, h + ht, oz, .14, .28, .17, 1.1);
       }
     }
   }
@@ -99,8 +101,9 @@ export function placeLowVegetation(box,groundHeight) {
     const h = groundHeight(x, z);
     if (h < 0 || (Math.abs(x + 8) < 4 && z < 35) || (Math.abs(x + 20) < 7 && Math.abs(z - 22) < 6)) continue;
     const tall = .2 + rand(i, 13) * .5;
-    box('grassLight', x, h + .25 + tall / 2, z, .08, tall, .09, .95);
-    box(i % 4 ? 'flower' : 'petal', x, h + .25 + tall, z, .22, .12, .22, .95 + rand(i, 14) * .1);
+    const stem=anchored(box,x,h+.25,z,-tall);
+    stem('grassLight', x, h + .25 + tall / 2, z, .08, tall, .09, .95);
+    stem(i % 4 ? 'flower' : 'petal', x, h + .25 + tall, z, .22, .12, .22, .95 + rand(i, 14) * .1);
     if (i % 6 === 0) {
       box('leaf', x, h + .6, z, 1.5, .9, 1.35, .83 + rand(i, 15) * .2);
       box('leafLight', x + .2, h + .98, z - .1, .9, .4, .9, .95);
@@ -109,8 +112,9 @@ export function placeLowVegetation(box,groundHeight) {
   for (let i = 0; i < 22; i++) {
     const x = -19 + rand(i, 71) * 9, z = 10 + rand(i, 72) * 12;
     if (groundHeight(x, z) > 0) continue;
-    box('lily', x, .045 + i * .001, z, .45 + rand(i, 76) * .35, .035, .43 + rand(i, 77) * .3, .88 + rand(i, 78) * .2, rand(i, 80) * .5);
-    if (i % 5 === 0) box('petal', x + .05, .12, z, .17, .12, .17, 1.1);
+    const pad=anchored(box,x,0,z,PAD);
+    pad('lily', x, .045 + i * .001, z, .45 + rand(i, 76) * .35, .035, .43 + rand(i, 77) * .3, .88 + rand(i, 78) * .2, rand(i, 80) * .5);
+    if (i % 5 === 0) pad('petal', x + .05, .12, z, .17, .12, .17, 1.1);
   }
   for (let i = 0; i < 92; i++) {
     const x = -33 + rand(i, 303) * 34, z = 14 + rand(i, 307) * 21;

@@ -72,7 +72,7 @@ function replaceOnce(source,anchor,replacement){
 export function detailWaterShader(source){
   source=replaceOnce(source,'uniform float alpha;',`uniform float alpha; uniform float uDaylight; uniform sampler2D bankDepth; uniform vec4 lakeBounds;
     uniform vec4 waveCenters[${WAVE_SLOTS}]; uniform vec4 waveAxes[${WAVE_SLOTS}];
-    uniform sampler2D lakeBed; uniform vec4 uWaterSeason;
+    uniform sampler2D lakeBed; uniform vec4 uWaterSeason; uniform bool uBedRelief;
     uniform vec4 fishContact;
     uniform float rollTime;
     uniform vec3 floatContact;
@@ -129,11 +129,20 @@ export function detailWaterShader(source){
   source=replaceOnce(source,'vec3 reflectionSample =',`
     vec2 sunAxis=normalize(sunDirection.xz);
     vec2 across=vec2(-sunAxis.y,sunAxis.x);
-    vec2 rippleUV=vec2(dot(worldPosition.xz,across),dot(worldPosition.xz,sunAxis));
-    float capillary=lakeNoise(rippleUV*vec2(1.74,9.3)+vec2(time*.87,time*2.6));
-    float wavelet=lakeNoise(rippleUV*vec2(.93,5.4)-vec2(time*.45,time*2.2));
-    float perturb=(capillary+wavelet-1.)*windLoad;
-    distortion+=vec2(.004,.021)*perturb;
+    // Short capillaries ride a longer swell. The wind is fixed to the
+    // valley. A shift in the sun only moves the line of specular light.
+    vec2 rippleUV=mat2(.912,.41,-.41,.912)*worldPosition.xz;
+    float footprintY=max(abs(dFdx(rippleUV.y)),abs(dFdy(rippleUV.y)));
+    float resolved=1.-smoothstep(.081,.53,footprintY);
+    float swell=lakeNoise(rippleUV*vec2(.285,1.63)+vec2(-.181,time*.72));
+    rippleUV.y+=.101*swell+.041*sin(rippleUV.x*1.53+time*.77);
+    float wavelet=lakeNoise(rippleUV*vec2(.71,4.3)+vec2(-time*.33,time*1.84));
+    float capillary=lakeNoise(rippleUV*vec2(1.21,11.63)+vec2(time*.77,-time*2.56));
+    float ripple=(wavelet-.5)*.98+(swell-.5)*.76+(capillary-.5)*.49*resolved;
+    float perturb=ripple*windLoad;
+    float crestFace=smoothstep(.1,.38,ripple);
+    distortion*=vec2(.46,.91);
+    distortion+=vec2(.00058,.010)*perturb*(.5+.5*resolved);
     vec3 reflectionSample =`);
   source=replaceOnce(source,'vec3 scatter =',[
     'float deep=smoothstep(.5,14.,shore);',
@@ -170,8 +179,9 @@ export function detailWaterShader(source){
     float clarity=shelf*smoothstep(.13,.58,eyeDirection.y)*uWaterSeason.y;
     // A shallow ray only travels a short distance in the water.
     // Refract the gravel, separate from the reflection and surface wave.
-    vec2 bent=refract(-eyeDirection,surfaceNormal,.752).xz;
-    vec2 refracted=p+bent*(.53+.44*(1.-shelf))+surfaceNormal.xz*.32;
+    vec3 waterRay=refract(-eyeDirection,surfaceNormal,.752);
+    vec2 bent=waterRay.xz;
+    vec2 refracted=p+bent*((.62+.52*(1.-shelf))/max(.4,-waterRay.y))+surfaceNormal.xz*.21;
     vec4 bottom=texture2D(lakeBed,refracted/${BED_WORLD_SIZE}.);
     float stone=smoothstep(.025,.58,bottom.g);
     float cloud=lakeNoise(refracted*.53);
@@ -184,7 +194,7 @@ export function detailWaterShader(source){
     vec2 bedGrid=refracted*2.27+lakeNoise(refracted*1.12)*.39;
     // Find adjacent gravel cells. Their shared edge cuts off a stone
     // wherever a neighbour is closer, leaving uneven channels of silt.
-    if(clarity>.012){
+    if(uBedRelief&&clarity>.012){
       vec2 fc=fract(bedGrid),cell=floor(bedGrid);
       float nearest=3.,second=3.,seed=0.;
       vec2 facet=vec2(0.);
@@ -212,37 +222,102 @@ export function detailWaterShader(source){
       mineral*=mix(.37,1.16,cloud)*(1.-.32*stone);
       floorTint=mix(floorTint*(.26+.52*silt),mineral,foot);
     }
+    // Intersect the refracted ray with the tops and sides of the larger
+    // lakebed stones. Two shelves share a centre, forming a broken ledge.
+    // Neighbouring cells can cover the same pixel. Keep the highest hit.
+    if(uBedRelief&&clarity>.035){
+      mat2 turn=mat2(.91,.415,-.415,.91);
+      vec2 floorPoint=turn*refracted;
+      vec2 slope=turn*bent/max(.4,-waterRay.y);
+      vec2 corner=floor((floorPoint-slope*.167)/1.31+.5);
+      float hit=-1.,contact=1.;
+      vec3 color=vec3(0.);
+      for(int j=0;j<4;j++){
+        vec2 grid=corner+vec2(float(j%2),float(j/2))-.5;
+        float seed=waveHash(grid);
+        if(seed<.526)continue;
+        vec2 base=grid*1.31+(vec2(waveHash(grid-3.),waveHash(grid+5.))-.5)*.62;
+        float twist=waveHash(grid+7.)*2.2-1.1;
+        vec2 spin=normalize(vec2(1.,twist));
+        mat2 axes=mat2(spin,-spin.y,spin.x);
+        vec2 q=axes*(floorPoint-base),travel=axes*slope;
+        vec2 inv=mix(vec2(-1.),vec2(1.),step(0.,travel))/max(abs(travel),vec2(.0001));
+        float size=.52+.57*waveHash(grid+2.);
+        vec2 extent=vec2(.476,.241+.175*waveHash(grid-1.))*size;
+        float contactDist=length(max(abs(q+vec2(.04,.11))-extent,vec2(0.)));
+        contact=min(contact,.36+.64*smoothstep(.0,.247,contactDist));
+        for(int k=0;k<2;k++){
+          float top=size*(.157+.224*float(k))*(.62+.43*seed);
+          vec2 halfSize=extent*(1.-(.44-.371*seed)*float(k));
+          vec2 shift=vec2(twist*.14,.09-seed*.08)*float(k);
+          vec2 edge=(q-shift)*inv,span=halfSize*abs(inv);
+          vec2 nearSide=edge+span,farSide=edge-span;
+          // Clip the same ray to four diagonal planes at the chipped corners.
+          mat2 bevel=mat2(1.,-1.,1.,1.);
+          vec2 d=bevel*travel;
+          vec2 dv=mix(vec2(-1.),vec2(1.),step(0.,d))/max(abs(d),vec2(.0001));
+          vec2 cut=bevel*(q-shift)*dv;
+          vec2 lip=(halfSize.x+halfSize.y-.027-.059*seed)*abs(dv);
+          nearSide=min(nearSide,cut+lip);
+          farSide=max(farSide,cut-lip);
+          float level=min(top,min(nearSide.x,nearSide.y));
+          if(level<=max(hit,max(0.,max(farSide.x,farSide.y))))continue;
+          vec2 st=q-travel*level-shift;
+          hit=level;
+          float l=level==top?.95:nearSide.x<nearSide.y?.32:.186;
+          float grain=lakeNoise(st*17.)+.35*lakeNoise(st*43.);
+          float rim=smoothstep(.88,.98,max(abs(st.x)/halfSize.x,abs(st.y)/halfSize.y));
+          vec3 rockTint=mix(vec3(.043,.117,.103),vec3(.32,.316,.126),seed);
+          color=rockTint*(.49+grain*.64+rim*.132)*l;
+        }
+      }
+      floorTint=hit<0.?floorTint*contact:color*(.41+.82*cloud);
+    }
     // Refracted sunlight separates into moving threads over the ridges.
     float beams=smoothstep(.27,.89,lakeNoise(refracted*2.34+vec2(.11,-.23)*time));
-    vec3 floorLight=(floorTint*(.66+.57*beams)+vec3(.017,.082,.039)*filaments)*uDaylight;
-    floorLight*=vec3(.66,1.31,1.36);
+    vec3 floorLight=(floorTint*(.52+.63*beams)+vec3(.017,.082,.039)*filaments)*uDaylight;
+    floorLight*=vec3(.607,1.41,1.23);
     floorLight+=vec3(.001,.015,.018)*uDaylight;
-    vec3 body=mix(waterColor*vec3(.14,.249,.286),vec3(.001,.109,.087)*(.26+.74*uDaylight),shelf);
-    body=mix(body,floorLight,.91*clarity*uDaylight);
-    float fresnel=.035+.92*pow(1.-clamp(mix(eyeDirection.y,theta,.41),0.,1.),4.13);
-    vec3 mirrored=reflectionSample*vec3(.69,.84,.84);
-    vec3 water=mix(body,mirrored,fresnel);
+    vec3 body=mix(waterColor*vec3(.122,.285,.38),vec3(.001,.152,.119)*(.26+.74*uDaylight),shelf);
+    body=mix(body,floorLight,.86*clarity*uDaylight);
+    float fresnel=.047+.89*pow(1.-clamp(mix(eyeDirection.y,theta,.23),0.,1.),3.16);
+    // Compress the reflected sky around the solar disc. Break its second
+    // image into separate glints below. Retain dark trunks and shore lights.
+    vec3 mirror=reflectionSample;
+    vec2 alongView=eyeDirection.xz/max(.0001,length(eyeDirection.xz));
+    float sunward=max(0.,dot(-alongView,sunAxis));
+    float low=1.-smoothstep(.26,.66,sunDirection.y);
+    float track=pow(sunward,11.)*exp(-abs(eyeDirection.y-sunDirection.y)*2.72);
+    float streak=lakeNoise(rippleUV*vec2(.4,2.93)-vec2(.147,time*.82));
+    float fleck=smoothstep(.46,.66,ripple+.114*streak);
+    float glitterPatch=lakeNoise(rippleUV*vec2(3.39,8.3)+vec2(.19,time*1.24));
+    float reflectSky=low*track*uDaylight;
+    mirror/=1.+mirror*(.87+reflectSky*3.9);
+    vec3 mirrored=mirror*mix(vec3(.91,.94,1.),vec3(.573,.76,.81),uDaylight);
+    float sweep=mix(.86,1.22,swell)*(.91+.17*wavelet);
+    vec3 water=mix(body,mirrored,clamp(fresnel*sweep,0.,.94));
     float pier=length(vec2(max(0.,abs(p.x+8.)-1.6),min(0.,p.y-6.3)));
     water*=.51+.49*smoothstep(.1,1.6,pier);
-    float sunward=max(0.,dot(-normalize(eyeDirection.xz),sunAxis));
-    float error=abs(dot(eyeDirection.xz,across)+perturb*.091);
-    float low=1.-smoothstep(.26,.66,sunDirection.y);
-    float band=exp(-error*(47.-11.*abs(perturb)))*sunward*sunward;
-    float track=pow(sunward,9.)*exp(-abs(eyeDirection.y-sunDirection.y)*4.);
-    float fleck=smoothstep(.22,.52,perturb+.12*wavelet);
-    float streak=lakeNoise(vec2(rippleUV.x*.72,rippleUV.y*2.6-time*1.9));
-    float broken=smoothstep(.55,.83,streak*.61+wavelet*.49);
-    float gold=(.066+broken*.87)*band*track+pow(band,1.87)*(.17+fleck*6.2+broken*6.)*track;
-    // Occasional bright lateral seams on the ripples away from the disc.
-    // Move these with the short waves, never with the view or the cursor.
-    float scud=lakeNoise(rippleUV*vec2(.71,15.)+time*vec2(.5,2.8));
-    float seam=smoothstep(.65,.785,.67*scud+.33*wavelet)*smoothstep(.58,.86,streak);
-    float glancing=pow(sunward,6.)*(1.-smoothstep(.22,.72,eyeDirection.y));
-    gold+=seam*(.036+exp(-error*8.6)*.89)*glancing;
-    vec3 glitter=mix(vec3(.32,.55,1.),vec3(1.,.268,.032),uDaylight);
+    float error=abs(dot(alongView,across)+.055*perturb);
+    float band=exp(-error*57.);
+    float glancing=pow(sunward,5.)*(1.-smoothstep(.12,.81,eyeDirection.y));
+    float facets=smoothstep(.066,.416,ripple+.126*(streak-.5)+.28*(glitterPatch-.5)*resolved);
+    float ray=band*(.033+.72*facets)+pow(band,1.74)*(.077+facets*5.67+fleck*12.5);
+    float gold=ray*track;
+    gold+=3.62*fleck*smoothstep(.53,.74,glitterPatch)*exp(-error*18.)*sunward*resolved;
+    // Long broken seams of sky between the darker tree reflections.
+    float lip=1.-smoothstep(.036,.073+.199*min(.9,footprintY),abs(ripple-.24));
+    float seam=lip*smoothstep(.56,.84,streak)*smoothstep(.33,.64,swell)*(.22+.78*resolved)*smoothstep(.09,.62,glitterPatch);
+    float trace=seam*(.012+exp(-error*14.1)*.54)+fleck*.024;
+    float sparks=smoothstep(.656,.863,glitterPatch)*smoothstep(.68,.852,capillary);
+    trace+=sparks*(.022+1.21*exp(-error*6.7))*resolved;
+    gold+=trace*glancing;
+    // Sky-facing crests stay distinct even when the sun is overhead.
+    float skylight=seam*(.13+.34*resolved)+sparks*resolved*(.07+.69*fleck)+.019*crestFace;
+    water+=vec3(.45,.72,.87)*skylight*(1.-low*.823)*uDaylight;
+    vec3 glitter=mix(vec3(.36,.58,1.),vec3(1.,.228,.014),uDaylight);
     float rim=smoothstep(.012,.069,length(response));
     vec2 offsetToFloat=p-floatContact.xy;
-    vec2 alongView=normalize(eyeDirection.xz);
     // Foreshorten in the same plane as the float's disturbance.
     float depthOffset=dot(offsetToFloat,alongView);
     float sideOffset=dot(offsetToFloat,vec2(-alongView.y,alongView.x));
@@ -250,8 +325,23 @@ export function detailWaterShader(source){
     float cover=floatContact.z*(1.-smoothstep(.29,1.29,footprint));
     gold*=1.-cover;
     water=mix(water,body*.62,cover*.86);
-    water+=glitter*(gold*low*(.26+uDaylight*3.4)+fleck*fleck*.012*(.28+sunward)*uDaylight)
+    water+=glitter*(gold*low*(.36+uDaylight*3.34)+fleck*fleck*.009*(.28+sunward)*uDaylight)
          +vec3(.22,.38,.354)*rim*(.33+uDaylight*.66);
+    // The scene's actual lamps move with travel and flicker with dusk.
+    // Resolve each reflected point against the water in the view plane.
+    #if NUM_POINT_LIGHTS > 0
+      for(int i=0;i<NUM_POINT_LIGHTS;i++){
+        vec3 delta=pointLights[i].position*mat3(viewMatrix)+cameraPosition-worldPosition.xyz;
+        float along=-dot(delta.xz,alongView);
+        if(along<0.||along>14.)continue;
+        float acrossLamp=dot(delta.xz,vec2(-alongView.y,alongView.x));
+        float h=delta.y*length(eyeDirection.xz)-along*eyeDirection.y;
+        float r=abs(acrossLamp+perturb*(.32+along*.064));
+        float spread=abs(h+perturb*1.02);
+        float glint=exp(-r*8.-spread*1.58);
+        water+=pointLights[i].color*glint*(.012+(.382*facets+.45*fleck)*smoothstep(.19,.81,glitterPatch))*(1.-cover);
+      }
+    #endif
     outgoingLight=mix(outgoingLight,water,.987);
     `,
     'if(closeView>.001){',

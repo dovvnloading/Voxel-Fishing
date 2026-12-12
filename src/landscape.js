@@ -6,12 +6,12 @@ import { AERIAL_PERSPECTIVE, CLEAR_AIR_DENSITY } from './atmosphere.js';
 export const RIDGES = [
   {name:'Glacial divide',cell:2.97,front:119,back:80,snowline:67,base:'#384951',rock:'#677984',light:'#98a9b4',
    spurs:[[-358,-21,16],[-298,27,18],[-233,-48,16],[-208,-41,17],[-207,28,16],[-170,-21,18],[-170,42,14],[-68,-34,20],[-34,-51,21],[-32,24,17],[-6,43,19],[105,-31,21],[148,32,16],[208,27,21]],
-   profile:[[-510,-140,0],[-440,-185,34],[-374,-217,65],[-352,-240,81],[-335,-245,69],[-315,-254,76],[-286,-270,54],[-250,-294,79],[-234,-301,102],[-226,-308,99],[-208,-317,129],[-197,-315,110],[-192,-313,111],[-181,-311,96],[-163,-305,109],[-153,-299,91],[-139,-294,82],[-128,-295,68],[-113,-301,69],[-103,-300,60],[-90,-304,54],[-78,-310,72],[-66,-311,80],[-34,-321,108],[-25,-320,102],[-16,-318,104],[-7,-317,94],[25,-305,68],[66,-291,52],[106,-286,88],[151,-271,69],[201,-247,47],[280,-204,42],[367,-173,26],[455,-125,0]]},
+   profile:[[-510,-140,0],[-440,-185,34],[-374,-217,71],[-352,-240,96],[-335,-245,81],[-315,-254,67],[-286,-270,56],[-250,-294,78],[-234,-301,96],[-226,-308,112],[-203,-317,134],[-196,-315,122],[-192,-313,117],[-181,-311,103],[-165,-305,113],[-153,-299,99],[-139,-294,84],[-128,-295,68],[-113,-301,69],[-103,-300,60],[-90,-304,54],[-78,-310,72],[-66,-311,80],[-34,-321,108],[-25,-320,102],[-16,-318,104],[-7,-317,94],[25,-305,68],[66,-291,52],[106,-286,88],[151,-271,69],[201,-247,47],[280,-204,42],[367,-173,26],[455,-125,0]]},
   {name:'Slate escarpment',cell:3.9,front:74,back:60,snowline:53,base:'#343f42',rock:'#657173',light:'#8b9897',
    spurs:[[-280,-33,16],[-235,25,19],[-187,-18,14],[-147,-32,19],[-116,24,20],[-91,28,18],[-9,-20,16],[34,-19,19],[36,34,17],[72,24,14],[155,32,21]],
-   profile:[[-386,-88,0],[-336,-116,24],[-282,-145,37],[-235,-179,61],[-210,-203,53],[-187,-211,41],[-161,-226,60],[-144,-223,52],[-116,-225,67],[-104,-221,57],[-90,-218,45],[-72,-212,34],[-48,-206,43],[-9,-214,40],[34,-212,64],[71,-206,53],[105,-190,36],[155,-178,47],[211,-151,30],[286,-112,24],[348,-74,0]]},
+   profile:[[-386,-88,0],[-336,-116,24],[-282,-145,37],[-235,-179,68],[-210,-203,76],[-187,-211,62],[-161,-226,66],[-144,-223,69],[-116,-225,52],[-104,-221,58],[-90,-218,43],[-72,-212,29],[-48,-206,39],[-9,-214,40],[34,-212,64],[71,-206,53],[105,-190,36],[155,-178,47],[211,-151,30],[286,-112,24],[348,-74,0]]},
   {name:'Wooded foothills',cell:5,front:55,back:48,snowline:99,base:'#38453e',rock:'#4b5950',light:'#657268',
-   profile:[[-262,-38,0],[-226,-72,16],[-192,-96,22],[-170,-124,37],[-147,-130,31],[-132,-140,30],[-116,-151,41],[-99,-148,36],[-78,-143,27],[-68,-145,28],[-55,-146,21],[-38,-151,33],[-14,-144,18],[19,-147,23],[48,-151,29],[78,-144,20],[111,-130,24],[145,-112,26],[181,-88,16],[218,-58,9],[252,-35,0]]}
+   profile:[[-262,-38,0],[-226,-72,16],[-192,-96,22],[-170,-124,31],[-147,-130,38],[-132,-140,35],[-116,-151,40],[-107,-150,44],[-99,-148,41],[-78,-143,30],[-68,-145,25],[-55,-146,20],[-38,-151,30],[-14,-144,18],[19,-147,23],[48,-151,29],[78,-144,20],[111,-130,24],[145,-112,26],[181,-88,16],[218,-58,9],[252,-35,0]]}
 ];
 
 // Horizontal world-space distance from the main camera. Only crowns already
@@ -188,16 +188,16 @@ export function buildTimberline({positions:p,indices},high) {
   const positions=[],colors=[],faces=[];
   for(let i=0;i<indices.length;i+=3){
     const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
-    const step=high?3:6;
+    const step=high?4:7;
     for(let sample=0;sample<step;sample++){
       const u=Math.sqrt(hash(i,sample,29)),v=hash(i,sample,51);
       const point=k=>(1-u)*p[a+k]+u*((1-v)*p[b+k]+v*p[c+k]);
       const x=point(0),y=point(1),z=point(2);
-      if(z>-69||Math.abs(x)>330||y<(high?28:14)||y>(high?56:44))continue;
+      if(z>-69||Math.abs(x)>330||y<(high?29:16)||y>(high?82:49))continue;
       const stand=noise(x*.088,z*.114,41);
       if(stand*.61+hash(i,sample,77)*.51<(high?.51:.41))continue;
-      const h=(1.22+hash(i,sample,14)*2.97)*(.69+stand*.58);
-      const r=h*(.145+.106*hash(i,sample,18));
+      const h=(1.35+hash(i,sample,14)*2.18)*(.81+stand*.41);
+      const r=h*(.219+.136*hash(i,sample,18));
       const age=hash(i,sample,34),index=positions.length/3;
       for(let k=0;k<3;k++){
         const angle=k*2.094395+age*5.;
@@ -220,7 +220,7 @@ function plantTimberline(group,data,high,uniforms){
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(crowns.colors,3));
   geometry.setIndex(crowns.indices);
   const material=new THREE.ShaderMaterial({
-    vertexColors:true,uniforms,
+    vertexColors:true,uniforms,defines:high?{SLATE:1}:{},
     vertexShader:`
       varying vec3 vP,vC;
       void main(){
@@ -235,18 +235,23 @@ function plantTimberline(group,data,high,uniforms){
         vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));
         vec3 ray=normalize(vP-cameraPosition);
         float low=pow(max(0.,dot(ray,uSunDirection)),18.)*uLowSun;
-        float lit=smoothstep(-.14,.73,n.x)*smoothstep(.32,1.,vC.r);
+        float lit=smoothstep(.32,.96,n.x)*smoothstep(.45,1.,vC.r);
         float distanceFog=smoothstep(126.,304.,length(vP-cameraPosition));
         float frost=uWinter*smoothstep(.39,.93,vC.r);
         vec3 pine=mix(vec3(.014,.052,.063),vec3(.48,.61,.76),frost);
         pine*=.14+uDaylight*(.65+.64*vC.g+.28*vC.r);
-        pine+=vec3(.55,.188,.023)*lit*uLowSun*(.48+vC.b);
-        vec3 air=mix(uAirColor,vec3(.286,.147,.171),uLowSun);
-        float veil=.083+distanceFog*.44;
+        pine+=vec3(.298,.117,.021)*lit*uLowSun*(.25+vC.b);
+        vec3 air=mix(uAirColor,vec3(.169,.129,.237),uLowSun);
+        float veil=.102+distanceFog*.46;
         // A streak of vapour between the nearer and farther tree lines.
-        float bank=exp(-abs(vP.y-26.-3.*sin(vP.x*.063)-2.*cos(vP.z*.112))*.205);
-        vec3 color=mix(pine,air,veil)+vec3(.142,.051,.023)*low;
-        color=mix(color,vec3(.981,.397,.184),bank*uLowSun*.39);
+        float billow=4.*sin(vP.x*.088)+2.*cos(vP.z*.19)+sin(vP.x*.28);
+        #ifdef SLATE
+          float bank=exp(-abs(vP.y-51.-billow*.71)*.205);
+        #else
+          float bank=exp(-abs(vP.y-29.-billow*.67)*.227);
+        #endif
+        vec3 color=mix(pine,air,veil)+vec3(.064,.017,.014)*low;
+        color=mix(color,mix(uAirColor*1.12,vec3(.934,.407,.277),uLowSun),bank*.57);
         gl_FragColor=vec4(color,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -274,7 +279,7 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
       uLowSun:{value:0},uDaylight:{value:1},uWinter:{value:0},
     };
     const material=new THREE.ShaderMaterial({vertexColors:true,uniforms,fog:false,
-      defines:{...(uniforms.uSurface.value?{RIDGE_TEXTURE:1}:{}),...(ridge.spurs?{ALPINE_ROCK:1}:{})},
+      defines:{...(uniforms.uSurface.value?{RIDGE_TEXTURE:1}:{}),...(index===0?{ALPINE_ROCK:1}:index===1?{SLATE:1}:{})},
       vertexShader:`
         attribute vec2 aSnow;
         varying vec3 vTint,vNormal,vWorld;
@@ -341,7 +346,7 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
           float haze=pow(along,18.)*uLowSun;
           float h=vWorld.y;
           vec3 key=normalize(mix(uSunDirection,vec3(.94,.32,-.34),uLowSun));
-          float direct=smoothstep(.17,.55,dot(n,key));
+          float direct=smoothstep(.31,.76,dot(n,key));
           float headwall=smoothstep(28.,86.,h);
           #ifdef ALPINE_ROCK
             // Wind scours the rock buttresses into dark, steep ribs. Break up
@@ -357,31 +362,35 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
             // Keep a broad violet lee side under the summit, and let the
             // high snow on the east shoulders take the last direct light.
             float shoulder=sin(vWorld.x*.101-vWorld.z*.052+.41);
-            direct*=smoothstep(44.,103.,h+14.*n.x)*(.61+.39*shoulder);
+            direct*=smoothstep(69.,116.,h+12.*n.x)*(.7+.3*shoulder);
             snow*=.55+.45*smoothstep(65.,118.,h);
           #else
-            direct*=.14;
-            rock*=vec3(.24,.44,.54);
+            direct*=.086;
+            rock*=vec3(.29,.53,.69);
           #endif
           vec3 base=mix(rock,snowColor,snow);
           vec3 ambient=mix(vec3(.052,.093,.21),vec3(.55,.73,.96),uDaylight);
-          ambient*=mix(vec3(1.),vec3(.42,.49,1.07),uLowSun);
+          ambient*=mix(vec3(1.),vec3(.38,.53,1.28),uLowSun);
           vec3 c=base*ambient*(.39+.61*max(n.y,0.));
-          c+=base*mix(uSun,vec3(1.56,.528,.131),uLowSun)*direct*(.29+uDaylight*2.6)*(.29+.71*headwall);
-          float summit=smoothstep(52.,110.,h);
+          c+=base*mix(uSun,vec3(1.86,.641,.175),uLowSun)*direct*(.29+uDaylight*2.6)*(.29+.71*headwall);
+          float summit=smoothstep(67.,106.,h);
           c=throughLakeAir(c,vAirDepth*(.83-.51*summit),h);
           float billow=4.*sin(vWorld.x*.088)+2.*cos(vWorld.z*.19)+sin(vWorld.x*.28);
           #ifdef ALPINE_ROCK
-            float mistLevel=clamp(vAirDepth*.145,22.,58.);
+            float mistLevel=clamp(vAirDepth*.203,32.,86.);
             float vapor=exp(-abs(h-mistLevel-billow)*.118);
-            float density=(.055+.54*vapor)*(1.-summit);
+            float density=(.04+.352*vapor)*(1.-summit);
+          #elif defined(SLATE)
+            float vapor=exp(-abs(h-51.-billow*.71)*.205);
+            float density=.036+.56*vapor;
+            c=mix(c,vec3(.068,.064,.112),uLowSun*.83);
           #else
-            float vapor=exp(-abs(h-22.-billow*.56)*.154);
-            float density=(.09+.53*vapor);
+            float vapor=exp(-abs(h-29.-billow*.67)*.227);
+            float density=.026+.63*vapor;
           #endif
-          vec3 mist=mix(uAirColor*1.32,vec3(.729,.302,.217),uLowSun);
+          vec3 mist=mix(uAirColor*1.32,vec3(.934,.407,.277),uLowSun);
           c=mix(c,mist,density);
-          c+=vec3(.112,.033,.017)*haze*(.22+vapor)+vec3(1.,.25,.026)*pow(along,262.)*uLowSun*.86;
+          c+=vec3(.125,.044,.021)*haze*(.086+vapor)+vec3(1.,.215,.022)*pow(along,296.)*uLowSun*.62;
           gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

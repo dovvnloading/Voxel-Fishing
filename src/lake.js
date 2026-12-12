@@ -49,6 +49,7 @@ export function createLake(scene, mobile = false, groundHeight) {
   const seasonUniform=new THREE.Vector4(1,1,1,0),seasonTarget=new THREE.Vector4();
   water.material.uniforms.lakeBed={value:bedTexture};
   water.material.uniforms.uWaterSeason={value:seasonUniform};
+  water.material.uniforms.uBedRelief={value:true};
   water.material.fragmentShader=detailWaterShader(water.material.fragmentShader);
   // The sky and shore move slowly. Reusing the reflection on alternate frames
   // halves its scene cost while surface normals still animate every frame.
@@ -201,6 +202,7 @@ export function createLake(scene, mobile = false, groundHeight) {
     },
     setTarget(x,z){target.set(x,0,z);followRelease=false;releaseAge=10;},
     update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false,paused=false){
+      water.material.uniforms.uBedRelief.value=water.userData.reflectionInterval!==4;
       hookedFish.setDaylight(env.daylight);
       floatBand.material.emissiveIntensity=floatBandEmissiveIntensity(env.night);
       water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;

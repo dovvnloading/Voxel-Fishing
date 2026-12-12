@@ -85,8 +85,8 @@ export const SKY_FRAGMENT = `
     float night=uNight*uNight;
     vec3 col=mix(uHorizon,uZenith,altitude);
     float sunset=uTwilight*(1.-night);
-    vec3 dusk=mix(vec3(1.48,.435,.19),vec3(.32,.208,.338),smoothstep(.06,.248,y));
-    dusk=mix(dusk,vec3(.026,.114,.356),smoothstep(.184,.338,y));
+    vec3 dusk=mix(vec3(1.58,.345,.096),vec3(.286,.198,.347),smoothstep(.096,.229,y));
+    dusk=mix(dusk,vec3(.026,.117,.359),smoothstep(.164,.301,y));
     col=mix(col,dusk,sunset);
     // Deep zenith, luminous horizon, no global saturation filter.
     col*=1.-smoothstep(.08,.62,y)*(.13+.09*night);
@@ -98,9 +98,9 @@ export const SKY_FRAGMENT = `
     col+=vec3(.34,.115,.026)*warm*.66;
     col=mix(col,col+vec3(.095,.036,.065)*horizon,uTwilight*(1.-solar)*.52);
     float solarDisc=smoothstep(.99978,.99986,solar);
-    float aureole=pow(solar,24.)*.25+pow(solar,140.)*.53+pow(solar,840.)*.98+pow(solar,3300.)*.85;
-    col+=vec3(1.81,.32,.017)*aureole*sunset;
-    col+=vec3(6.,5.,2.1)*solarDisc*uDaylight;
+    float aureole=pow(solar,32.)*.118+pow(solar,142.)*.472+pow(solar,830.)*.68+pow(solar,3300.)*1.03;
+    col+=vec3(2.04,.388,.014)*aureole*sunset;
+    col+=vec3(8.,5.7,1.64)*solarDisc*uDaylight;
 
     // Stable, antialiased stars and a restrained diffuse galactic band.
     if(uNight>.015 && y>-.025){
@@ -154,7 +154,7 @@ export const SKY_FRAGMENT = `
       q+=vec2(uTime*.0030,uTime*.0011);
       float density=cloudDensity(q);
       // Convert density to optical depth instead of painting a flat mask.
-      float coverage=smoothstep(.539,.635,density);
+      float coverage=smoothstep(.55,.68,density);
       float optical=1.-exp(-coverage*1.27);
       float cloud=optical*cloudHorizon*(1.-smoothstep(.68,.97,y));
       if(cloud>.002){
@@ -169,7 +169,7 @@ export const SKY_FRAGMENT = `
         vec3 cloudColor=mix(shade,bright,silver);
         cloudColor+=uSun*(pow(solar,28.)*silver*.22+rim*.16)*uDaylight;
         cloudColor+=vec3(.17,.25,.40)*pow(lunar,18.)*silver*night*.27;
-        vec3 rose=mix(vec3(.376,.132,.15),vec3(2.48,.713,.171),silver);
+        vec3 rose=mix(vec3(.32,.109,.118),vec3(2.33,.61,.113),silver);
         cloudColor=mix(cloudColor,rose*(.66+.7*pow(solar,9.)),sunset);
         col=mix(col,cloudColor,cloud*(.87-night*.58)*(1.-smoothstep(.998,.99978,solar)));
       }

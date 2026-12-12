@@ -1,5 +1,11 @@
 # Stillwater — release review
 
+## Shore motion
+
+The visible production preview at Willow Pier used Gentle detail with Reduce motion off. I checked the canopy and flight against successive frames and saw no shader or JavaScript errors. Turning on Gentle for the first time caused a pause on this machine. That preset uses the lake bed texture and skips both per-pixel rock searches. Switching back to Beautiful restores the extra relief.
+
+The earlier lighting review on a separate save included a 0.76 kg Silver Bream caught and released at sunset, Pinehaven at noon and Moonfall Cove on a winter night. The final motion review covered Willow Pier. For a repeat check, watch the seeds at the ends of the reeds, the skiff at its mooring, and the loons taking turns to dive. Enter Scenic view to watch the shore while the fishing clock is paused. Reduce motion holds the plants and birds in place.
+
 ## Alpine lake and waterline
 
 [View the source still, art study and current gameplay captures](docs/production/alpine-lake.md). The local production preview used the original interface at normal gameplay settings. The review covered Willow Pier at sunset, Pinehaven in autumn daylight and Moonfall Cove on a winter night. A second pass checked the winter rock shelves at noon, the angler’s silhouette at Moonfall and the full sun on a 390 × 844 phone viewport.

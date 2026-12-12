@@ -120,57 +120,36 @@ export function applyRakingSun(mat,rakingSun,foliage,gain){
   mat.customProgramCacheKey=()=>cacheKey+'|sun-edge-'+gain;
 }
 
-// A spray's local X axis runs from the bole toward its outer needles.
-// Allow light through the exposed tips and leave the enclosed wood cool.
-// Use the same world direction for the direct and reflected view.
+// Foliage that faces the late sun transmits light through its outside
+// needles. Per-branch exposure darkens the collar beneath each skirt.
 export function applySpruceLight(material,direction,strength){
   const compile=material.onBeforeCompile,previous=material.customProgramCacheKey();
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     shader.uniforms.spraySun=direction;
     shader.uniforms.sprayStrength=strength;
-    shader.vertexShader='uniform vec3 spraySun; varying float sprayLight;\n'+shader.vertexShader.replace(
+    shader.vertexShader='uniform vec3 spraySun; attribute float tipExposure; varying vec4 spray;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`
         #include <begin_vertex>
         vec3 limb=normalize(instanceMatrix[0].xyz);
-        float facing=smoothstep(.02,.91,dot(limb,spraySun));
-        float exposure=smoothstep(1.48,3.17,instanceColor.g);
-        sprayLight=exposure*facing*(.63+.71*position.x+.37*position.y);`);
-    shader.fragmentShader='uniform float sprayStrength; varying float sprayLight;\n'+shader.fragmentShader.replace(
+        vec2 key=normalize(spraySun.xz);
+        vec2 side=vec2(-key.y,key.x);
+        vec2 towards=normalize(key*.247+side);
+        float sideLight=smoothstep(.09,.913,dot(limb.xz,towards));
+        float exposure=tipExposure*(.946+.307*position.x);
+        spray=vec4(sideLight*exposure,tipExposure,position.y+.5,position.x);`);
+    shader.fragmentShader='uniform float sprayStrength; varying vec4 spray;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
-        float needles=smoothstep(-.21,.82,transformDirectionByInverseViewMatrix(normal,viewMatrix).y);
-        outgoingLight+=vec3(1.81,.65,.071)*sprayLight*sprayStrength*(.38+needles);
+        float up=transformDirectionByInverseViewMatrix(normal,viewMatrix).y;
+        float cap=smoothstep(.73,.967,spray.z);
+        float needles=pow(max(spray.x,0.),3.1)*(.024+cap*.522+.144*max(0.,up));
+        float endCap=smoothstep(.314,.484,spray.w);
+        needles+=pow(max(spray.x,0.),3.76)*endCap*(.159+.84*cap+.379*spray.z);
+        outgoingLight*=vec3(1.09,1.02,.91)*(.8+.31*spray.y+.27*spray.z);
+        outgoingLight+=vec3(4.32,1.61,.032)*needles*sprayStrength;
         #include <opaque_fragment>`);
   };
   material.customProgramCacheKey=()=>previous+'|spruce-needles';
-}
-
-// A continuous field sampled in world space. Vertices at joints see
-// the same displacement, including where a reed changes material. Move
-// only the tips of woody sprays. Lily pads ride the passing wave vertically.
-export function applyBreeze(material,time,key){
-  const compile=material.onBeforeCompile,previous=material.customProgramCacheKey();
-  const crown=key==='spruce'||key==='aspen';
-  const water=key==='lily'||key==='petal';
-  material.onBeforeCompile=function(shader,renderer){
-    compile.call(this,shader,renderer);
-    shader.uniforms.lakeBreeze=time;
-    shader.vertexShader='uniform float lakeBreeze;\n'+shader.vertexShader.replace('#include <project_vertex>',`
-      #ifdef USE_INSTANCING
-        vec3 anchor=(instanceMatrix*vec4(transformed,1.)).xyz;
-        float airPhase=dot(anchor.xz,vec2(.63,.39));
-        float gust=sin(airPhase-lakeBreeze*1.31)+.38*sin(airPhase*1.86-lakeBreeze*2.44);
-        vec3 windOffset=vec3(.027,.008,-.015)*gust;
-        ${crown?'windOffset*=smoothstep(1.,12.,anchor.y)*2.42;':
-          water?'windOffset=vec3(0.,.012*gust,0.)*(1.-smoothstep(.16,.31,anchor.y));':
-          'windOffset*=smoothstep(.05,.96,anchor.y);'}
-        // The per-instance basis contains non-uniform scale.
-        mat3 axes=mat3(instanceMatrix);
-        transformed+=windOffset*axes/vec3(dot(axes[0],axes[0]),dot(axes[1],axes[1]),dot(axes[2],axes[2]));
-      #endif
-      #include <project_vertex>`);
-  };
-  material.customProgramCacheKey=()=>previous+'|breeze-'+(crown?'tree':water?'lake':'meadow');
 }
 
 // The lake is a horizontal plane; its animated waves perturb shading, not

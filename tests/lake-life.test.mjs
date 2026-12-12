@@ -4,6 +4,7 @@ import { Group, PerspectiveCamera, Vector3 } from 'three';
 import { SCENE_SPOTS } from '../src/composition.js';
 import { buildTerrain } from '../src/world/terrain.js';
 import { pools, loonPose, addLoons } from '../src/world/loons.js';
+import { growSpruce } from '../src/world/lakeside.js';
 import { buildTimberline } from '../src/landscape.js';
 import { dressAngler } from '../src/world/angler.js';
 import { createLakeFinish } from '../src/finish.js';
@@ -37,6 +38,19 @@ test('swimming pairs and wakes clear the bank and all manual casts throughout th
   }
 });
 
+test('loons dive in turn and return to the surface as the partner swims on',()=>{
+  const scene=new Group(),swim=addLoons(scene);
+  const [lead,partner]=scene.children.filter(node=>node.name==='Loon');
+  let submerged=false,surfaced=false;
+  for(let i=0;i<185;i++){
+    swim(.1,{season:'summer',daylight:1},false);
+    if(lead.position.y<-.8)submerged=true;
+    if(submerged&&lead.position.y>-.05)surfaced=true;
+    assert.ok(Math.max(lead.position.y,partner.position.y)>-.05);
+  }
+  assert.ok(submerged&&surfaced);
+});
+
 test('motion freeze holds the swimming pose and wake while daylight and seasons still change',()=>{
   const group=new Group(),swim=addLoons(group);
   const bird=group.getObjectByName('Loon'),wake=group.getObjectByName('Loon wake');
@@ -53,6 +67,43 @@ test('motion freeze holds the swimming pose and wake while daylight and seasons 
   assert.ok(group.children.every(node=>node.visible));
   assert.ok(!bird.position.equals(position));
   assert.ok(buffer.version>version);
+});
+
+test('spruce tiers taper, carry snow on the branches and expose only their outer tips',()=>{
+  function plant(seed,height=1,x=0,y=0,z=0){
+    const parts=[];
+    growSpruce((kind,px,py,pz,w,h,d,tint,yaw,tilt,post,tip)=>{
+      parts.push({kind,x:(px-x)/height,y:(py-y)/height,z:(pz-z)/height,
+        width:w/height,height:h/height,depth:d/height,tint,yaw,tilt,tip});
+    },x,y,z,height,seed);
+    return parts;
+  }
+  const tree=plant(0);
+  assert.deepEqual(tree,plant(0));
+  assert.notDeepEqual(tree,plant(1));
+  const island=plant(0,12.57,-31.8,2.9,-54.7);
+  assert.equal(tree.length,island.length);
+  for(const [i,part] of tree.entries()){
+    for(const k of ['x','y','z','width','height','depth']){
+      assert.ok(Math.abs(part[k]-island[i][k])<1e-12);
+    }
+    assert.ok(part.width>0&&part.depth>0&&part.height>0);
+    if(part.kind==='snow'){
+      const limb=tree[i-1];
+      assert.equal(limb.kind,'spruce');
+      assert.equal(part.x,limb.x);
+      assert.equal(part.z,limb.z);
+      assert.ok(part.y>limb.y&&part.y-limb.y<(limb.height+part.height)/2);
+    }
+  }
+  const sprays=tree.filter(p=>p.kind==='spruce');
+  assert.ok(sprays.every(p=>p.tip>=0&&p.tip<=1));
+  const collars=sprays.filter(p=>p.tip===0);
+  assert.ok(collars.length>1&&collars.every(p=>p.x===0&&p.z===0));
+  assert.ok(collars.at(-1).width<collars[0].width);
+  const tips=sprays.filter(p=>p.tip===1);
+  assert.ok(tips.length>collars.length&&tips.every(p=>Math.hypot(p.x,p.z)>0));
+  assert.ok(tree.some(p=>p.kind==='snow'));
 });
 
 test('timberline crowns grow out of the source slope with a repeatable canopy',()=>{

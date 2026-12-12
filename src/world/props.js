@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { anchored, MOORING } from './motion.js';
 import { tagShadowBoxes, tagShadowProp } from './shadow-casters.js';
 
 // Three raised strands share one tube. Arc-length UVs keep the pitch
@@ -101,6 +102,8 @@ export function buildBoat(box,rope) {
   box=tagShadowBoxes(box,'structure');
   // A little clinker-built rowboat sits just clear of the cottage bank.
   const boatX = -19.83, boatZ = 3.43;
+  const fixed=box;
+  box=anchored(fixed,boatX+.68,.64,boatZ-.9,MOORING);
   const hullWidths = [.43, .92, 1.43, 1.74, 1.81, 1.78, 1.58, 1.26];
   for (let i = 0; i < hullWidths.length; i++) {
     const z = boatZ - 2.15 + i * .57;
@@ -126,5 +129,5 @@ export function buildBoat(box,rope) {
   box('woodLight', boatX - .92, .8, boatZ - 1.15, .36, .065, .92, 1.06, .55);
   box('woodLight', boatX + .76, .8, boatZ + 1.62, .24, .1, .11, 1, .55);
   rope([[boatX + .68, .64, boatZ - .9], [boatX-1.7, .37, boatZ-.42], [-26.9, 1.46, 4.1]], .048);
-  box('woodDark',-26.9,.4,4.1,.26,2.66,.26);
+  fixed('woodDark',-26.9,.4,4.1,.26,2.66,.26);
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gustShader } from './world/motion.js';
 import { AERIAL_PERSPECTIVE, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { treeCrownVariation, installAlderVariation } from './broadleaf.js';
 import { selectFoliageLOD, installFoliageView } from './landscape.js';
@@ -202,6 +203,7 @@ function buildEnvelope(radii,spec,sides,bands){
 }
 
 const vertexShader=`
+  ${gustShader}
   varying vec3 startPoint,rayVector;
   flat varying mat4 treeToClip;
   flat varying vec3 localSun;
@@ -210,6 +212,9 @@ const vertexShader=`
   uniform vec3 sunDirection;
   void main(){
     mat4 tree=modelMatrix*instanceMatrix;
+    // Shear about the planted base in both the ray and shadow passes.
+    float lean=lakeWind(tree[3].xz,lakeBreeze)*.043*tree[1].y;
+    tree[1].xz+=vec2(lean,-.41*lean);
     mat4 viewTree=viewMatrix*tree;
     treeToClip=projectionMatrix*viewTree;
     startPoint=position;
@@ -366,6 +371,7 @@ export function createConiferForest(group,surfaces={}){
   const localCamera=new THREE.Vector3();
   installAlderVariation(group);
   const environment={
+    lakeBreeze:{value:0},
     amber:{value:0},winter:{value:0},daylight:{value:1},sunDirection:{value:new THREE.Vector3(-.4,.6,-.7).normalize()},
     lightColor:{value:new THREE.Color('#ffc17b')},tipColor:{value:new THREE.Color('#81944d')},
     uAirColor:{value:new THREE.Color('#90a8bd')},uAirDensity:{value:CLEAR_AIR_DENSITY}
@@ -472,7 +478,8 @@ export function createConiferForest(group,surfaces={}){
     environment.winter.value=season==='winter'?1:0;
     environment.tipColor.value.set(({spring:'#92a759',summer:'#427761',autumn:'#8e9856',winter:'#536e62'})[season]||'#82974f');
   }
-  function update(light){
+  function update(light,time=0){
+    environment.lakeBreeze.value=time;
     environment.uAirColor.value.copy(light.fog);
     environment.uAirDensity.value=light.airDensity;
     if(light.sunDirection)environment.sunDirection.value.copy(light.sunDirection);

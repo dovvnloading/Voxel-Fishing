@@ -46,6 +46,12 @@ test('real world changes shadow casters by tier and spot, but restores every hig
   const scene=new THREE.Scene(),world=buildWorld(scene,{},prepareWorldGeometry());
   const {group,player,spots}=world;
   const high=capture(group),highIds=identities(high),actor=playerShadows(player);
+  const spruce=group.getObjectByName('Landscape / spruce');
+  const exposure=spruce.geometry.getAttribute('tipExposure');
+  assert.equal(exposure.count,spruce.count);
+  assert.ok(exposure.isInstancedBufferAttribute);
+  assert.ok(exposure.array.includes(0)&&exposure.array.includes(1));
+  assert.equal(group.getObjectByName('Landscape / grass').geometry.getAttribute('tipExposure'),undefined);
   const ropes=group.children.filter(mesh=>mesh.geometry?.type==='TubeGeometry');
   assert.ok(ropes.length>1&&ropes.every(mesh=>mesh.castShadow));
   const controller=createShadowCasterController(group);

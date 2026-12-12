@@ -6,7 +6,8 @@ import { reelSpeed } from './fight.js';
 import { buildRidgeData, createMountainBackdrop, RIDGES } from './landscape.js';
 import { prepareConifers } from './forest.js';
 import { buildAlderSpray } from './broadleaf.js';
-import { applyBreeze, applyRakingSun, applySpruceLight, cladTimber, applyWaterline, createWaterlineState, applyFaceSnow, createFaceSnowState } from './surfaces.js';
+import { addPivots, applyBreeze } from './world/motion.js';
+import { applyRakingSun, applySpruceLight, cladTimber, applyWaterline, createWaterlineState, applyFaceSnow, createFaceSnowState } from './surfaces.js';
 import { createShoreDetail } from './shore-detail.js';
 import { addLoons } from './world/loons.js';
 import { dressAngler } from './world/angler.js';
@@ -66,7 +67,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   makeMat('brass','#ffb54d',{roughness:.36,metalness:.38});
   makeMat('enamel','#fff1cb');
   makeMat('aspen','#ffac1d',{emissive:'#a43c03',emissiveIntensity:.17});
-  makeMat('spruce','#45715b');
+  makeMat('spruce','#385b44');
   makeMat('foxglove','#cb75ee');
   makeMat('lantern', '#ffdda0', { emissive: '#ff992a', emissiveIntensity: 2.2, roughness: 0.4 });
   for (const [key,tint] of Object.entries({wood:'#e4d1ab',woodLight:'#fff0cc',woodDark:'#a58c71',bark:'#8e816c'})) {
@@ -83,15 +84,14 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const rakingSun={value:0},spraySun={value:new THREE.Vector3()};
   applySpruceLight(materials.spruce,spraySun,rakingSun);
   for(const key of ['spruce','aspen','grass','grassLight','lily','moss']){
-    applyRakingSun(materials[key],rakingSun,true,key==='aspen' ? .57 : key==='spruce' ? .18 : .41);
+    applyRakingSun(materials[key],rakingSun,true,key==='aspen' ? .57 : key==='spruce' ? .06 : .41);
   }
-  for(const key of ['cord','reed','wood','woodDark','woodLight','roof']){
-    applyRakingSun(materials[key],rakingSun,false,.26);
+  for(const key of ['cord','reed','wood','woodDark','woodLight','roof','stone','stoneDark']){
+    applyRakingSun(materials[key],rakingSun,false,key.startsWith('stone') ? .49 : .26);
   }
   const breeze={value:0};
-  for(const key of ['aspen','spruce','grass','grassLight','foxglove','flower','petal','lily']){
-    applyBreeze(materials[key],breeze,key);
-  }
+  const windDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+  applyBreeze(windDepth,breeze);
   for(const name of ['stone','stoneDark'])applyWaterline(materials[name],waterline);
   applyWaterline(materials.woodDark,waterline,true);
 
@@ -112,11 +112,11 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   for(const key of ['wood','woodLight','woodDark','bark','far_bark'])
     applyFaceSnow(materials[key],faceSnow,.85);
 
-  function box(key, x, y, z, sx, sy, sz, variation = 1, ry = 0, tilt = 0, waterlinePost = false) {
-    batches.get(key).push({ x, y, z, sx, sy, sz, variation, ry, tilt, waterlinePost });
+  function box(key, x, y, z, sx, sy, sz, variation = 1, ry = 0, tilt = 0, waterlinePost = false, tipExposure = 0, root) {
+    batches.get(key).push({ x, y, z, sx, sy, sz, variation, ry, tilt, waterlinePost, tipExposure, root });
   }
 
-  const { groundHeight, land, bankCells, bankStep, bank } = buildTerrain(group,box,surfaces,initialSeason,waterline);
+  const { groundHeight, land, bankCells, bankStep, bank } = buildTerrain(group,box,surfaces,initialSeason,waterline,breeze);
   const forest = placeForest(group,surfaces,box,farKeys,groundHeight,land,bankStep);
   const mountains = createMountainBackdrop(group,surfaces,ridgeData);
 
@@ -135,7 +135,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const setHalo=createLampHalos(group,lanternPositions,{cabinX,cabinY,cabinZ});
   placeLowVegetation(box,groundHeight);
 
-  const shoreDetail=createShoreDetail(group,bankCells,bankStep,-124,-112,detailDocks,{x:cabinX,z:cabinZ},initialSeason);
+  const shoreDetail=createShoreDetail(group,bankCells,bankStep,-124,-112,detailDocks,{x:cabinX,z:cabinZ},initialSeason,breeze);
 
   // Static scenery is uploaded once. Seasonal recoloring never rebuilds it.
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -162,12 +162,21 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const staticMeshes = {};
   for (const [key, entries] of batches) {
     if (!entries.length) continue;
-    // Only this batch needs an extra per-instance shading attribute. Keep
-    // the original positions, indices, transforms and draw call intact.
-    const geo=key==='woodDark'?boxGeo.clone():shapes[key]||boxGeo;
+    // Give per-instance masks their own geometry so the other batches
+    // sharing boxGeo do not inherit a buffer with the wrong instance count.
+    const moving=entries.some(b=>b.root);
+    const shape=shapes[key]||boxGeo;
+    const geo=moving||key==='woodDark'||key==='spruce'?shape.clone():shape;
+    if(moving){
+      addPivots(geo,entries);
+      applyBreeze(materials[key],breeze);
+    }
+    if(key==='spruce')geo.setAttribute('tipExposure',new THREE.InstancedBufferAttribute(
+      Float32Array.from(entries,b=>b.tipExposure),1));
     if(key==='woodDark')geo.setAttribute('waterlinePost',new THREE.InstancedBufferAttribute(
       Float32Array.from(entries,b=>b.waterlinePost?1:0),1));
     const mesh=new THREE.InstancedMesh(geo,materials[key],entries.length);
+    if(moving)mesh.customDepthMaterial=windDepth;
     mesh.name = `Landscape / ${key}`;
     for (let i = 0; i < entries.length; i++) {
       const b = entries[i];
@@ -282,7 +291,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const swimLoons=addLoons(group);
   swimLoons(0,{season:initialSeason},true);
 
-  // Slow gulls above the far tree line.
+  // The flock banks at each turn with alternating bursts of flight and gliding.
   const birds = [];
   const birdMat = new THREE.MeshBasicMaterial({ color: '#25202b' });
   for (let i = 0; i < 5; i++) {
@@ -312,7 +321,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     for(const [key,far] of Object.entries(farKeys)) materials[far].color.copy(materials[key].color).multiplyScalar(key==='snow'?1:.60);
     for(const name of ['leaf','leafLight','far_leaf','far_leafLight','grass','grassLight'])if(staticMeshes[name])staticMeshes[name].visible=season!=='winter';
     materials.aspen.color.set(({spring:'#ffbbbc',summer:'#ffa210',autumn:'#fe621b',winter:'#b1ceda'})[season]);
-    materials.aspen.emissiveIntensity=season==='winter'?0:.14;
+    materials.aspen.emissiveIntensity=season==='winter'?0:.27;
     staticMeshes.foxglove.visible=season!=='winter';
     roofSnow.visible = season === 'winter';
     if (staticMeshes.snow) staticMeshes.snow.visible = season === 'winter';
@@ -337,12 +346,12 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   function update(t, dt, env = {}, state = {}, target, reducedMotion=false, paused=false) {
     if (env.season && env.season !== currentSeason) setSeason(env.season);
     faceSnow.update(dt);
-    swimLoons(dt,env,paused||reducedMotion);
-    mountains.update(env);forest.update(env);
+    if(!reducedMotion)breeze.value+=dt*(.65+(env.wind??.35));
+    swimLoons(dt,env,reducedMotion);
+    mountains.update(env);forest.update(env,breeze.value);
     const night = env.night ?? (1 - (env.daylight ?? 1));
     const glow = Math.max((env.twilight??0)*.73,THREE.MathUtils.smoothstep(night, .12, .9));
     setHalo(.16+glow*1.65);
-    if(!paused&&!reducedMotion)breeze.value+=dt*(.85+(env.wind??.35));
     rakingSun.value=(env.twilight??0)*(env.daylight??1);
     if(env.sunDirection)spraySun.value.copy(env.sunDirection);
     for (const light of lanterns) light.intensity = 4 + glow * 17 + night*26 + Math.sin(t * 3.7 + light.position.x) * .6;
@@ -407,12 +416,18 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     }
     fireflyGeometry.attributes.position.needsUpdate = true;
     birds.forEach(({ bird, left, right, phase }) => {
-      const a = t * .036 + Math.abs(phase-3.2)*.152;
-      bird.position.set(-74+25*Math.sin(a), 31.8 + Math.sin(a * 3.7) * 1.6 + phase*.33, -59 + Math.cos(a) * 11-phase*2.29);
-      bird.rotation.y = .77-a;
-      bird.scale.setScalar(1.39);
-      left.rotation.z = Math.sin(t * 3.6 + phase) * .27-.19;
-      right.rotation.z = -left.rotation.z;
+      const clock=breeze.value,a=clock*.138+Math.abs(phase-3.2)*.152;
+      const glide=THREE.MathUtils.smoothstep(Math.sin(clock*1.31+phase*.24),-.36,.47);
+      const beat=clock*9.35+phase;
+      bird.position.set(-74+32*Math.sin(a),31.8+Math.sin(a*3.7)*2.3+phase*.33+.12*glide*Math.cos(beat),
+        -59+Math.cos(a)*17-phase*2.29);
+      bird.rotation.set(0,Math.atan2(-32*Math.cos(a),17*Math.sin(a)),.39*Math.sin(a),'YXZ');
+      bird.scale.setScalar(1.56);
+      const sweep=.24+glide*.61*Math.sin(beat);
+      left.rotation.z=-sweep;
+      right.rotation.z=sweep;
+      left.position.set(-.35*Math.cos(sweep),.03+.35*Math.sin(sweep),0);
+      right.position.set(-left.position.x,left.position.y,0);
       bird.visible = night < .8;
     });
   }

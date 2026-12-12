@@ -47,16 +47,16 @@ export function createLakeFinish(composer,camera,quality) {
           vec3 p=eye+ray*(49.+reach*(float(i)+.5)*.2);
           float eddy=sin(dot(p.xz,vec2(.164,-.064))+air.z*.075)
                     +.45*sin(dot(p.xz,vec2(.108,.178))-air.z*.123);
-          float h=p.y-4.7-eddy*1.47;
+          float h=p.y-3.87-eddy*1.12;
           // Low ribbons hug the cold lake, and a lifted bank of cloud
           // catches the light between the nearer firs and the foothills.
-          float valley=smoothstep(82.,159.,distance(eye,p));
-          optical+=exp(-abs(h-17.-eddy*2.)*.17)*valley*2.63;
-          optical+=exp(-abs(h)*.42)*(.77+eddy*.155);
+          float valley=smoothstep(92.,158.,distance(eye,p));
+          optical+=exp(-abs(h-19.-eddy*1.63)*.34)*valley*1.97;
+          optical+=exp(-abs(h)*.58)*(.91+eddy*.17);
         }
-        float haze=min(.41,optical*reach*.00058);
+        float haze=min(.36,optical*reach*.00049);
         vec3 vapor=mix(vec3(.03,.071,.137),vec3(.48,.614,.695),air.x);
-        vapor=mix(vapor,vec3(.98,.48,.237),air.y);
+        vapor=mix(vapor,vec3(1.,.437,.202),air.y);
         return mix(color,vapor,haze);
       }
       // Short radial samples of the real depth silhouette. Only clear
@@ -71,7 +71,7 @@ export function createLakeFinish(composer,camera,quality) {
           vec2 tap=vUv+toLight*t*.81;
           sum+=smoothstep(.9996,.99998,textureLod(depthMap,tap,0.).x)*(1.-t*.68);
         }
-        return glow*sum*.126*lightShaft.w*smoothstep(39.,122.,d);
+        return glow*sum*.069*lightShaft.w*smoothstep(39.,122.,d);
       }
       void main(){
         vec2 texel=1./vec2(textureSize(tDiffuse,0));
@@ -99,7 +99,7 @@ export function createLakeFinish(composer,camera,quality) {
         }
         if(quality>.1&&d>49.)color=lakeMist(color,d);
         if(quality>.5&&lightShaft.w>.005){
-          color+=vec3(.59,.214,.062)*shafts(d);
+          color+=vec3(.83,.237,.034)*shafts(d);
         }
         vec2 c=vUv-.5;
         float edge=1.-.61*dot(c,c);

@@ -19,7 +19,7 @@ export const noise = (x, z) => {
 
 export const CELL = 3.6;
 
-export function buildTerrain(group,box,surfaces,initialSeason,waterline) {
+export function buildTerrain(group,box,surfaces,initialSeason,waterline,breeze) {
   registerShadowBoxes(group,box);
   box=tagShadowBoxes(box,'rock');
   // A gently scalloped basin, a wooded headland, and a tiny outlying island.
@@ -115,7 +115,7 @@ export function buildTerrain(group,box,surfaces,initialSeason,waterline) {
   const pinehaven=buildPinehavenRockSites(bankCells,bankStep);
   emitPinehavenParts(box,buildPinehavenRockParts(pinehaven,groundHeight));
   const bank=createBankMesh(group,bankCells,bankStep,-124,-112,surfaces,initialSeason,waterline);
-  const willow=createWillowReeds(group,bankCells,bankStep,-124,-112,groundHeight,initialSeason);
+  const willow=createWillowReeds(group,bankCells,bankStep,-124,-112,groundHeight,initialSeason,breeze);
   // The bank is already part of the world's seasonal lifecycle. Compose the
   // local shoreline controller here, without changing world.js or bank.js.
   return { groundHeight, land, bankCells, bankStep, bank:{

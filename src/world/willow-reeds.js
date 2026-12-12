@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyBreeze } from './motion.js';
 import { SCENE_SPOTS } from '../composition.js';
 import { planCastTargets } from '../angling.js';
 
@@ -158,7 +159,7 @@ export function buildWillowReedParts(sites,season='summer'){
   return parts;
 }
 
-export function createWillowReeds(group,cells,step,originX,originZ,groundHeight,initialSeason='summer'){
+export function createWillowReeds(group,cells,step,originX,originZ,groundHeight,initialSeason='summer',breeze={value:0}){
   const sites=buildWillowReedSites(cells,step,originX,originZ,groundHeight);
   if(!sites.length)return {setSeason(){}};
   // Merge all stalks, blades, heads and snow caps into one instanced draw,
@@ -166,6 +167,9 @@ export function createWillowReeds(group,cells,step,originX,originZ,groundHeight,
   const geometry=new THREE.BoxGeometry(1,1,1);
   const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1});
   const mesh=new THREE.InstancedMesh(geometry,material,sites.length*REED_PARTS_PER_SITE.summer);
+  const roots=new THREE.InstancedBufferAttribute(new Float32Array(mesh.count*4),4);
+  geometry.setAttribute('bendRoot',roots);
+  applyBreeze(material,breeze);
   mesh.name=WILLOW_REED_BATCH;
   mesh.castShadow=false;mesh.receiveShadow=true;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -179,11 +183,14 @@ export function createWillowReeds(group,cells,step,originX,originZ,groundHeight,
     mesh.count=parts.length;
     for(let i=0;i<parts.length;i++){
       const p=parts[i];
+      const base=sites[Math.floor(i/REED_PARTS_PER_SITE[season])];
+      roots.setXYZW(i,base.x,base.y,base.z,-3.6);
       dummy.position.set(p.x,p.y,p.z);dummy.scale.set(p.sx,p.sy,p.sz);
       dummy.rotation.set(0,p.yaw,p.tilt,'YXZ');dummy.updateMatrix();
       mesh.setMatrixAt(i,dummy.matrix);
       mesh.setColorAt(i,color.set(PALETTES[season][p.role]).multiplyScalar(p.tone));
     }
+    roots.needsUpdate=true;
     mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
     mesh.computeBoundingBox();mesh.computeBoundingSphere();
   }

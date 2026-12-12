@@ -2,6 +2,10 @@
 
 Willow Pier is the opening view. The player should be able to follow the planks to the angler and pick out the float in the reflected sunlight. The cabin, skiff and distant landing give the shoreline scale. The camera keeps the water clear of controls, with a separate field desk on desktop and a lower deck on phones.
 
+## Watching the shore
+
+The captures below document the earlier alpine pass. In the current build, turn off **Reduce motion** in Settings and watch the spruces, cattails, floating leaves and moored skiff at Willow Pier. Gentle detail keeps those animations and uses simpler submerged stones. Beautiful adds the refracted rock relief and depth effects.
+
 ## Matched views
 
 | Before | Art direction | Playable build |

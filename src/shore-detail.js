@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyBreeze, addPivots } from './world/motion.js';
 
 // Human-scale accents on the rendered bank and authored docks. Pure, salted
 // placement uses its own deterministic stream, not fishing randomness.
@@ -252,19 +253,26 @@ export function buildDockDetail(docks){
  return pieces;
 }
 
-export function createShoreDetail(group,cells,step,originX,originZ,docks,cabin,initialSeason='summer'){
+export function createShoreDetail(group,cells,step,originX,originZ,docks,cabin,initialSeason='summer',breeze={value:0}){
  const sites=buildShoreDetail(cells,step,originX,originZ,docks,cabin),buckets=new Map();
  function append(region,layer,p){
   const key=`${region}/${layer}`;
   if(!buckets.has(key))buckets.set(key,{layer,parts:[]});
   buckets.get(key).parts.push(p);
  }
- for(const site of sites)for(const p of site.parts)append(site.region,PERSISTENT.includes(p.role)?'dry':'soft',p);
+ for(const site of sites){
+  const root=[site.x,site.y,site.z,-1.02];
+  for(const p of site.parts)append(site.region,PERSISTENT.includes(p.role)?'dry':'soft',{...p,root});
+ }
  for(const p of buildDockDetail(docks))append(p.region,'timber',p);
  const geometry=new THREE.BoxGeometry(1,1,1),material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.97});
+ const plants=material.clone();
+ applyBreeze(plants,breeze);
  const dummy=new THREE.Object3D(),color=new THREE.Color(),meshes=[];
  for(const [key,{layer,parts}] of buckets){
-  const mesh=new THREE.InstancedMesh(geometry,material,parts.length);
+  const planted=layer!=='timber',shape=planted?geometry.clone():geometry;
+  if(planted)addPivots(shape,parts);
+  const mesh=new THREE.InstancedMesh(shape,planted?plants:material,parts.length);
   mesh.name=`Shore detail / ${key}`;
   for(let i=0;i<parts.length;i++){
    const p=parts[i];
