@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAudio} from '../src/audio.js';
+import bank from '../src/foley-cues.json' with {type:'json'};
 
 // Record graph connections and AudioParam automation, without a browser,
 // a sound device, timers on the audio clock, or network/recording reads.
@@ -663,4 +664,83 @@ test('pausing during score and shoreline crossfades removes both tails',async t=
   document.setHidden(false);
   await flush();
   assertPlaying(ctx,media,'porch-radio');
+});
+
+test('nibble is a soft recorded tick distinct from the bite on the interaction bus',async t=>{
+  const {audio,ctx}=await fixture(t);
+  const {interaction}=graph(ctx);
+  audio.event('nibble',{strength:.4});
+  audio.event('bite');
+  const [nibble,bite]=foleySources(ctx);
+  assert.equal(foleySources(ctx).length,2);
+  const cueTimes=name=>bank.cues[name][0].map(samples=>samples/bank.rate);
+  assert.deepEqual(nibble.starts[0].slice(1),cueTimes('nibble'));
+  assert.deepEqual(bite.starts[0].slice(1),cueTimes('bite'));
+  assert.notDeepEqual(nibble.starts[0].slice(1),bite.starts[0].slice(1));
+  assert.ok(nibble.outputs[0].gain.value<bite.outputs[0].gain.value*.5);
+  for(const source of [nibble,bite])assert.equal(pathFrom(source)[3],interaction);
+  assert.equal(ctx.nodes.filter(n=>n.kind==='oscillator').length,0);
+});
+
+test('reel cadence and playback rate follow the crank speed and stay bounded',async t=>{
+  const {audio,ctx}=await fixture(t);
+  const {interaction}=graph(ctx);
+  const measure=(tension,start)=>{
+    const before=foleySources(ctx).length;
+    // Drive the actual event path with a fake clock, not real timers.
+    for(let ms=0;ms<=1000;ms++){
+      ctx.currentTime=start+ms/1000;
+      audio.event('reel',{tension});
+      audio.event('reel',{tension}); // never emit twice at the same time
+    }
+    const clicks=foleySources(ctx).slice(before);
+    assert.ok(clicks.length>0);
+    const minInterval=Math.PI/32, maxInterval=Math.PI/20+.00101;
+    for(let i=0;i<clicks.length;i++){
+      const click=clicks[i];
+      assert.equal(pathFrom(click)[3],interaction);
+      assert.ok(click.playbackRate.value>=1.005 && click.playbackRate.value<=1.08);
+      if(i){
+        const interval=click.starts[0][0]-clicks[i-1].starts[0][0];
+        assert.ok(interval>=minInterval && interval<=maxInterval,'bounded tooth interval');
+      }
+    }
+    const speed=5+3*(Number.isFinite(tension)?Math.max(0,Math.min(1,tension)):0);
+    const expectedInterval=Math.PI*.25/speed;
+    for(let i=1;i<clicks.length;i++){
+      const interval=clicks[i].starts[0][0]-clicks[i-1].starts[0][0];
+      assert.ok(interval>=expectedInterval-1e-9 && interval<=expectedInterval+.00101,'eight teeth per revolution');
+    }
+    for(const click of clicks)assert.equal(click.playbackRate.value,.88+speed*.025);
+    return {count:clicks.length,rate:clicks[0].playbackRate.value};
+  };
+  const slow=measure(0,10),medium=measure(.5,13),fast=measure(1,16);
+  assert.ok(slow.count<medium.count && medium.count<fast.count);
+  assert.ok(slow.rate<medium.rate && medium.rate<fast.rate);
+  assert.deepEqual(measure(-1000,19),slow);
+  assert.deepEqual(measure(1000,22),fast);
+  assert.deepEqual(measure(NaN,25),slow);
+  assert.deepEqual(measure(Infinity,28),slow);
+  assert.deepEqual(measure(undefined,31),slow);
+
+  const before=foleySources(ctx).length;
+  ctx.currentTime=100;
+  audio.event('reel',{tension:1});
+  assert.equal(foleySources(ctx).length,before+1,'no catch-up burst after a gap');
+  assert.equal(ctx.nodes.filter(n=>n.kind==='oscillator').length,0);
+});
+
+test('nibble, bite and reel have no synthetic fallback or queued replay while the bank loads',async t=>{
+  const pending=deferred();
+  const {audio,ctx}=await fixture(t,{},true,{
+    bytes:url=>url.includes('lake-foley')?pending.promise:Uint8Array.of(2).buffer,
+  });
+  for(const name of ['nibble','bite','reel'])audio.event(name);
+  assert.equal(foleySources(ctx).length,0);
+  assert.equal(ctx.nodes.filter(n=>n.kind==='oscillator').length,0);
+  pending.resolve(Uint8Array.of(1).buffer);
+  await flush();
+  assert.equal(foleySources(ctx).length,0,'no late replay of missed cues');
+  for(const name of ['nibble','bite','reel'])audio.event(name);
+  assert.equal(foleySources(ctx).length,3,'fresh events use the ready bank');
 });
