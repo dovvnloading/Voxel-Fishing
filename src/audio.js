@@ -1,8 +1,9 @@
 import { createFoley } from './foley.js';
+import { createSeededRandom } from './review-seed.js';
 import { bedFor, createBedPlayer, createMusicDucker, createScorePlayer, scoreId, SCORE_LEVELS } from './soundtrack.js';
 
 /** Quiet, self-contained lake ambience. Audio starts only after unlock(). */
-export function createAudio({ enabled: initialEnabled = true, volume: initialVolume = .55, music = 'docklight', musicLevel = 'standard' } = {}) {
+export function createAudio({ enabled: initialEnabled = true, volume: initialVolume = .55, music = 'docklight', musicLevel = 'standard', audioSeed = 0x41554449 } = {}) {
   let enabled = Boolean(initialEnabled);
   let volume = Math.max(0, Math.min(1, initialVolume));
   let context = null;
@@ -10,7 +11,10 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
   let scorePlayer, bedPlayer;
   let selection = scoreId(music);
   let balance = Object.hasOwn(SCORE_LEVELS, musicLevel) ? musicLevel : 'standard';
-  const foley = createFoley();
+  // Audio has its own reproducible streams. Do not seed from Math.random:
+  // normal (non-review) gameplay also uses that global stream.
+  const random = createSeededRandom(audioSeed);
+  const foley = createFoley({seed:(audioSeed ^ 0x464f4c59) >>> 0});
   let preparing;
   // User intent, document visibility and the browser's audio clock are
   // independent. Only the running phase is allowed to emit gameplay audio.
@@ -36,7 +40,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     const data = buffer.getChannelData(0);
     let smooth = 0;
     for (let i = 0; i < data.length; i++) {
-      smooth = (smooth + (Math.random() * 2 - 1) * .025) / 1.025;
+      smooth = (smooth + (random() * 2 - 1) * .025) / 1.025;
       data[i] = smooth * 5.2;
     }
     return buffer;
@@ -55,7 +59,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     const panner = context.createStereoPanner();
     panner.pan.value = pan;
     source.connect(filter).connect(level).connect(panner).connect(ambientBus);
-    source.start(0, Math.random() * 4);
+    source.start(0, random() * 4);
     continuous.push(source);
     return level;
   }
@@ -303,7 +307,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     envelope.gain.linearRampToValueAtTime(gain, start + .025);
     envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
     source.connect(filter).connect(envelope).connect(interactionBus);
-    source.start(start, Math.random() * 4);
+    source.start(start, random() * 4);
     source.stop(start + duration + .03);
     track(source, filter, envelope);
   }
@@ -395,7 +399,9 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         if(now-lastReel<Math.PI*.25/angularSpeed)return;
         // Both recorded and fallback ticks consume the same cadence slot.
         lastReel=now;
-        if(!foley.play('reel',interactionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025)){
+        // Allow subtle take pitch variation without exceeding WP-2.8's
+        // established playback-rate range at either tension extreme.
+        if(!foley.play('reel',interactionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025,1.005,1.08)){
           tone(145,.036,.028,0,92,'triangle',pan*.46);
         }
       }else if(name==='splash' || name==='release'){
@@ -449,10 +455,10 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       windGain.gain.setTargetAtTime(wind*bedFill,now,.7);
       waterGain.gain.setTargetAtTime((.075 + Math.sin(time * .65) * .025 + Math.sin(time * .23) * .012)*bedFill,now,.4);
       if (time > nextBird) {
-        nextBird = time + 10 + Math.random() * 17;
+        nextBird = time + 10 + random() * 17;
         if (night < .5 && !winter) {
-          const pan = Math.random() * 1.4 - .7;
-          foley.play('songbird',ambientBus,.23,pan,.96+Math.random()*.07);
+          const pan = random() * 1.4 - .7;
+          foley.play('songbird',ambientBus,.23,pan,.96+random()*.07);
         } else if (night >= .5 && !winter) {
           foley.play('night-owl',ambientBus,.21,-.65);
         }

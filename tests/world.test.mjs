@@ -10,21 +10,38 @@ import { buildDocks } from '../src/world/docks.js';
 import { WILLOW_REED_BATCH, REED_RADIUS, CAST_CLEARANCE, MAX_WILLOW_REED_SITES,
   REED_PARTS_PER_SITE, buildWillowReedSites, buildWillowReedParts } from '../src/world/willow-reeds.js';
 import { lightingAt } from '../src/atmosphere.js';
+import { placeForest } from '../src/world/placement.js';
+import { buildPinehavenRootSites, buildPinehavenRootParts, buildPinehavenRockSites,
+  buildPinehavenRockParts, pinehavenCanopyWeight, PINEHAVEN_CLEARANCE } from '../src/world/pinehaven.js';
+import { CONIFER_VARIANTS } from '../src/forest.js';
+import { treeCrownVariation } from '../src/broadleaf.js';
 import { selectFoliageLOD } from '../src/landscape.js';
 
 // WP-3.8 adds precisely eight weathered cedar ends and two repair nails to the
-// existing material batches. No other counts or bounds are exempted.
+// existing material batches. No other dock counts or bounds are exempted.
 const dockAdditions=new Map([['Landscape / woodDark',8],['Landscape / metal',2]]);
 const willowSiteCount=14;
 const willowPartsPerSite={spring:10,summer:10,autumn:6,winter:4};
+// WP-3.9: two nine-part root fans and five rock pockets (18 pieces).
+// Subtract only their known material counts/triangle costs; retain bounds.
+const pinehavenAdditions=new Map([
+  ['Landscape / bark',{count:18,triangles:216}],
+  ['Landscape / stone',{count:12,triangles:240}],
+  ['Landscape / stoneDark',{count:6,triangles:120}]
+]);
 
 function originalBatch(b){
   const extra=dockAdditions.get(b.key)||0;
-  return {...b,count:b.count-extra,triangles:b.triangles-12*extra};
+  const pine=pinehavenAdditions.get(b.key);
+  return {...b,count:b.count-extra-(pine?.count||0),triangles:b.triangles-12*extra-(pine?.triangles||0)};
 }
 function willowTriangles(mesh){
   if(!mesh.isInstancedMesh)return 0;
   return mesh.name===WILLOW_REED_BATCH?meshTriangles(mesh):12*(dockAdditions.get(mesh.name)||0);
+}
+
+function pinehavenTriangles(mesh){
+  return mesh.isInstancedMesh?(pinehavenAdditions.get(mesh.name)?.triangles||0):0;
 }
 
 // Capture geometry at the authored play framing, without WebGL or shadow passes.
@@ -101,23 +118,23 @@ function captureWorldGeometry(){
       const frustum=new THREE.Frustum().setFromProjectionMatrix(
         new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       const viewBounds=new THREE.Box3(),worldBounds=new THREE.Box3(),batchKeys=[];
-      let triangles=0,worldTriangles=0,willowTotal=0,willowVisible=0;
+      let triangles=0,worldTriangles=0,willowTotal=0,willowVisible=0,pinehavenTotal=0,pinehavenVisible=0;
       world.group.traverseVisible(mesh=>{
         if(!mesh.isMesh)return;
         const box=meshBounds(mesh),count=meshTriangles(mesh);
         worldBounds.union(box);
-        worldTriangles+=count;willowTotal+=willowTriangles(mesh);
+        worldTriangles+=count;willowTotal+=willowTriangles(mesh);pinehavenTotal+=pinehavenTriangles(mesh);
         if(mesh.frustumCulled){
           if(mesh.isInstancedMesh)mesh.computeBoundingSphere();
           else mesh.geometry.computeBoundingSphere();
           if(!frustum.intersectsObject(mesh))return;
         }
         viewBounds.union(box);
-        triangles+=count;willowVisible+=willowTriangles(mesh);
+        triangles+=count;willowVisible+=willowTriangles(mesh);pinehavenVisible+=pinehavenTriangles(mesh);
         if(mesh.isInstancedMesh&&mesh.name)batchKeys.push(mesh.name);
       });
       spots[season+'/'+spot.id]={
-        triangles,worldTriangles,willowTotal,willowVisible,batchKeys,activeCrowns,expectedFar,viewBounds:bounds(viewBounds),worldBounds:bounds(worldBounds),
+        triangles,worldTriangles,willowTotal,willowVisible,pinehavenTotal,pinehavenVisible,batchKeys,activeCrowns,expectedFar,viewBounds:bounds(viewBounds),worldBounds:bounds(worldBounds),
         playerBounds:bounds(new THREE.Box3().setFromObject(world.player))
       };
     }
@@ -145,15 +162,15 @@ function crownCounts(batches){
   return [...totals.entries()].sort(([a],[b])=>a.localeCompare(b));
 }
 
-test('world geometry retains the baseline outside crowns and the explicit Willow additions',()=>{
+test('world geometry retains the baseline outside crowns and the explicit Willow and Pinehaven additions',()=>{
   const actual=captureWorldGeometry();
   assert.deepEqual(actual.structures,expected.structures);
   const reeds=actual.batches.filter(b=>b.key===WILLOW_REED_BATCH);
   assert.equal(reeds.length,1);
   assert.equal(reeds[0].count,willowSiteCount*willowPartsPerSite.summer);
   assert.equal(reeds[0].triangles,12*reeds[0].count);
-  // Leave the PR #15 fixture intact. Subtract only the known Willow
-  // dock additions, retaining their original batch bounds exactly.
+  // Leave the PR #15 fixture intact. Subtract only the known Willow dock
+  // and Pinehaven root/stone additions, retaining original bounds exactly.
   assert.deepEqual(actual.batches.filter(b=>!isCrown(b.key)&&b.key!==WILLOW_REED_BATCH).map(originalBatch),
     expected.batches.filter(b=>!isCrown(b.key)));
   assert.deepEqual(crownCounts(actual.batches),crownCounts(expected.batches));
@@ -173,7 +190,9 @@ test('world geometry retains the baseline outside crowns and the explicit Willow
     const season=key.split('/')[0];
     assert.equal(view.willowTotal,12*(10+willowSiteCount*willowPartsPerSite[season]),key);
     assert.ok(view.willowVisible<=view.willowTotal,key);
-    assert.equal(view.worldTriangles-view.willowTotal,baseline.worldTriangles-merged*(64-36),key);
+    assert.equal(view.pinehavenTotal,576,key);
+    assert.ok(view.pinehavenVisible<=view.pinehavenTotal,key);
+    assert.equal(view.worldTriangles-view.willowTotal-view.pinehavenTotal,baseline.worldTriangles-merged*(64-36),key);
     assert.ok(view.triangles<=baseline.triangles,key);
     assert.deepEqual(view.batchKeys.filter(k=>!isCrown(k)&&k!==WILLOW_REED_BATCH),
       baseline.batchKeys.filter(k=>!isCrown(k)),key);
@@ -382,6 +401,197 @@ test('Willow-only cedar contrast and readable plank ends preserve existing dock 
       assert.ok(Math.min(...cedar)<.68&&Math.max(...cedar)>1.14);
       assert.ok(Math.max(...cedar)-Math.min(...cedar)>.50);
       assert.ok(visible.slice(1).filter((v,i)=>Math.abs(v-visible[i])>.22).length>=6);
+    }
+  }
+});
+
+
+test('Pinehaven root fans attach to planted conifers and fractured rocks hug exposed bank faces',()=>{
+  const group=new THREE.Group(),entries=[],emit=(...args)=>entries.push(args);
+  const {groundHeight,land,bankCells,bankStep}=buildTerrain(group,emit,{},'summer');
+  const rockSites=buildPinehavenRockSites(bankCells,bankStep);
+  assert.equal(rockSites.length,5);
+  assert.deepEqual(rockSites,buildPinehavenRockSites([...bankCells].reverse(),bankStep));
+  const rocks=buildPinehavenRockParts(rockSites,groundHeight);
+  assert.deepEqual(rocks,buildPinehavenRockParts(rockSites,groundHeight));
+  const args=p=>[p.key,p.x,p.y,p.z,p.sx,p.sy,p.sz,p.tone,p.yaw,p.tilt];
+  assert.equal(rocks.length,18);
+  assert.deepEqual(entries.slice(-18),rocks.map(args));
+  const cellKey=(i,j)=>i+','+j;
+  const cells=new Map(bankCells.map(c=>[cellKey(Math.round((c.x+124)/bankStep),
+    Math.round((c.z+112)/bankStep)),c]));
+  for(const s of rockSites){
+    assert.ok(cells.has(cellKey(s.i,s.j)));
+    assert.ok(!cells.has(cellKey(s.i+s.dx,s.j+s.dz)));
+    assert.ok(s.h>=0&&s.h<=2.3);
+    const parts=rocks.filter(p=>p.site===s.id);
+    const index=Number(s.id.slice(5));
+    assert.equal(parts.length,index%2===0?4:3);
+    assert.equal(parts.filter(p=>p.key==='stoneDark').length,index===2?2:1);
+    const [footing,slab,fragment]=parts;
+    assert.ok(groundHeight(footing.x,footing.z)<0,'footing reaches the water');
+    assert.ok(groundHeight(fragment.x,fragment.z)<0&&fragment.y<.5,'wet fragment');
+    assert.ok(footing.y-footing.sy*.5*Math.cos(footing.tilt)<0,'partly submerged footing');
+    assert.ok(slab.sy>1.5&&Math.abs(slab.tilt)>=.48,'readable tilted slab');
+    assert.ok(slab.y+slab.sy*.5*Math.cos(slab.tilt)>s.h+.32+.25,'slab rises above the bank lip');
+    assert.ok(slab.tone>footing.tone+.4,'contrast between fracture and wet footing');
+    assert.ok(Math.hypot(fragment.x-s.x,fragment.z-s.z)<3,'fragment stays at bank');
+  }
+
+  assert.ok(Math.max(...rockSites.map(s=>s.scale))/Math.min(...rockSites.map(s=>s.scale))>=1.3);
+  for(let i=0;i<rockSites.length;i++)for(let j=0;j<i;j++){
+    const a=rockSites[i],b=rockSites[j];
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>4,'distinct rock pockets, not a continuous wall');
+  }
+
+  const before=entries.length;
+  const forest=placeForest(group,{},emit,{bark:'far_bark',leaf:'far_leaf',leafLight:'far_leafLight',twig:'far_twig'},
+    groundHeight,land,bankStep);
+  const forestEntries=entries.slice(before);
+  const rootsEmitted=forestEntries.slice(-18);
+  // Only the existing, upright conifer trunks (not ground reeds or roots).
+  const trees=forestEntries.slice(0,-18).filter(p=>p[0]==='bark'&&p.length===8&&p[5]>1&&p[4]===p[6]&&p[7]===.88)
+    .map(p=>({x:p[1],y:p[2]-p[5]/2,z:p[3]}));
+  const rootSites=buildPinehavenRootSites(trees);
+  assert.equal(rootSites.length,2);
+  assert.deepEqual(rootSites,buildPinehavenRootSites([...trees].reverse()));
+  const roots=buildPinehavenRootParts(rootSites,groundHeight,bankStep);
+  assert.equal(roots.length,18);
+  assert.deepEqual(roots,buildPinehavenRootParts(rootSites,groundHeight,bankStep));
+  // Reconstructing a root from trunk centre and length can round by an ulp.
+  for(const [i,part] of roots.entries()){
+    const actual=rootsEmitted[i],wanted=args(part);
+    assert.equal(actual[0],'bark');
+    for(let j=1;j<wanted.length;j++)assert.ok(Math.abs(actual[j]-wanted[j])<1e-9);
+  }
+  const pines=SCENE_SPOTS.find(s=>s.id==='pines'),targets=planCastTargets(pines,groundHeight);
+  assert.ok(targets.near&&targets.mid&&targets.far);
+  const frame=framingForPlay(pines,reviewWidth,reviewHeight,targets.mid);
+  const camera=new THREE.PerspectiveCamera(frame.fov,reviewWidth/reviewHeight,1,1000);
+  camera.position.fromArray(frame.position);camera.lookAt(...frame.target);camera.updateMatrixWorld(true);
+  const corridors=castCorridors(groundHeight);
+  const sightlines=Object.values(targets).flatMap(target=>{
+    const f=framingForPlay(pines,reviewWidth,reviewHeight,target),[x,,z]=f.position;
+    return [[{x,z},pines.position],[{x,z},target]];
+  });
+  const screenBounds=new Map([...rockSites,...rootSites].map(s=>[s.id,new THREE.Box2()]));
+  const dummy=new THREE.Object3D(),corner=new THREE.Vector3();
+  for(const part of [...rocks,...roots]){
+    dummy.position.set(part.x,part.y,part.z);dummy.scale.set(part.sx,part.sy,part.sz);
+    dummy.rotation.set(0,part.yaw,part.tilt,'YXZ');dummy.updateMatrix();
+    // The chipped cylinder is contained by this conservative local cube.
+    // Bark is the original unit box. Check the entire rotated envelope.
+    const extent=part.key==='bark'?.5:.75;
+    for(const x of [-extent,extent])for(const y of [-extent,extent])for(const z of [-extent,extent]){
+      corner.set(x,y,z).applyMatrix4(dummy.matrix);
+      for(const [a,b] of [...corridors,...sightlines])
+        assert.ok(segmentDistance(corner.x,corner.z,a,b)>PINEHAVEN_CLEARANCE,part.site);
+      assert.ok(corner.x<-58.5||corner.x>-40.5||Math.abs(corner.z+22)>1.55,part.site);
+      expandScreenBounds(screenBounds.get(part.site),corner,camera);
+    }
+  }
+  // The first pass passed a tiny silhouette test while disappearing in
+  // review. Require a readable footprint on the left of the default frame
+  // for every individual pocket/fan, not just the full landscape batch.
+  for(const s of rockSites){
+    const box=screenBounds.get(s.id);
+    assertScreenFootprint(box,60,45);
+    assert.ok(box.max.x<-.15,'left of the dock/float framing');
+  }
+  for(const s of rootSites){
+    const box=screenBounds.get(s.id);
+    assertScreenFootprint(box,95,55);
+    assert.ok(box.max.x<-.24,'left bank root flare');
+  }
+  const nearPockets=rockSites.filter(s=>s.z>-22).map(s=>screenBounds.get(s.id).getCenter(new THREE.Vector2()));
+  assert.equal(nearPockets.length,3);
+  for(let i=0;i<nearPockets.length;i++)for(let j=0;j<i;j++)
+    assert.ok(Math.abs(nearPockets[i].x-nearPockets[j].x)*reviewWidth/2>85,'separate near-bank silhouettes');
+  for(const s of rootSites){
+    const fan=roots.filter(p=>p.site===s.id);
+    assert.equal(fan.length,9);
+    for(let i=0;i<fan.length;i+=3){
+      assert.ok(fan[i].sx>fan[i+1].sx&&fan[i+1].sx>fan[i+2].sx);
+      assert.ok(fan[i].sx>=1.1&&fan[i+1].sx>=.8&&fan[i+2].sx>=.5,'chunky taper');
+      assert.ok(Math.hypot(fan[i].x-s.x,fan[i].z-s.z)<1,'root starts at trunk');
+      assert.ok(Math.hypot(fan[i+2].x-s.x,fan[i+2].z-s.z)>4.2,'root fans toward shore');
+      const floor=p=>groundHeight(-124+Math.round((p.x+124)/bankStep)*bankStep,
+        -112+Math.round((p.z+112)/bankStep)*bankStep)+.32;
+      // Guard against long but almost buried beams: the root's middle
+      // really arches above the rendered shelf, then returns into the bank.
+      assert.ok(fan[i].y-floor(fan[i])>1,'raised trunk flare');
+      assert.ok(fan[i+1].y-floor(fan[i+1])>=.64,'exposed root arch');
+      const tip=fan[i+2];
+      assert.ok(floor(tip)>0&&Math.abs(tip.y-floor(tip))<.8,'root follows bank shelf');
+      const end=new THREE.Vector3(0,tip.sy/2-.135,0).applyEuler(
+        new THREE.Euler(0,tip.yaw,tip.tilt,'YXZ')).add(new THREE.Vector3(tip.x,tip.y,tip.z));
+      assert.ok(Math.abs(end.y-floor(end))<.03,'taper ends in the actual shelf');
+    }
+  }
+
+  // Verify the tint on the actual shared canopy instances, including the
+  // original unmodified trees elsewhere; green/wood and season are preserved.
+  const matrix=new THREE.Matrix4(),color=new THREE.Color();
+  let cooled=0,unchanged=0,regionalTrees=0;
+  const colors=[];
+  for(const mesh of group.children.filter(m=>m.name.startsWith('Voxel canopy / ')&&m.count)){
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,matrix);mesh.getColorAt(i,color);
+      const [x,,z]=matrix.elements.slice(12,15);
+      // Position variation is seeded at 1/1024. Use the full-precision
+      // authored root for near trees when available.
+      const tree=trees.find(t=>Math.abs(t.x-x)<1e-5&&Math.abs(t.z-z)<1e-5);
+      if(!tree)continue;
+      const weight=pinehavenCanopyWeight(tree.x,tree.z);
+      const {value,hue}=treeCrownVariation(tree.x,tree.z,CONIFER_VARIANTS);
+      const expected=[value*(1+hue)*(1-.13*weight),value,value*(1-hue)*(1+.48*weight)].map(Math.fround);
+      assert.deepEqual(color.toArray(),expected);
+      if(tree.x>=-100&&tree.x<=-55&&tree.z>=-48&&tree.z<=2){
+        // Cover the inland trees as well as the two shoreline root sites.
+        assert.equal(weight,1,'consistent tint throughout Pinehaven woodland');
+        regionalTrees++;
+      }
+      if(weight>.99){
+        cooled++;
+        // Compare relative to the original hue, not a single species color.
+        // These bounds deliberately reject the saturated first revision.
+        assert.ok(color.r/(value*(1+hue))>=.869&&color.r/(value*(1+hue))<=.872);
+        assert.ok(color.b/(value*(1-hue))>=1.474&&color.b/(value*(1-hue))<=1.481);
+      }
+      if(weight===0)unchanged++;
+    }
+    colors.push([mesh,mesh.instanceColor.array.slice()]);
+  }
+  assert.ok(cooled>=regionalTrees&&regionalTrees>=6&&unchanged>0);
+  // Full strength across shoreline, mid-forest and inland slopes, then a
+  // smooth fade toward other fishing spots, not a small near-shore island.
+  for(const [x,z] of [[-43,-22],[-64,-23],[-46,-23],[-98,-45],[-110,-15],[-76,-60],[-76,12]])
+    assert.equal(pinehavenCanopyWeight(x,z),1);
+  for(const [x,z] of [[-8,8],[-20,22],[36,-40]])
+    assert.equal(pinehavenCanopyWeight(x,z),0);
+  const fringe=[-34,-28,-22,-16,-10,-7].map(x=>pinehavenCanopyWeight(x,-23));
+  assert.equal(fringe[0],1);
+  assert.equal(fringe.at(-1),0);
+  for(let i=1;i<fringe.length;i++)assert.ok(fringe[i]<fringe[i-1],'gradual regional falloff');
+  // No discontinuity at either edge of the feather.
+  for(const distance of [1,1.55]){
+    const a=pinehavenCanopyWeight(-76+44*(distance-.001),-23);
+    const b=pinehavenCanopyWeight(-76+44*(distance+.001),-23);
+    assert.ok(Math.abs(a-b)<.00002);
+  }
+  for(const season of ['spring','autumn','winter','summer']){
+    forest.setSeason(season);
+    for(const [mesh,original] of colors)assert.deepEqual(mesh.instanceColor.array,original);
+    const mesh=colors[0][0];
+    assert.equal(mesh.material.uniforms.winter.value,season==='winter'?1:0);
+    if(season==='autumn'){
+      const tip=mesh.material.uniforms.tipColor.value;
+      assert.equal(tip.getHexString(),'8e9856','original seasonal tip palette');
+      // Preserve the seasonal olive-green tip palette, with a modest
+      // increase in blue relative to green (well short of teal).
+      const blue=tip.b*1.48/tip.g,red=tip.r*.87/tip.g;
+      assert.ok(blue>.35&&blue<.55);
+      assert.ok(red>.65&&red<.85);
     }
   }
 });

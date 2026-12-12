@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import bank from '../src/foley-cues.json' with {type:'json'};
 import {createFoley} from '../src/foley.js';
+import {createSeededRandom} from '../src/review-seed.js';
 
 test('the take bank retries a failed download and a damaged decode on later gestures',async t=>{
   let now=1000, downloads=0, decodes=0;
@@ -91,23 +92,27 @@ test('every cue and take resolves to a real public audio file and an in-bounds r
     const bytes=readFileSync(file);
     return new Response(bytes);
   });
-  // The first take is zero, then the non-repeating chooser visits every take.
-  t.mock.method(Math,'random',()=>0);
-  const foley=createFoley(), context=new FakeAudioContext(), interaction={};
+  const foley=createFoley({seed:42}), context=new FakeAudioContext(), interaction={};
   t.after(()=>foley.stopAll());
   assert.equal(await foley.prepare(context),true);
   assert.deepEqual(requests,['./audio/lake-foley.wav']);
   for(const [name,takes] of Object.entries(bank.cues)){
     assert.ok(Array.isArray(takes) && takes.length>0,name);
+    const remaining=new Map(takes.map(([start,count])=>[start/bank.rate,count/bank.rate]));
     for(const [start,count] of takes){
       assert.ok(Number.isInteger(start) && start>=0,name);
       assert.ok(Number.isInteger(count) && count>0,name);
       assert.ok(start+count<=context.frames,name+' is inside the actual WAV');
       assert.equal(foley.play(name,interaction,.5,0),true,name);
       const source=context.sources.at(-1);
-      assert.deepEqual(source.started,[context.currentTime,start/bank.rate,count/bank.rate],name);
+      const [when,offset,duration]=source.started;
+      assert.equal(when,context.currentTime,name);
+      assert.ok(remaining.has(offset),name+' plays an unused recorded take');
+      assert.equal(duration,remaining.get(offset),name);
+      remaining.delete(offset);
       assert.equal(source.output.output.output,interaction);
     }
+    assert.equal(remaining.size,0,name+' visits every take');
   }
   assert.equal(context.sources.length,Object.values(bank.cues).reduce((n,takes)=>n+takes.length,0));
   assert.equal(foley.play('missing-take',interaction,.5,0),false);
@@ -129,4 +134,53 @@ test('a decoded bank without the requested take returns false for caller fallbac
   assert.equal(await foley.prepare(context),true);
   for(const name of ['nibble','bite','reel'])assert.equal(foley.play(name,{},1,0),false);
   assert.equal(context.sources.length,0);
+});
+
+test('seeded take rotation never repeats, covers every take and keeps pitch bounded',async t=>{
+  const gameplayRandom=createSeededRandom(42), expectedGameplay=createSeededRandom(42);
+  t.mock.method(Math,'random',gameplayRandom);
+  t.mock.method(globalThis,'fetch',async()=>new Response(Uint8Array.of(1)));
+  const players=[];
+  for(const seed of [123,123]){
+    const foley=createFoley({seed}), context=new FakeAudioContext();
+    context.decodeAudioData=async()=>({duration:20});
+    t.after(()=>foley.stopAll());
+    assert.equal(await foley.prepare(context),true);
+    players.push({foley,context});
+  }
+  const cues=Object.entries(bank.cues);
+  const history=new Map(cues.map(([name])=>[name,{previous:-1,cycle:new Set(),pitches:new Set()}]));
+  const interaction={};
+  // Interleave the real cue names for many complete rotations, including
+  // every single-take cue and the three-take reel. Both players use one seed.
+  for(let i=0;i<192;i++){
+    for(const [name,takes] of cues){
+      const baseRate=name==='reel'?1.04:name==='nibble'?1.02:1;
+      const played=players.map(({foley,context})=>{
+        assert.equal(foley.play(name,interaction,.5,0,baseRate),true,name);
+        const source=context.sources.at(-1);
+        const result=[...source.started,source.playbackRate.value];
+        source.onended();
+        return result;
+      });
+      assert.deepEqual(played[0],played[1],name+' has a reproducible sequence');
+      const [,offset,duration,pitch]=played[0];
+      const pick=takes.findIndex(([start,count])=>offset===start/bank.rate && duration===count/bank.rate);
+      assert.ok(pick>=0,name+' uses an existing take');
+      const state=history.get(name);
+      if(takes.length>1)assert.notEqual(pick,state.previous,name+' never immediately repeats');
+      else assert.equal(pick,0,name+' still plays its sole take');
+      state.previous=pick;
+      assert.ok(!state.cycle.has(pick),name+' covers all takes before repeating');
+      state.cycle.add(pick);
+      if(state.cycle.size===takes.length)state.cycle.clear();
+      assert.ok(pitch>=baseRate*.975 && pitch<=baseRate*1.025,name+' pitch stays within 2.5%');
+      state.pitches.add(pitch);
+    }
+  }
+  for(const [name,state] of history){
+    assert.ok(state.pitches.size>1,name+' pitch actually varies');
+  }
+  assert.deepEqual(Array.from({length:32},()=>gameplayRandom()),
+    Array.from({length:32},()=>expectedGameplay()),'audio leaves the gameplay RNG state untouched');
 });

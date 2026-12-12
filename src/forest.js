@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AERIAL_PERSPECTIVE, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { treeCrownVariation, installAlderVariation } from './broadleaf.js';
 import { selectFoliageLOD, installFoliageView } from './landscape.js';
+import { pinehavenCanopyWeight } from './world/pinehaven.js';
 
 export const CROWN_SPECIES = [
   {name:'silver fir',height:10.6,width:.55,base:.14,tiers:10},
@@ -311,7 +312,12 @@ const fragmentShader=`
           // local shadow samples keep the interior and snow-covered wood dark.
           float backlight=pow(max(0.,dot(normalize(rayVector),localSun)),2.);
           float tip=leaf*exposed*shade*(1.-snow)*smoothstep(.28,.96,sampleCell.b);
-          vec3 through=vec3(.20,.17,.040)*daylight*backlight*tip;
+          // Keep the golden backlight, with just a slight cooling over the
+          // western forest. In the original instance palette r+b == 2*g;
+          // use the excess from the regional tint, rather than ordinary hue
+          // variation, to leave unmodified crowns' transmitted light intact.
+          float pineCool=clamp(((variation.r+variation.b)/max(variation.g,.0001)-2.0001)/.35,0.,1.);
+          vec3 through=mix(vec3(.20,.17,.040),vec3(.16,.175,.075),pineCool)*daylight*backlight*tip;
           vec3 lit = base*fill + lightColor*(base*(.34+2.15*daylight)*light*shade+through);
           gl_FragColor=vec4(throughLakeAir(lit,clip.w,treeElevation.x+hit.y*treeElevation.y),1.);
           #include <tonemapping_fragment>
@@ -380,7 +386,12 @@ export function createConiferForest(group,surfaces={}){
           pose.position.set(tree.x,tree.y,tree.z);pose.rotation.y=tree.angle;
           pose.scale.set(tree.height*tree.width,tree.height,tree.height*tree.width);pose.updateMatrix();
           mesh.setMatrixAt(i,pose.matrix);
-          mesh.setColorAt(i,color.setRGB(tree.value*(1+tree.hue),tree.value,tree.value*(1-tree.hue)));
+          const cool=pinehavenCanopyWeight(tree.x,tree.z);
+          // A modest lean toward blue-green across the entire Pinehaven
+          // woodland, retaining species/seasonal color and individual hues.
+          // The green channel (also used for wood) stays intact.
+          mesh.setColorAt(i,color.setRGB(tree.value*(1+tree.hue)*(1-.13*cool),
+            tree.value,tree.value*(1-tree.hue)*(1+.48*cool)));
         }
         mesh.name='Voxel canopy / '+CROWN_SPECIES[kind].name;
         mesh.userData.crownVariant=variant;
