@@ -215,7 +215,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   rodArm.add(rod);
   const rodVertices=rod.geometry.attributes.position,restRod=rodVertices.array.slice();
   rodVertices.setUsage(THREE.DynamicDrawUsage);
-  const reel=new THREE.Group();
+  const reel=new THREE.Group();reel.name='Rod reel hardware';
   reel.position.set(-.14,-.37,-.38);rodArm.add(reel);
   const spool=new THREE.Mesh(new THREE.CylinderGeometry(.102,.102,.16,12),materials.metal);
   spool.rotation.z=Math.PI/2;reel.add(spool);

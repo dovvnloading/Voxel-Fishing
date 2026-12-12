@@ -124,7 +124,8 @@ test('snapshot deduplicates shared scene buffers, texture clones, and sampled ta
 
 test('review performance includes memory estimates without changing timing fields', () => {
   const snapshot={frameTimeMs:{p95:20},renderPassMs:{main:4},rendererInfo:{calls:3},
-    gpuMemory:{textureBytes:64,geometryBytes:16,renderTargetBytes:128,totalBytes:208,top5:[]},spot:'willow'};
+    gpuMemory:{textureBytes:64,geometryBytes:16,renderTargetBytes:128,totalBytes:208,top5:[]},
+    reflectionSettings:{quality:'low',textureWidth:256,textureHeight:256,interval:3,culledLayers:[1]},spot:'willow'};
   const {spot,...performance}=snapshot;
   assert.deepEqual(renderPerformance(snapshot),performance);
   assert.equal(renderPerformance(null),null);

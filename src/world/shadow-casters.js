@@ -8,6 +8,9 @@ export function registerShadowBoxes(group,box){
   const rows=new Map();
   boxRows.set(box,rows);groupRows.set(group,rows);
 }
+// Reflection tagging reads the authored rows before the shadow controller
+// partitions instances. It never mutates the shadow policy or row order.
+export function getShadowBoxRows(group){return groupRows.get(group);}
 export function tagShadowBoxes(box,category,root){
   const rows=boxRows.get(box);
   if(!rows)return box;

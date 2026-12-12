@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Water } from 'three/addons/objects/Water.js';
+import { MAIN_ONLY_LAYER, REFLECTION_CAMERA_MASK, CULLED_REFLECTION_CATEGORIES, tagWorldReflectionLayers, markReflectionDetail } from './world/reflection-layers.js';
 import { createCatchFish } from './catch-fish.js';
 import { BED_TILE_SIZE, makeBedTexture, waterSeason } from './water-habitat.js';
 import { swimStyle, looseLeader, floatMotion, floatCueRings, rippleEnvelope } from './tackle-motion.js';
@@ -8,7 +9,45 @@ import { WAVE_SLOTS, WAKE_VERTEX_CAPACITY, visualRandom, writeWaveSlots, createR
 import { buildShoreMap, shoreDistanceAt, waterFootprint, clearWaterPath, detailWaterShader, writeFishingLine, ambientFishPose, ambientRouteClear, fishModelScale, fightPose, fightTravel } from './water-detail.js';
 import { createFishApproach, shadowMask, wakeRibbon, writeWakePositions, bendShadow, SHADOW_LENGTH, SHADOW_WIDTH, MASK_WIDTH, MASK_HEIGHT } from './fish-approach.js';
 
-export function createLake(scene, mobile = false, groundHeight) {
+// Keep the high tier's original detail; smaller square targets are still
+// linearly sampled, with the same distortion/normal shader at every tier.
+const REFLECTION_TIERS=Object.freeze({
+  high:Object.freeze({desktop:512,mobile:384,interval:1}),
+  balanced:Object.freeze({desktop:384,mobile:320,interval:2}),
+  low:Object.freeze({desktop:256,mobile:256,interval:3}),
+});
+const CULLED_LAYERS=Object.freeze([MAIN_ONLY_LAYER]);
+export function getReflectionConfig(quality,mobile=false){
+  const tier=REFLECTION_TIERS[quality];
+  if(!Object.hasOwn(REFLECTION_TIERS,quality))throw new RangeError('Unknown reflection quality: '+quality);
+  const size=mobile?tier.mobile:tier.desktop;
+  return {quality,mobile,textureWidth:size,textureHeight:size,interval:tier.interval,
+    culledLayers:CULLED_LAYERS,culledCategories:CULLED_REFLECTION_CATEGORIES};
+}
+
+// Compare with the last actual mirror render, not the previous frame.
+// Exact world/projection matrices catch orbit, zoom, camera transitions,
+// FOV and aspect changes. A stationary camera alone may reuse a texture.
+export function createReflectionCadence(){
+  const world=new THREE.Matrix4(),projection=new THREE.Matrix4();
+  let dirty=true,framesSince=0;
+  return {
+    invalidate(){dirty=true;},
+    shouldRefresh(camera,interval){
+      return dirty||!world.equals(camera.matrixWorld)||
+        !projection.equals(camera.projectionMatrix)||++framesSince>=interval;
+    },
+    rendered(camera){
+      world.copy(camera.matrixWorld);projection.copy(camera.projectionMatrix);
+      framesSince=0;dirty=false;
+    },
+  };
+}
+
+export function createLake(scene, mobile = false, groundHeight, worldGroup) {
+  let reflectionConfig=getReflectionConfig(mobile?'balanced':'high',mobile);
+  const cadence=createReflectionCadence(),reflectionLayers=tagWorldReflectionLayers(worldGroup);
+  let reflectionUpdates=0,reflectionSkips=0;
   const n=256, bytes=new Uint8Array(n*n*4);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const a=x/n*Math.PI*2,b=y/n*Math.PI*2;
@@ -21,7 +60,7 @@ export function createLake(scene, mobile = false, groundHeight) {
   }
   const normals=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);
   normals.wrapS=normals.wrapT=THREE.RepeatWrapping;normals.magFilter=THREE.LinearFilter;normals.minFilter=THREE.LinearMipmapLinearFilter;normals.generateMipmaps=true;normals.needsUpdate=true;
-  const water=new Water(new THREE.PlaneGeometry(900,900),{textureWidth:mobile?384:512,textureHeight:mobile?384:512,waterNormals:normals,sunDirection:new THREE.Vector3(-.6,.7,-.4),sunColor:'#ffdb9a',waterColor:'#246e6b',distortionScale:.55,fog:true,alpha:1});
+  const water=new Water(new THREE.PlaneGeometry(900,900),{textureWidth:reflectionConfig.textureWidth,textureHeight:reflectionConfig.textureHeight,waterNormals:normals,sunDirection:new THREE.Vector3(-.6,.7,-.4),sunColor:'#ffdb9a',waterColor:'#246e6b',distortionScale:.55,fog:true,alpha:1});
   water.rotation.x=-Math.PI/2;water.receiveShadow=false;water.material.uniforms.size.value=3.8;
   // A single, shared shoreline lookup supports water color, crests and
   // terrain-safe surface actors. Its texel centers match world coordinates.
@@ -43,16 +82,40 @@ export function createLake(scene, mobile = false, groundHeight) {
   water.material.uniforms.lakeBed={value:bedTexture};
   water.material.uniforms.uWaterSeason={value:seasonUniform};
   water.material.fragmentShader=detailWaterShader(water.material.fragmentShader);
-  // The sky and shore move slowly. Reusing the reflection on alternate frames
-  // halves its scene cost while surface normals still animate every frame.
-  const reflect=water.onBeforeRender;let reflectionFrame=0;
-  water.userData.reflectionInterval=2;
-  water.onBeforeRender=function(...args){
-    if(reflectionFrame++%water.userData.reflectionInterval!==0)return;
-    // Water renders the scene from a mirror camera. Keep the original
-    // reflected float, but never reflect the additional night radiance.
-    return withoutFloatBandEmission(floatBand.material,()=>reflect.apply(this,args));
+  // Three r187 exposes the actual target on mirrorSampler's texture, but
+  // keeps its mirror camera private. The scene render hook is called before
+  // the renderer collects objects; scope the mask to this exact target.
+  const reflectionTarget=water.material.uniforms.mirrorSampler.value.renderTarget;
+  const beforeSceneRender=scene.onBeforeRender;
+  let mirrorRendered=false;
+  scene.onBeforeRender=function(renderer,renderScene,renderCamera,target){
+    beforeSceneRender.call(this,renderer,renderScene,renderCamera,target);
+    if(target===reflectionTarget){
+      renderCamera.layers.mask=REFLECTION_CAMERA_MASK;
+      mirrorRendered=true;
+    }
   };
+  const reflect=water.onBeforeRender;
+  water.userData.reflectionInterval=reflectionConfig.interval;
+  water.onBeforeRender=function(renderer,renderScene,camera,...rest){
+    if(!cadence.shouldRefresh(camera,reflectionConfig.interval)){
+      reflectionSkips++;return;
+    }
+    mirrorRendered=false;
+    // Keep the reflected float, but never reflect its night-only radiance.
+    withoutFloatBandEmission(floatBand.material,()=>reflect.call(this,renderer,renderScene,camera,...rest));
+    if(mirrorRendered){cadence.rendered(camera);reflectionUpdates++;}
+  };
+  function setReflectionQuality(quality){
+    if(quality===reflectionConfig.quality)return;
+    reflectionConfig=getReflectionConfig(quality,mobile);
+    reflectionTarget.setSize(reflectionConfig.textureWidth,reflectionConfig.textureHeight);
+    water.userData.reflectionInterval=reflectionConfig.interval;
+    cadence.invalidate();
+  }
+  // Wave budgets are independent of mirror cadence, including forced
+  // refreshes and the diagnostic night-float capture.
+  const waveLimit=()=>reflectionConfig.quality==='low'?4:mobile?6:WAVE_SLOTS;
   scene.add(water);
   const rings=[];
   // Feather the radial crest rather than drawing hard-edged white circles.
@@ -162,6 +225,10 @@ export function createLake(scene, mobile = false, groundHeight) {
   const glints=new THREE.InstancedMesh(glintGeo,new THREE.MeshBasicMaterial({color:'#f8e9b2',transparent:true,opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}),glintCount);glints.frustumCulled=false;glints.renderOrder=4;glints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(glints);
   const glintSeeds=Array.from({length:glintCount},(_,i)=>({x:Math.sin(i*9.72)*55,z:-15+Math.cos(i*5.18)*60,p:i*3.79}));
   const hookedFish=createCatchFish(scene),tackle=createTackleActor(scene),landing=new THREE.Vector3(),flightStart=new THREE.Vector3();
+  // Keep the leader and main line; the hook, blade, sinker and bead are
+  // separate from the float silhouette and don't need mirror draws.
+  const tackleDetails=markReflectionDetail(scene.getObjectByName('Rig hardware'),'tackle-hardware');
+  reflectionLayers.culledByCategory['tackle-hardware']=(reflectionLayers.culledByCategory['tackle-hardware']??0)+tackleDetails;
   const leaderStart=new THREE.Vector3(),leaderEnd=new THREE.Vector3(),diagnosticMouth=new THREE.Vector3();
   let anatomy=swimStyle(null);
   let lastAmbient=0,lastBobber=0,fishingTime=0,phase='idle',lastNibble=0,lastMove='',lastTwitchAge=null,releaseAge=10;
@@ -170,7 +237,10 @@ export function createLake(scene, mobile = false, groundHeight) {
   let approachCue=null;
   return {
     water,bobber,floatBand,target,splash,ripple,fishPlateDiagnostics:hookedFish.plateDiagnostics,
-    surfaceDiagnostics(){return {activeWaves,waveLimit:water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS,
+    setReflectionQuality,refreshReflection:()=>cadence.invalidate(),
+    reflectionDiagnostics(){return {...reflectionConfig,textureWidth:reflectionTarget.width,
+      textureHeight:reflectionTarget.height,updates:reflectionUpdates,skips:reflectionSkips,...reflectionLayers};},
+    surfaceDiagnostics(){return {activeWaves,waveLimit:waveLimit(),
       wakePoints:retrieveWake.points.length,wakeTriangles:wakeVerticesUsed/3,peakWakeTriangles,peakActiveWaves,tailPhase,
       seasonWater:seasonUniform.toArray(),tackle:tackle.diagnostics(),
       mouthPosition:phase==='reeling'?hookedFish.mouthWorld(diagnosticMouth)?.toArray()??null:null};},
@@ -193,6 +263,9 @@ export function createLake(scene, mobile = false, groundHeight) {
       const terrain=groundHeight??terrainHeight;
       const landed=state.phase==='waiting'&&phase!==state.phase;
       const biting=state.phase==='bite'&&phase!==state.phase;
+      // Discontinuous phases and rapid float/line motion must not reuse
+      // the previous pose. Waiting drift still uses the stationary cadence.
+      if(state.phase!==phase||(!paused&&['casting','bite','reeling'].includes(state.phase)))cadence.invalidate();
       if(state.phase!==phase){
         if(state.phase==='casting'){castOrigin.copy(rodTip);flightStart.copy(rodTip);hookedFish.setSpecies(state.fish);anatomy=swimStyle(state.fish?.id);releaseAge=10;lastNibble=0;lastMove='';lastTwitchAge=null;tailPhase=0;peakWakeTriangles=0;peakActiveWaves=0;}
         if(state.phase==='reeling'){
@@ -379,7 +452,7 @@ export function createLake(scene, mobile = false, groundHeight) {
         dummy.scale.setScalar(d.active?1-d.age/d.life:0);dummy.rotation.set(d.age*2,i,d.age);dummy.updateMatrix();splashMesh.setMatrixAt(i,dummy.matrix);
       }
       splashMesh.instanceMatrix.needsUpdate=true;
-      activeWaves=writeWaveSlots(rings,waveCenters,waveAxes,water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS);
+      activeWaves=writeWaveSlots(rings,waveCenters,waveAxes,waveLimit());
       if(active)peakActiveWaves=Math.max(peakActiveWaves,activeWaves);
       for(let i=0;i<fishCount;i++){
         const f=ambientFishPose(fishSeeds[i],t),scale=.37+(i%4)*.085;
