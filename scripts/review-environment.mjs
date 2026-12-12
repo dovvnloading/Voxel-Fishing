@@ -5,6 +5,7 @@ import { mkdir,writeFile } from 'node:fs/promises';
 import { caseName, selectCases } from './review/cases.mjs';
 import { url, startPreview, waitForPreview, launchBrowser, createReviewContext } from './review/server-context.mjs';
 import { state, renderPerformance } from './review/state.mjs';
+import { checkPlateau } from './review/checks/plateau.mjs';
 import { checkScene } from './review/checks/scene.mjs';
 import { checkSettings } from './review/checks/settings.mjs';
 import { captureScenicView } from './review/checks/scenic.mjs';
@@ -24,6 +25,7 @@ const errors=[];
 try{
   await waitForPreview();
   browser=await launchBrowser();
+  if(process.env.STILLWATER_QUICK_REVIEW!=='1'&&!process.env.STILLWATER_CASES)await checkPlateau(browser,url,report,errors,output);
   for(const reviewCase of cases){
     const [spot,season,hour,quality,width,height]=reviewCase;
     const name=caseName(reviewCase);
