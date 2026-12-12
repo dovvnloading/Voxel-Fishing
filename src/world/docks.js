@@ -44,9 +44,9 @@ export function buildDocks(box,rand,rope,lantern) {
             box('metal',x,height,z,post+.04,.105,post+.04,.86);
             box('brass',x+post*.56,height,z,.036,.055,.059,.92);
           }
-          for(let wrap=0;wrap<2;wrap++)for(let k=0;k<12;k++){
-            const a=k*Math.PI/6;
-            box('cord',x+.274*Math.sin(a),1.75+wrap*.088+k*.008,z+.274*Math.cos(a),.159,.082,.083,1+.17*(k%2),a,.055);
+          for(let wrap=0;wrap<3;wrap++)for(let k=0;k<20;k++){
+            const a=k*Math.PI/10;
+            box('cord',x+.273*Math.sin(a),1.645+wrap*.098+k*.004,z+.273*Math.cos(a),.11,.097,.113,.52+.74*(k%2),a,.17);
           }
         }
         if (i > 0) {

@@ -1,4 +1,4 @@
-import { DepthTexture } from 'three';
+import { DepthTexture, Vector3, Vector4 } from 'three';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 // Grade the HDR frame before OutputPass. Reuse the scene depth attachment
@@ -12,15 +12,21 @@ export function createLakeFinish(composer,camera,quality) {
     uniforms:{
       tDiffuse:{value:null},depthMap:{value:null},quality,
       near:{value:camera.near},far:{value:camera.far},
+      viewToWorld:{value:camera.matrixWorld},lens:{value:camera.projectionMatrixInverse},
+      lightShaft:{value:new Vector4()},air:{value:new Vector3()},
     },
     vertexShader:`varying vec2 vUv;
       void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`
       uniform sampler2D tDiffuse,depthMap;
       uniform float near,far,quality;
+      uniform mat4 viewToWorld,lens;
+      uniform vec4 lightShaft;
+      uniform vec3 air;
       varying vec2 vUv;
       float depth(vec2 uv) {
-        float z=texture2D(depthMap,uv).x;
+        // Single-level render attachments also serve divergent depth taps.
+        float z=textureLod(depthMap,uv,0.).x;
         return near*far/(far-z*(far-near));
       }
       float recess(vec2 stepUV,float base,float reach){
@@ -29,6 +35,43 @@ export function createLakeFinish(composer,camera,quality) {
         float bend=max(0.,a+b-.008*reach);
         float mask=1.-smoothstep(1.1,3.7,max(abs(a),abs(b))/reach);
         return mask*min(1.,bend/(.39*reach));
+      }
+      // Integrate a thin band of mist over the far shoreline. Stop at
+      // the depth of the first solid surface, including reflected water.
+      vec3 lakeMist(vec3 color,float d){
+        vec3 ray=mat3(viewToWorld)*(lens*vec4(vUv*2.-1.,1.,1.)).xyz;
+        vec3 eye=viewToWorld[3].xyz;
+        float reach=clamp(d-49.,0.,131.);
+        float optical=0.;
+        for(int i=0;i<5;i++){
+          vec3 p=eye+ray*(49.+reach*(float(i)+.5)*.2);
+          float eddy=sin(dot(p.xz,vec2(.164,-.064))+air.z*.075)
+                    +.45*sin(dot(p.xz,vec2(.108,.178))-air.z*.123);
+          float h=p.y-4.7-eddy*1.47;
+          // Low ribbons hug the cold lake, and a lifted bank of cloud
+          // catches the light between the nearer firs and the foothills.
+          float valley=smoothstep(82.,159.,distance(eye,p));
+          optical+=exp(-abs(h-17.-eddy*2.)*.17)*valley*2.63;
+          optical+=exp(-abs(h)*.42)*(.77+eddy*.155);
+        }
+        float haze=min(.41,optical*reach*.00058);
+        vec3 vapor=mix(vec3(.03,.071,.137),vec3(.48,.614,.695),air.x);
+        vapor=mix(vapor,vec3(.98,.48,.237),air.y);
+        return mix(color,vapor,haze);
+      }
+      // Short radial samples of the real depth silhouette. Only clear
+      // sky can scatter through an opening. The sun behind a peak goes dark.
+      float shafts(float d){
+        vec2 toLight=lightShaft.xy-vUv;
+        float glow=exp(-length(toLight*vec2(lightShaft.z,1.))*4.7);
+        if(glow<.035||d<39.)return 0.;
+        float sum=0.;
+        for(int i=0;i<12;i++){
+          float t=(float(i)+.5)/12.;
+          vec2 tap=vUv+toLight*t*.81;
+          sum+=smoothstep(.9996,.99998,textureLod(depthMap,tap,0.).x)*(1.-t*.68);
+        }
+        return glow*sum*.126*lightShaft.w*smoothstep(39.,122.,d);
       }
       void main(){
         vec2 texel=1./vec2(textureSize(tDiffuse,0));
@@ -49,10 +92,14 @@ export function createLakeFinish(composer,camera,quality) {
           for(int i=0;i<8;i++){
             float a=float(i)*2.39996;
             vec2 stepUV=texel*(1.6+float(i)*.84)*vec2(cos(a),sin(a));
-            vec3 sampleLight=texture2D(tDiffuse,vUv+stepUV).rgb;
+            vec3 sampleLight=textureLod(tDiffuse,vUv+stepUV,0.).rgb;
             light+=max(vec3(0.),min(sampleLight,vec3(5.))-.78);
           }
           color+=light*.017;
+        }
+        if(quality>.1&&d>49.)color=lakeMist(color,d);
+        if(quality>.5&&lightShaft.w>.005){
+          color+=vec3(.59,.214,.062)*shafts(d);
         }
         vec2 c=vUv-.5;
         float edge=1.-.61*dot(c,c);
@@ -66,6 +113,24 @@ export function createLakeFinish(composer,camera,quality) {
   // EffectComposer swaps targets after the color pass. Follow that swap
   // instead of retaining the depth texture of the previous frame.
   pass.uniforms.quality=quality;
+  pass.uniforms.viewToWorld.value=camera.matrixWorld;
+  pass.uniforms.lens.value=camera.projectionMatrixInverse;
+  const solar=new Vector3();
+  pass.setAir=(light,time)=>{
+    const strength=light.twilight*light.daylight;
+    pass.uniforms.air.value.set(light.daylight,strength,time);
+    camera.updateMatrixWorld();
+    solar.copy(light.solarDirection).transformDirection(camera.matrixWorldInverse);
+    const front=-solar.z;
+    if(front<=.1){
+      pass.uniforms.lightShaft.value.set(0,0,camera.aspect,0);
+      return;
+    }
+    solar.applyMatrix4(camera.projectionMatrix);
+    const inView=Math.max(0,Math.min(1,(1.15-Math.max(Math.abs(solar.x),Math.abs(solar.y)))*5));
+    pass.uniforms.lightShaft.value.set(solar.x*.5+.5,solar.y*.5+.5,camera.aspect,
+      strength*inView);
+  };
   const render=pass.render;
   pass.render=function(renderer,write,read,...args){
     this.uniforms.depthMap.value=read.depthTexture;

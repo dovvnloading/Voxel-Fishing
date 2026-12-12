@@ -45,6 +45,7 @@ const audio=createAudio({enabled:environment.sound,volume:.46,music:environment.
 let world,lake,renderer,composer,ui,scene,camera,atmosphere,shadowCasters;
 let castTargets={};
 let elapsed=0,visualTime=0,zoom=1,desiredZoom=1,uiAccumulator=0,shadowAccumulator=0,lastPeriod='',running=true;
+let updateAir;
 let renderedFrames=0,lastUiPhase='',fovGoal=59,framedClose=false;
 let fishingCamera=createFishingCamera();
 const soundPosition=new THREE.Vector3();
@@ -305,6 +306,7 @@ async function boot(){
     composer=new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene,camera));
     const grading=createLakeFinish(composer,camera,atmosphere.sky.material.uniforms.uQuality);
+    updateAir=grading.setAir;
     // Warm the sky while textures download and the CPU builds the bank.
     // Match the offscreen target of RenderPass so the program is reusable.
     renderer.setRenderTarget(composer.readBuffer);
@@ -327,6 +329,7 @@ async function boot(){
     cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     camera.fov=fovGoal;camera.updateProjectionMatrix();
     camera.position.copy(cameraBase);camera.lookAt(lookBase);camera.updateMatrixWorld(true);
+    grading.setAir(light,visualTime);
     const estimateGpuMemory=diagnostics?(await import('./gpu-memory.js')).estimateGpuMemory:null;
     const frameIntervals=diagnostics?createFrameIntervals():null;
     const review=reviewStepMode?await import('./review-plateau.js'):null;
@@ -445,6 +448,7 @@ function tick(dt,render=true){
   if(!environment.reducedMotion&&!framedClose){camera.position.x+=pointer.x*.48;camera.position.y+=pointer.y*.22;}
   camera.lookAt(lookBase);renderer.toneMappingExposure=1.04+light.night*.04;
   shadowAccumulator+=dt;if(shadowAccumulator>.4){renderer.shadowMap.needsUpdate=true;shadowAccumulator=0;}
+  updateAir(light,visualTime);
   if(render){composer.render();renderedFrames++;}
   uiAccumulator+=dt;if(uiAccumulator>.08||state.phase!==lastUiPhase){ui.update(state,environment);uiAccumulator=0;lastUiPhase=state.phase;}
 }
@@ -515,4 +519,3 @@ function setupInput(canvas){
   window.addEventListener('resize',resize);
 }
 boot();
-import './field-desk.css';

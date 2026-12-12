@@ -6,8 +6,8 @@ A complete, immediately playable browser fishing retreat. The lake is the hero: 
 
 ## Art direction
 
-- Warm ivory typography, restrained dark teal panels, subtle brass and sage accents.
-- Hand-built procedural voxel scenery, batched for browser performance; no downloaded art dependency.
+- Keep the original charcoal field desk, white Stillwater wordmark, paper illustrations and red action button.
+- Build the landscape from procedural voxel scenery and bundled textures. Mountain ridges, trees, buildings and wildlife should all respond to the changing light.
 - Animated reflective lake, glancing highlights, shoreline ripples, fish shadows, bobber rings, splashes, drifting motes, and fireflies.
 - Continuous time with dawn, daylight, golden hour, and night presets. Clouds by day, stars and aurora after dark.
 - Spring blossoms, summer greens, autumn amber, and winter snow; lighting and weather adapt with the season.

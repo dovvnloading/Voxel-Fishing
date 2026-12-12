@@ -14,9 +14,9 @@ export function buildLakeside(emit,groundHeight) {
   }
   function foliage(x,y,z,spread,seed) {
     for(let i=0;i<47;i++){
-      const a=i*2.4,r=spread*Math.sqrt(i/47),size=spread*(.11+.23*rand(i,seed));
+      const a=i*2.4,r=spread*Math.sqrt(i/47),size=spread*(.085+.24*rand(i,seed));
       const ox=Math.cos(a)*r,oz=Math.sin(a)*r,oy=spread*(rand(i,seed,6)*.64-.22)-r*.25;
-      const tint=(1.06-.4*oz/spread+oy*.12)*(.25+1.22*rand(i,seed,8));
+      const tint=(1.06-.4*oz/spread+oy*.12)*(.39+1.47*rand(i,seed,8));
       bough('aspen',x+ox,y+oy,z+oz,size,size*(.69+rand(i,seed,7)*.52),size*.89,tint,a*.13,.05*Math.sin(a));
     }
   }
@@ -25,18 +25,18 @@ export function buildLakeside(emit,groundHeight) {
     branch(root,fork,h*.049);
     for(let i=0;i<8;i++){
       const a=i*2.4;
-      const spread=h*(.26-.024*i);
-      const end=[fork[0]+Math.cos(a)*spread,y+h*(.72+.035*i),z+Math.sin(a)*spread];
+      const spread=h*(.207-.021*i)*(.89+.33*rand(i,x,452));
+      const end=[fork[0]+Math.cos(a)*spread,y+h*(.57+.06*i+.041*rand(i,x,24)),z+Math.sin(a)*spread];
       branch(fork,end,h*.018);
-      foliage(...end,h*.158,i+x);
+      foliage(...end,h*(.117+.041*rand(i,x,45)),i+x);
     }
   }
   // A split trunk leans over the boathouse pool. All limbs, even those
   // above the normal camera, have real roots visible from scenic view.
   const root=[-19,groundHeight(-19,12)-.41,12],crook=[-18.4,8.1,10.9],fork=[-16.6,11.92,8.7];
   branch(root,crook,1.16);branch(crook,fork,.71);
-  for(const [i,end] of [[-13.4,13.7,4.1],[-16,11,6.1],[-17.5,10.4,8.5],[-12.5,13.8,7.2],
-    [-19,13,8],[-15,12.5,9.1],[-18,10.2,10.7],[-14.9,13.4,3.4],[-16.5,15,6]].entries()){
+  for(const [i,end] of [[-13.4,13.7,4.1],[-17.4,12.4,6.9],[-17.5,11.4,8.5],[-12.5,13.8,7.2],
+    [-19,13,8],[-15,13.1,9.1],[-18,10.2,10.7],[-16.3,13.9,5.9],[-16.5,15,6]].entries()){
     branch(fork,end,.19+.1*rand(i,2));
     foliage(...end,1.47,i+4);
     const tip=[end[0]+1.26,end[1]+.33,end[2]-.7];
@@ -44,43 +44,92 @@ export function buildLakeside(emit,groundHeight) {
     foliage(...tip,1.02,i+22);
   }
   for(const site of [[-30,-7,8.5],[-40,-4,10],[-57,-28,11],[-56,-20,8],
-    [-61,-18,8],[-66,-30,13],[-72,-53,11],[-66,-68,8],[-51,-73,11],[-41,-79,12],[-59,-66,15],[-22,-85,14],[-75,-37,12]])if(groundHeight(...site)>0)aspen(...site);
+    [-61,-18,8],[-66,-30,13],[-72,-58,8.4],[-67,-67,12],[-53,-74,10],[-40,-81,8],
+    [-59,-69,7],[-22,-85,14],[-75,-41,15],[-74,-51,7],[-61,-68,9],[-55,-76,7],
+    [-45,-81,10],[-26,-86,15],[-16,-89,7],[-80,-45,11],[-26,-92,17],[-37,-10,10]])if(groundHeight(...site)>0)aspen(...site);
 
+  // Mature crowns are broad at the skirt and end in a single leader.
+  // Vary the separation of the whorls and split their tips into sprays.
   function fir(x,z,h,seed){
     const y=groundHeight(x,z);
     if(y<0)return;
     box('bark',x,y+h*.48,z,h*.038,h,h*.043,1.22);
     // Broken whorls. Each bough droops out from the stem, then a
     // thinner spray turns up at its tip. Keep daylight between tiers.
-    for(let tier=0;tier<7;tier++){
-      const k=tier/7,radius=(.206-.155*k)*h,base=y+h*(.229+.116*tier);
+    const spread=.247+rand(seed,32)*.095;
+    const angle=rand(seed,15)*6.28;
+    const skirts=.209+.103*rand(seed,46);
+    for(let tier=0;tier<8;tier++){
+      const k=tier/8,radius=spread*h*Math.pow(1-k,.82);
+      const base=y+h*(skirts+(.983-skirts)*k);
+      const whorl=angle+tier*2.391;
       for(let j=0;j<6;j++){
-        const a=j*Math.PI/3+tier*2.43+.24*rand(j,tier,seed+4);
-        const length=radius*(.68+.56*rand(j,tier,seed));
-        const tint=(.43+.58*k+rand(j,seed,tier)*.74);
-        const height=base+h*(rand(tier,j,seed)-.5)*.054;
+        const a=whorl+j*Math.PI/3+.38*rand(j,tier,seed+4);
+        const length=radius*(.72+.47*rand(j,tier,seed));
+        const tint=(.45+.62*k+rand(j,seed,tier)*.66);
+        const height=base+h*(rand(tier,j,seed)-.5)*.055;
+        const slope=.114+.174*rand(seed,tier,j);
         for(let step=0;step<4;step++){
-          const r=length*(.13+.24*step),cx=x+r*Math.cos(a),cz=z-r*Math.sin(a);
-          const w=radius*(.54-.082*step),cy=height-r*.34;
-          bough('spruce',cx,cy,cz,w,h*(.094-.017*step),w,tint*(.68+step*.32),a,-.14);
-          if(step===3)bough('spruce',cx,cy+.019*h,cz,w*.48,h*.071,w*.66,tint*1.9,a);
-          if(step===2)box('snow',cx,cy+.03*h,cz,w*1.23,h*.017,w*1.12,.96,a);
+          const r=length*(.12+.24*step),cx=x+r*Math.cos(a),cz=z-r*Math.sin(a);
+          const w=radius*(.452-.077*step),cy=height-r*slope;
+          const thick=h*(.087-.015*step)*(.69+.42*rand(j,seed,step));
+          bough('spruce',cx,cy,cz,w*1.43,thick,w,tint*(.69+step*.42),a,-slope*.77);
+          if(step===3){
+            bough('spruce',cx+w*.46*Math.cos(a),cy+thick*.69,cz-w*.46*Math.sin(a),w*.67,thick*1.13,w*.66,tint*2.25,a);
+            if((tier+j)%3!==0)bough('spruce',cx+w*.56*Math.sin(a),cy+.09*thick,cz+w*.56*Math.cos(a),
+              w*1.7,thick*.75,w*.51,tint*1.72,a-.64,-.31);
+          }
+          if(step===1||step===2){
+            box('snow',cx,cy+thick*.58,cz,w*1.3,h*.016,w*.94,.96,a,-slope*.73);
+          }
         }
       }
     }
-    bough('spruce',x,y+h*.958,z,h*.026,h*.117,h*.031,1.51);
+    bough('spruce',x,y+h*.934,z,h*.041,h*.123,h*.041,1.83);
+    bough('spruce',x,y+h*.996,z,h*.022,h*.066,h*.021,2.44);
   }
-  for(const [i,site] of [[-32,-55,12.1],[-27,-59,14.9],[-42,0,16],[-39,-7,14],
-     [-50,-24,15],[-54,-29,12],[-58,-35,19],[-64,-14,15],[45,-46,12],[49,-46,14]].entries())fir(...site,i);
+  for(const [i,site] of [[-32,-55,11.8],[-27,-59,16.4],[-42,0,16],[-39,-7,14],
+     [-50,-24,15],[-54,-29,12],[-58,-35,19],[-64,-14,15],[45,-46,12],[49,-46,14],
+     [-75,-55,18],[-71,-62,12],[-64,-73,21],[-56,-81,15],[-47,-80,12],[-42,-89,18],
+     [-29,-87,12],[-20,-90,19],[-15,-94,13],[-81,-43,14],[-74,-69,22]].entries())fir(...site,i);
+
+  // Shelving ledges turn the far bank into distinct headlands. Sink
+  // their feet into the mapped bank and leave openings between spurs.
+  for(const [x,z,h] of [[-74,-56,5],[-66,-65,3.9],[-55,-74,5.8],[-47,-78,2.9],
+    [-30,-86,5.2],[-21,-87,3],[-9,-90,4.1],[-64,-34,3.1],[13,-87,4.6],[28,-84,3.5]]){
+    for(let i=0;i<22;i++){
+      const a=i*2.4,r=Math.sqrt(i)*1.53;
+      const px=x+r*Math.cos(a),pz=z+r*Math.sin(a);
+      const y=groundHeight(px,pz);
+      if(y<0)continue;
+      const w=1.4+rand(i,x,34)*2.55,sy=h*(1.-r*.093)*(.55+rand(x,i,443)*.78);
+      box(i%4?'stone':'stoneDark',px,y+.26*sy,pz,w*1.26,sy*1.56,w,1.6+rand(x,i,725)*2.76,a);
+      const top=y+sy;
+      box('moss',px,top,pz,w*.87,.42,w*.84,1.46+rand(i,z,13),a);
+      for(let j=0;j<3;j++){
+        const ox=Math.cos(a+j*2.4),oz=Math.sin(a+j*2.4),drop=.48+rand(i,j,14);
+        box('stoneDark',px+ox*w*.49,top-drop-.37,pz+oz*w*.57,w*.72,1.96,w*.67,1.3+rand(i,j)*1.61,a+.4);
+        box('moss',px+ox*w*.49,top-drop+.51,pz+oz*w*.57,w*.55,.19,w*.6,1.03+rand(i,j,5),a+.4);
+      }
+      box('snow',px,top+.21,pz,w*.75,.18,w*.75,1,a);
+      if(i%2)grass(px,top+.11,pz,.65+rand(i,x)*.55,i+x);
+    }
+  }
 
   function grass(x,y,z,h,seed,bloom=false){
     const a=rand(seed,x)*6.28;
+    const fine=h<.8;
     for(let j=0;j<8;j++){
       const angle=j*2.4+a,delta=h*(.12+.68*rand(j,seed,322)),height=h*(.4+rand(j,seed,388)*.97);
       const mid=[x+delta*.39*Math.cos(angle),y+height*.73,z+delta*.39*Math.sin(angle)];
       const end=[x+delta*Math.cos(angle),y+height,z+delta*Math.sin(angle)];
       branch([x,y-.08,z],mid,h*.09,'grass',.74+rand(seed,j,4));
       branch(mid,end,h*.059,'grassLight',.91+rand(j,seed,5));
+      if(fine && j%2){
+        const sprig=[mid[0]+h*.06,mid[1]+h*.35,mid[2]+h*.15];
+        branch(mid,sprig,h*.042,'grassLight',1.6);
+        if(bloom)box('flower',...sprig,h*.168,h*.141,h*.172,1.7,angle);
+      }
     }
     if(!bloom)return;
     for(let i=0;i<4;i++){
@@ -107,6 +156,10 @@ export function buildLakeside(emit,groundHeight) {
         if(i%2)grass(bx,top+.05,bz,.23+w*.18,i+x,i%3===0);
       }
     }
+  }
+  for(const [x,z,h] of [[-.15,8.24,.38],[.65,6.81,.56],[-5.15,13.2,.57],
+      [-4.59,14.46,.42],[-27.4,3.61,.68],[-26.6,3.22,.51],[-27.2,5.21,.47]]){
+    grass(x,Math.max(.06,groundHeight(x,z))+.08,z,h,x,true);
   }
   for(let i=0;i<24;i++){
     const x=-26.8+rand(i,134)*9,z=6.7+rand(i,134)*5+rand(i,43)*1.9;
@@ -151,7 +204,7 @@ export function createLampHalos(group,lanternPositions,cabin){
   for(const s of [-1,1]){
     positions.push([x+4.88,y+2.71,z+s*1.95],[x+s*2.45,y+2.71,z+4.29]);
   }
-  positions.push([x,y+6.41,z+5.13]);
+  positions.push([x+5.13,y+6.41,z]);
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions.flat(),3));
   const material=new THREE.ShaderMaterial({

@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Group, PerspectiveCamera, Vector3 } from 'three';
+import { SCENE_SPOTS } from '../src/composition.js';
+import { buildTerrain } from '../src/world/terrain.js';
+import { pools, loonPose, addLoons } from '../src/world/loons.js';
+import { buildTimberline } from '../src/landscape.js';
+import { dressAngler } from '../src/world/angler.js';
+import { createLakeFinish } from '../src/finish.js';
+import { leaderReach } from '../src/water-detail.js';
+
+test('swimming pairs and wakes clear the bank and all manual casts throughout their circuit',()=>{
+  const {groundHeight}=buildTerrain(new Group(),()=>{},{},'summer');
+  const group=new Group(),swim=addLoons(group);
+  for(let i=0;i<=200;i++){
+    const time=i*.18;
+    swim(i===0?0:.18,{season:'summer'},false);
+    for(const pool of pools){
+      const a=loonPose(pool,time),b=loonPose(pool,time,true);
+      assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>1.8);
+      for(const {x,z} of [a,b]){
+        for(const {position} of SCENE_SPOTS){
+          assert.ok(Math.hypot(position.x-x,position.z-z)>26+1.1);
+        }
+        for(let j=0;j<12;j++){
+          const angle=j*Math.PI/6;
+          assert.ok(groundHeight(x+1.1*Math.cos(angle),z+1.1*Math.sin(angle))<0);
+        }
+      }
+    }
+    for(const wake of group.children.filter(node=>node.name==='Loon wake')){
+      const vertices=wake.geometry.attributes.position;
+      for(let j=0;j<vertices.count;j+=3){
+        assert.ok(groundHeight(vertices.getX(j),vertices.getZ(j))<0);
+      }
+    }
+  }
+});
+
+test('motion freeze holds the swimming pose and wake while daylight and seasons still change',()=>{
+  const group=new Group(),swim=addLoons(group);
+  const bird=group.getObjectByName('Loon'),wake=group.getObjectByName('Loon wake');
+  swim(1,{season:'summer',daylight:1},false);
+  const position=bird.position.clone(),opacity=wake.material.opacity;
+  const buffer=wake.geometry.attributes.position,version=buffer.version;
+  swim(2,{season:'autumn',daylight:0},true);
+  assert.ok(bird.position.equals(position));
+  assert.equal(buffer.version,version);
+  assert.ok(wake.material.opacity<opacity);
+  swim(2,{season:'winter'},false);
+  assert.ok(group.children.every(node=>!node.visible));
+  swim(1,{season:'spring'},false);
+  assert.ok(group.children.every(node=>node.visible));
+  assert.ok(!bird.position.equals(position));
+  assert.ok(buffer.version>version);
+});
+
+test('timberline crowns grow out of the source slope with a repeatable canopy',()=>{
+  // Plane y = 32 + x / 8 over two triangles sharing their diagonal.
+  const slope={positions:[-32,28,-130,32,36,-130,32,36,-90,-32,28,-90],indices:[0,1,2,0,2,3]};
+  const trees=buildTimberline(slope,false);
+  assert.deepEqual(trees,buildTimberline(slope,false));
+  const p=trees.positions;
+  assert.ok(p.length>0);
+  assert.equal(p.length,trees.colors.length);
+  assert.equal(trees.indices.length,p.length/12*9);
+  for(let i=0;i<p.length;i+=12){
+    const x=(p[i]+p[i+3]+p[i+6])/3;
+    const ground=32+x/8;
+    assert.ok(Math.abs(p[i+1]+.79-ground)<1e-5);
+    assert.ok(p[i+10]>ground);
+  }
+  assert.equal(buildTimberline({...slope,positions:slope.positions.map((n,i)=>i%3===1?90:n)},true).positions.length,0);
+});
+
+test('the hooked fish swings out in clear water and returns to its float at shore or landing',()=>{
+  const origin={x:1,z:2},straight={...origin,heading:0};
+  const open=leaderReach(origin,0,30,0,()=>-1);
+  assert.ok(open.x>origin.x&&open.z>origin.z&&open.heading<0);
+  assert.deepEqual(leaderReach(origin,0,30,.4,()=>1),straight);
+  assert.deepEqual(leaderReach(origin,0,30,1,()=>-1),straight);
+});
+
+test('the angler leans into a pull without sliding the boots or fluttering a still scarf',()=>{
+  const player=new Group(),{body,pose}=dressAngler(player);
+  const feet=player.getObjectByName('Stance'),scarf=body.getObjectByName('Knotted scarf');
+  pose(0,0,0,'waiting',0,true);
+  player.updateMatrixWorld(true);
+  const stance=feet.matrixWorld.clone(),rest=body.matrixWorld.clone();
+  pose(0,.9,.55,'reeling',1,true);
+  player.updateMatrixWorld(true);
+  assert.ok(!body.matrixWorld.equals(rest));
+  assert.ok(feet.matrixWorld.equals(stance));
+  const angle=scarf.rotation.clone();
+  pose(0,.9,.55,'reeling',2,true);
+  assert.ok(scarf.rotation.equals(angle));
+  pose(0,.9,.55,'reeling',2,false);
+  assert.ok(!scarf.rotation.equals(angle));
+});
+
+test('twilight shafts track the camera, fade behind it, and disappear at night',()=>{
+  const camera=new PerspectiveCamera(58,1.6,1,1000);
+  const pass=createLakeFinish({renderTarget1:{width:100,height:100},renderTarget2:{width:100,height:100}},camera,{value:1});
+  const light={solarDirection:new Vector3(0,0,-1),twilight:.5,daylight:.8};
+  pass.setAir(light,1);
+  const sun=pass.uniforms.lightShaft.value;
+  assert.deepEqual(sun.toArray(),[.5,.5,camera.aspect,.4]);
+  camera.rotation.y=Math.PI;
+  pass.setAir(light,2);
+  assert.equal(sun.w,0);
+  camera.rotation.y=0;
+  pass.setAir({...light,daylight:0},3);
+  assert.equal(sun.w,0);
+  assert.equal(pass.uniforms.viewToWorld.value,camera.matrixWorld);
+  assert.equal(pass.uniforms.lens.value,camera.projectionMatrixInverse);
+  pass.dispose();
+});

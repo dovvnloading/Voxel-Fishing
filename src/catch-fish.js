@@ -190,13 +190,73 @@ export function surfaceTurnPose(style, length, normalizedTime, reducedMotion=fal
   };
 }
 
+// A second pass of the same flexing body for the part below the surface.
+// Trace the apparent point back to the water plane for the depth test. This
+// leaves the solid shore, dock, float and dry part of the flank in front.
+function throughWater(actor,phase,amplitude){
+  const uniforms={phase,amplitude,plate:{value:null},light:{value:1},opacity:{value:1}};
+  const wet=new THREE.ShaderMaterial({
+    uniforms,depthWrite:false,transparent:true,
+    vertexShader:`
+      uniform float phase,amplitude;
+      varying vec2 pattern;
+      varying vec3 world;
+      varying float slope;
+      void main(){
+        float u=clamp(position.x+.5,0.,1.);
+        vec3 p=position;
+        p.z+=amplitude*u*u*u*sin(phase-u*5.2);
+        pattern=uv;
+        world=(modelMatrix*vec4(p,1.)).xyz;
+        slope=normalize(mat3(modelMatrix)*normal).y;
+        vec3 q=world;
+        q.y-=min(0.,q.y)*.29;
+        vec3 ray=q-cameraPosition;
+        float hit=clamp((cameraPosition.y-.012)/max(.001,-ray.y),0.,1.);
+        gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+hit*ray,1.);
+      }`,
+    fragmentShader:`
+      uniform sampler2D plate;
+      uniform float phase,light,opacity;
+      varying vec2 pattern;
+      varying vec3 world;
+      varying float slope;
+      void main(){
+        if(world.y>=0.||cameraPosition.y<=0.)discard;
+        float water=-world.y;
+        float look=normalize(cameraPosition-world).y;
+        float falloff=exp(-water*(1.41+.33/max(.19,look)));
+        vec3 flank=texture2D(plate,pattern).rgb;
+        float caustic=sin(world.x*24.+world.z*17.+phase*.24);
+        vec3 scattering=vec3(.003,.093,.094);
+        vec3 through=flank*vec3(.48,.84,.76)*(.82+slope*.28+.17*caustic);
+        vec3 c=mix(scattering,through,falloff)*(.23+.77*light);
+        gl_FragColor=vec4(c,opacity*(.42+.49*smoothstep(.17,.59,look))*falloff);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const model=new THREE.Mesh(actor.geometry,wet);
+  model.name='Refracted flank';model.visible=false;model.renderOrder=3.5;
+  actor.add(model);
+  return {
+    update(texture,opacity){
+      model.visible=Boolean(texture)&&opacity>0;
+      model.geometry=actor.geometry;
+      uniforms.plate.value=texture;
+      uniforms.opacity.value=opacity;
+    },
+    daylight(value){uniforms.light.value=value;}
+  };
+}
+
 export function createCatchFish(scene) {
   const loader=new THREE.TextureLoader(), plates=new Map();
   const phase={value:0}, amplitude={value:0};
-  const material=new THREE.MeshStandardMaterial({roughness:.52});
+  const material=new THREE.MeshStandardMaterial({roughness:.34});
   material.onBeforeCompile=shader=>{
     shader.uniforms.swimPhase=phase;shader.uniforms.sweep=amplitude;
-    shader.vertexShader='uniform float swimPhase,sweep;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
+    shader.vertexShader='varying vec3 fishWorld; uniform float swimPhase,sweep;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
       float along=clamp(position.x+.5,0.,1.);
       float wave=swimPhase-along*5.2;
@@ -206,13 +266,23 @@ export function createCatchFish(scene) {
     `).replace('#include <begin_vertex>',`
       #include <begin_vertex>
       transformed.z+=sweep*weight*sin(wave);
+      fishWorld=(modelMatrix*vec4(transformed,1.)).xyz;
     `);
+    shader.fragmentShader='varying vec3 fishWorld; uniform float swimPhase;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+        float wash=sin(fishWorld.x*34.+fishWorld.z*19.+swimPhase*.21);
+        float wetEdge=1.-smoothstep(.0,.044,abs(fishWorld.y));
+        outgoingLight=mix(outgoingLight,outgoingLight*vec3(.56,.83,.86),wetEdge);
+        outgoingLight+=vec3(.17,.27,.29)*rim*rim*rim*(.72+.28*wash);
+        #include <opaque_fragment>`);
   };
   // The fallback keeps landing and release visible if a plate fails to load.
   const fallback=new THREE.SphereGeometry(.5,12,8);
   fallback.scale(1,.37,.24);fallback.userData.mouth={x:-.48,y:0,z:0};
   const actor=new THREE.Mesh(fallback,material);
   actor.name='Hooked fish';actor.visible=false;scene.add(actor);
+  const submerged=throughWater(actor,phase,amplitude);
   let current,plateReady=false, length=1, lengthCm=30, anatomy=swimStyle(null);
   async function setSpecies(fish) {
     material.emissive.setScalar(0);
@@ -246,6 +316,7 @@ export function createCatchFish(scene) {
       material.transparent=fading;material.depthWrite=!fading;material.needsUpdate=true;
     }
     material.opacity=opacity;
+    submerged.update(plateReady?material.map:null,actor.visible?opacity:0);
     if (!actor.visible) return;
     actor.position.set(x,y,z);actor.rotation.set(roll,heading,pitch,'YXZ');
     actor.scale.setScalar(length);phase.value=beat;amplitude.value=strength;
@@ -277,7 +348,7 @@ export function createCatchFish(scene) {
     const z=mouth.z+amplitude.value*along**3*Math.sin(phase.value-along*5.2);
     return actor.localToWorld(out.set(mouth.x,mouth.y,z));
   }
-  return {setSpecies,setLength,swim,surfaceTurn,mouthWorld,
+  return {setSpecies,setLength,swim,surfaceTurn,mouthWorld,setDaylight:submerged.daylight,
     plateDiagnostics:()=>({id:current??null,ready:plateReady,cacheSize:plates.size,
       geometryId:actor.geometry.id,textureId:material.map?.id??null})};
 }

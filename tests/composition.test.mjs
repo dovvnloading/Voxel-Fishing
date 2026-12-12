@@ -72,6 +72,21 @@ test('Willow at golden hour frames the cabin, angler, island and the sun above t
   }
 });
 
+test('portrait Willow keeps the cabin window and full sunset clear of the viewport edges',()=>{
+  for(const [w,h] of [[320,500],[390,488],[360,490],[390,574]]){
+    const frame=framingForPlay(SCENE_SPOTS[0],w,h);
+    const camera=new THREE.PerspectiveCamera(frame.fov,w/h,1,1000);
+    camera.position.fromArray(frame.position);camera.lookAt(...frame.target);
+    camera.updateMatrixWorld(true);
+    const cabin=new THREE.Vector3(-34,5,-1).project(camera);
+    assert.ok(cabin.x>-.94&&cabin.x<-.5);
+    for(const hour of [17.5,17.75,18]){
+      const sun=camera.position.clone().addScaledVector(lightingAt(hour).solarDirection,700).project(camera);
+      assert.ok(sun.x>.5&&sun.x<.92&&sun.y>.35&&sun.y<.9);
+    }
+  }
+});
+
 test('range presets and manual aim stay framed through zoom on the rebuilt terrain',()=>{
   const {groundHeight}=buildTerrain(new THREE.Group(),()=>{}, {},'summer');
   for(const spot of SCENE_SPOTS){

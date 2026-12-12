@@ -324,10 +324,25 @@ const fragmentShader=`
           float outside=smoothstep(.28,.45,length(hit.xz)/width);
           float fringe=leaf*(1.-snow)*shade*smoothstep(.2,.77,max(light,facing*.81))
                       *smoothstep(.17,.73,exposed)*(.46+.54*outside);
-          lit+=vec3(1.31,.483,.049)*amber*fringe*(.34+backlight);
-          float mist=smoothstep(75.,176.,clip.w)*(.33+.67*smoothstep(2.,20.,h));
+          // A narrow edge of light on the exposed side of the crown. The
+          // local coordinate is independent of each tree's random yaw.
+          vec3 right=normalize(cross(rayVector,vec3(0.,1.,0.)));
+          float wing=dot(hit,right)/width;
+          float outer=smoothstep(.075,.31,wing+.153*hit.y);
+          float back=leaf*shade*(1.-snow)*smoothstep(.18,.78,exposed);
+          lit+=vec3(1.47,.46,.056)*amber*fringe*(.53+backlight);
+          lit+=vec3(.68,.23,.029)*outer*back*amber*(.06+.94*max(0.,dot(faceNormal,right)))*(.47+hit.y);
+          #ifdef COARSE_CROWN
+            // The merged volume represents a stand, not an individual
+            // needle. Avoid firing a full light glint on a four-voxel face.
+            lit=mix(lit,base*fill+lightColor*base*shade*light*1.4,.67);
+          #endif
+          float mist=smoothstep(67.,169.,clip.w)*(.24+.76*smoothstep(2.,26.,h));
+          // Keep the last stand cool in front of the sunlit valley.
+          float groundHaze=smoothstep(75.,151.,clip.w)*(1.-smoothstep(7.,21.,h));
           lit=throughLakeAir(lit,clip.w,h);
-          lit=mix(lit,vec3(.39,.151,.083),mist*amber*(.24+.46*backlight));
+          vec3 veiled=mix(uAirColor,vec3(.32,.182,.175),amber);
+          lit=mix(lit,veiled,mist*(.21+.23*backlight)+groundHaze*.23);
           gl_FragColor=vec4(lit,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

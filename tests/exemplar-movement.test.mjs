@@ -179,9 +179,14 @@ test('lake applies the selected anatomy to the approach and to the rendered figh
     near(lake.bobber.position.x,-8*f+travel.along*reach);
     near(lake.bobber.position.z,travel.across*reach);
     const mesh=scene.getObjectByName('Hooked fish');
-    near(mesh.position.x,lake.bobber.position.x);near(mesh.position.z,lake.bobber.position.z);
     const pose=fightPose({phaseTime:.8,fight},0,style.cadence,false,style);
-    near(mesh.rotation.y,pose.heading);
+    const leader=.55+.53*(.12+.014*state.fishLength);
+    const heading=pose.heading-.93;
+    near(mesh.rotation.y,heading);
+    near(mesh.position.x,lake.bobber.position.x+leader*Math.cos(heading));
+    near(mesh.position.z,lake.bobber.position.z-leader*Math.sin(heading));
+    const {mouthPosition,tackle}=lake.surfaceDiagnostics();
+    for(let i=0;i<3;i++)near(tackle.end[i],mouthPosition[i]);
     assert.equal(lake.approachDiagnostics().mode,null);
     return approach;
   });

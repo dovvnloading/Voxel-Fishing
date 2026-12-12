@@ -6,8 +6,10 @@ import { reelSpeed } from './fight.js';
 import { buildRidgeData, createMountainBackdrop, RIDGES } from './landscape.js';
 import { prepareConifers } from './forest.js';
 import { buildAlderSpray } from './broadleaf.js';
-import { applyRakingSun, cladTimber, applyWaterline, createWaterlineState, applyFaceSnow, createFaceSnowState } from './surfaces.js';
+import { applyBreeze, applyRakingSun, applySpruceLight, cladTimber, applyWaterline, createWaterlineState, applyFaceSnow, createFaceSnowState } from './surfaces.js';
 import { createShoreDetail } from './shore-detail.js';
+import { addLoons } from './world/loons.js';
+import { dressAngler } from './world/angler.js';
 import { buildDocks } from './world/docks.js';
 import { buildLakeside, createLampHalos } from './world/lakeside.js';
 import { buildCabin } from './world/cabin.js';
@@ -64,7 +66,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   makeMat('brass','#ffb54d',{roughness:.36,metalness:.38});
   makeMat('enamel','#fff1cb');
   makeMat('aspen','#ffac1d',{emissive:'#a43c03',emissiveIntensity:.17});
-  makeMat('spruce','#255948');
+  makeMat('spruce','#45715b');
   makeMat('foxglove','#cb75ee');
   makeMat('lantern', '#ffdda0', { emissive: '#ff992a', emissiveIntensity: 2.2, roughness: 0.4 });
   for (const [key,tint] of Object.entries({wood:'#e4d1ab',woodLight:'#fff0cc',woodDark:'#a58c71',bark:'#8e816c'})) {
@@ -78,12 +80,17 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     }
   }
 
-  const rakingSun={value:0};
+  const rakingSun={value:0},spraySun={value:new THREE.Vector3()};
+  applySpruceLight(materials.spruce,spraySun,rakingSun);
   for(const key of ['spruce','aspen','grass','grassLight','lily','moss']){
-    applyRakingSun(materials[key],rakingSun,true,key==='aspen' ? .94 : .46);
+    applyRakingSun(materials[key],rakingSun,true,key==='aspen' ? .57 : key==='spruce' ? .18 : .41);
   }
   for(const key of ['cord','reed','wood','woodDark','woodLight','roof']){
     applyRakingSun(materials[key],rakingSun,false,.26);
+  }
+  const breeze={value:0};
+  for(const key of ['aspen','spruce','grass','grassLight','foxglove','flower','petal','lily']){
+    applyBreeze(materials[key],breeze,key);
   }
   for(const name of ['stone','stoneDark'])applyWaterline(materials[name],waterline);
   applyWaterline(materials.woodDark,waterline,true);
@@ -122,7 +129,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const dockLamps={willow:lanternPositions[1],pines:lanternPositions[2],moonfall:lanternPositions[3]};
   buildPierProps(box,rope);
   buildBoat(box,rope);
-  const { cabinX, cabinY, cabinZ, roofSnow, cabinGlow } = buildCabin(group,box,groundHeight,surfaces,lantern);
+  const { cabinX, cabinY, cabinZ, roofSnow, cabinGlow, chimney } = buildCabin(group,box,groundHeight,surfaces,lantern);
 
   buildLakeside(box,groundHeight);
   const setHalo=createLampHalos(group,lanternPositions,{cabinX,cabinY,cabinZ});
@@ -196,61 +203,21 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   player.name = 'The angler';
   player.position.set(-8, 1.02, 8);
   group.add(player);
-  const cloth = new THREE.MeshStandardMaterial({ color: '#d19c53', roughness: 1 });
-  const pack = new THREE.MeshStandardMaterial({ color: '#698145', roughness: .89 });
-  const scarf = new THREE.MeshStandardMaterial({ color: '#ef2814', roughness:.89 });
-  const leather = new THREE.MeshStandardMaterial({ color:'#583021',roughness:.84 });
-  const trouser = new THREE.MeshStandardMaterial({ color: '#4c6466', roughness: 1 });
-  const cream = new THREE.MeshStandardMaterial({ color: '#fff1d4', roughness: 1 });
-  const skin = new THREE.MeshStandardMaterial({ color: '#d2a27b', roughness: 1 });
-  const hat = new THREE.MeshStandardMaterial({ color: '#ffbd4e', roughness: 1 });
-  const boots = leather;
-  littleBox(player, boots, -.21, .16, .03, .32, .32, .5);
-  littleBox(player, boots, .21, .16, .03, .32, .32, .5);
-  littleBox(player, trouser, -.21, .55, .07, .32, .61, .36);
-  littleBox(player, trouser, .21, .55, .07, .32, .61, .36);
-  littleBox(player, cloth, 0, 1.08, 0, .83, .75, .5);
+  const {body,pose}=dressAngler(player);
+  const leather=new THREE.MeshStandardMaterial({color:'#632d18',roughness:.8});
+  const cream=new THREE.MeshStandardMaterial({color:'#fff1d4'});
+  const skin=new THREE.MeshStandardMaterial({color:'#d2a27b'});
   const shoulder=new THREE.Vector3(-.42,1.35,-.06),elbow=new THREE.Vector3(),wrist=new THREE.Vector3();
-  const upperSleeve=littleBox(player,cloth,0,0,0,.24,1,.26);
-  const cuff=littleBox(player,cream,0,0,0,.19,1,.21);
-  const crankHand=littleBox(player,skin,0,0,0,.17,.17,.19);
+  const upperSleeve=littleBox(body,cream,0,0,0,.24,1,.26);
+  const cuff=littleBox(body,cream,0,0,0,.19,1,.21);
+  const crankHand=littleBox(body,skin,0,0,0,.17,.17,.19);
   const rodArm=new THREE.Group();
   rodArm.position.set(.51,1.42,-.12);
-  player.add(rodArm);
+  body.add(rodArm);
   littleBox(rodArm, cream, 0,-.23,-.14,.25,.47,.31).rotation.x=-.65;
   littleBox(rodArm, skin, -.02,-.40,-.35,.23,.24,.25);
-  littleBox(player, skin, 0, 1.71, -.03, .58, .59, .54);
-  littleBox(player, boots, 0, 1.91, .05, .64, .21, .57);
-  littleBox(player, hat, 0, 2.08, -.02, 1.02, .13, .93);
-  littleBox(player, hat, 0, 2.28, .01, .63, .33, .61);
-  littleBox(player, materials.roof, 0, 2.14, .01, .65, .08, .63);
-  littleBox(player, materials.woodDark, -.21, 1.14, .27, .06, .69, .05);
-  littleBox(player, materials.woodDark, .21, 1.14, .27, .06, .69, .05);
-  // Travel pack, leather straps, fly pin and a two-piece windblown scarf.
-  littleBox(player, pack,0,1.064,.433,.685,.682,.354);
-  littleBox(player,pack,0,1.297,.483,.72,.225,.342);
-  littleBox(player,leather,0,1.041,.614,.36,.203,.086);
-  littleBox(player,materials.brass,0,1.087,.661,.071,.056,.032);
-  for(const s of [-1,1]){
-    littleBox(player,leather,s*.235,1.045,.643,.069,.653,.055);
-    littleBox(player,materials.brass,s*.235,1.16,.689,.096,.106,.051);
-    littleBox(player,leather,s*.235,1.162,.722,.049,.048,.025);
-    littleBox(player,leather,s*.20,.086,.015,.35,.136,.553);
-    littleBox(player,leather,s*.30,1.771,.092,.066,.21,.351);
-    littleBox(player,skin,s*.305,1.74,-.017,.103,.125,.12);
-    littleBox(player,leather,s*.165,1.787,-.305,.056,.084,.04);
-  }
-  littleBox(player,leather,0,1.789,.236,.551,.267,.13);
-  littleBox(player,hat,0,2.082,.008,1.18,.112,.68);
-  littleBox(player,hat,0,2.073,.006,.832,.117,1.067);
-  littleBox(player,pack,0,2.196,.01,.658,.13,.657);
-  littleBox(player,materials.brass,.343,2.19,-.156,.054,.078,.093);
-  littleBox(player,scarf,0,1.472,.005,.754,.165,.69);
-  littleBox(player,scarf,-.23,1.489,.367,.249,.191,.25);
-  const tail=new THREE.Group();
-  tail.position.set(-.234,1.53,.392);player.add(tail);
-  littleBox(tail,scarf,-.124,0,.249,.18,.153,.58).rotation.y=-.46;
-  littleBox(tail,scarf,-.31,-.066,.62,.155,.148,.37).rotation.x=.33;
+  littleBox(rodArm, cream,0,-.377,-.255,.273,.128,.32).rotation.x=-.65;
+  littleBox(rodArm,leather,-.01,-.427,-.303,.233,.063,.266).rotation.x=-.65;
   const restTip = new THREE.Vector3(.59,2.8,-2.85).sub(rodArm.position);
   const localRodTip = restTip.clone();
   const rodCurve = new THREE.CatmullRomCurve3([
@@ -258,6 +225,13 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     new THREE.Vector3(.62, 2.5, -2.05),new THREE.Vector3(.59,2.8,-2.85),
   ].map(p=>p.sub(rodArm.position)));
   const rod = new THREE.Mesh(new THREE.TubeGeometry(rodCurve,18,.041,6,false),leather);
+  // Taper from the grip to the last guide before recording the flex pose.
+  const tube=rod.geometry.attributes.position,point=new THREE.Vector3();
+  for(let i=0;i<tube.count;i++){
+    const t=rod.geometry.attributes.uv.getX(i);
+    point.fromBufferAttribute(tube,i).lerp(rodCurve.getPointAt(t),t*.56);
+    tube.setXYZ(i,point.x,point.y,point.z);
+  }
   rod.frustumCulled=false;
   rodArm.add(rod);
   const wraps=[.07,.34,.62,.86,1].map(f=>{
@@ -283,10 +257,11 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   let bend=0;
   const rodTip = new THREE.Vector3().copy(localRodTip).add(player.position);
 
-  const smokeCount = 7;
+  const smokeCount = 15;
   const smokeGeometry = new THREE.BoxGeometry(1, 1, 1);
   const smokeMaterial = new THREE.MeshBasicMaterial({ color: '#dae0d5', transparent: true, opacity: .055, depthWrite: false });
   const smoke = new THREE.InstancedMesh(smokeGeometry, smokeMaterial, smokeCount);
+  smoke.name='Chimney smoke';
   smoke.frustumCulled = false;
   group.add(smoke);
 
@@ -294,15 +269,18 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const fireflyPositions = new Float32Array(fireflyCount * 3);
   const fireflySeeds = [];
   for (let i = 0; i < fireflyCount; i++) {
-    const x = -40 + rand(i, 245) * 65, z = 17 + rand(i, 247) * 21;
+    const x = -50 + rand(i, 245) * 56, z = -12 + rand(i, 247) * 27;
     fireflySeeds.push({ x, z, y: Math.max(.5, groundHeight(x, z)) + 1 + rand(i, 249) * 2, phase: rand(i, 251) * 6.28 });
   }
   const fireflyGeometry = new THREE.BufferGeometry();
   fireflyGeometry.setAttribute('position', new THREE.BufferAttribute(fireflyPositions, 3));
-  const fireflyMaterial = new THREE.PointsMaterial({ color: '#ffdc87', size: .15, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const fireflyMaterial = new THREE.PointsMaterial({ color: '#ffdc87', size: .082, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const fireflies = new THREE.Points(fireflyGeometry, fireflyMaterial);
   fireflies.frustumCulled = false;
   group.add(fireflies);
+
+  const swimLoons=addLoons(group);
+  swimLoons(0,{season:initialSeason},true);
 
   // Slow gulls above the far tree line.
   const birds = [];
@@ -319,10 +297,10 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const spots = SCENE_SPOTS;
   let currentSeason, currentSpot = spots[0];
   const palettes = {
-    spring: { grass: '#79a570', grassLight: '#9cba7f', pine: '#397d70', pineLight: '#59957a', pineDark: '#326e65', leaf: '#d5a8ac', leafLight: '#e5c4b5', reed: '#8ba36d', flower: '#efdcaf', petal: '#e8b1b2', earth: '#7f725a' },
-    summer: { grass: '#678128', grassLight: '#a1b341', pine: '#37716a', pineLight: '#50836a', pineDark: '#2d605e', leaf: '#db9634', leafLight: '#ecb342', reed: '#8f9863', flower: '#ead8b1', petal: '#d8aba7', earth: '#786850' },
-    autumn: { grass: '#a09158', grassLight: '#c0aa68', pine: '#4c7564', pineLight: '#71866a', pineDark: '#375e59', leaf: '#bd7949', leafLight: '#d8a35e', reed: '#b5a578', flower: '#dcca94', petal: '#c7896c', earth: '#877056' },
-    winter: { grass: '#849d94', grassLight: '#a2b2a0', pine: '#4e7c77', pineLight: '#6c9690', pineDark: '#3c6769', leaf: '#8d9e8f', leafLight: '#b1b7a6', reed: '#a4a79b', flower: '#e5e7dc', petal: '#d7dcd6', earth: '#83918c' },
+    spring: { moss: '#648440', grass: '#79a570', grassLight: '#9cba7f', pine: '#397d70', pineLight: '#59957a', pineDark: '#326e65', leaf: '#d5a8ac', leafLight: '#e5c4b5', reed: '#8ba36d', flower: '#efdcaf', petal: '#e8b1b2', earth: '#7f725a' },
+    summer: { moss: '#7d932c', grass: '#678128', grassLight: '#a1b341', pine: '#37716a', pineLight: '#50836a', pineDark: '#2d605e', leaf: '#db9634', leafLight: '#ecb342', reed: '#8f9863', flower: '#ead8b1', petal: '#d8aba7', earth: '#786850' },
+    autumn: { moss: '#87823c', grass: '#a09158', grassLight: '#c0aa68', pine: '#4c7564', pineLight: '#71866a', pineDark: '#375e59', leaf: '#bd7949', leafLight: '#d8a35e', reed: '#b5a578', flower: '#dcca94', petal: '#c7896c', earth: '#877056' },
+    winter: { moss: '#bccacf', grass: '#849d94', grassLight: '#a2b2a0', pine: '#4e7c77', pineLight: '#6c9690', pineDark: '#3c6769', leaf: '#8d9e8f', leafLight: '#b1b7a6', reed: '#a4a79b', flower: '#e5e7dc', petal: '#d7dcd6', earth: '#83918c' },
   };
   function setSeason(season) {
     if (!palettes[season]) season = 'summer';
@@ -359,16 +337,19 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   function update(t, dt, env = {}, state = {}, target, reducedMotion=false, paused=false) {
     if (env.season && env.season !== currentSeason) setSeason(env.season);
     faceSnow.update(dt);
+    swimLoons(dt,env,paused||reducedMotion);
     mountains.update(env);forest.update(env);
     const night = env.night ?? (1 - (env.daylight ?? 1));
     const glow = Math.max((env.twilight??0)*.73,THREE.MathUtils.smoothstep(night, .12, .9));
     setHalo(.16+glow*1.65);
+    if(!paused&&!reducedMotion)breeze.value+=dt*(.85+(env.wind??.35));
     rakingSun.value=(env.twilight??0)*(env.daylight??1);
+    if(env.sunDirection)spraySun.value.copy(env.sunDirection);
     for (const light of lanterns) light.intensity = 4 + glow * 17 + night*26 + Math.sin(t * 3.7 + light.position.x) * .6;
     materials.lantern.emissiveIntensity = 2 + glow * 7;
     materials.window.emissiveIntensity = .84 + glow * 6;
     cabinGlow.intensity = 2.1 + glow * 17;
-    player.position.y = currentSpot.position.y + Math.sin(t * 1.6) * .012;
+    player.position.y=currentSpot.position.y;
     const fighting=state.phase==='reeling',casting=state.phase==='casting';
     const castPose=castPoseEnvelope(casting?state.phaseTime/CAST_DURATION:0,reducedMotion);
     const load=fighting?state.tension*(.87+.21*(state.fight?.pull??Number(state.rush))):0;
@@ -379,7 +360,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     const rodBend=casting?castPose.bend:bend;
     const aim=target?Math.atan2(player.position.x-target.x,player.position.z-target.z):currentSpot.facing;
     const turn=Math.atan2(Math.sin(aim-player.rotation.y),Math.cos(aim-player.rotation.y));
-    player.rotation.y+=turn*(1-Math.exp(-7*dt));
+    player.rotation.y+=turn*(1-Math.exp(-7*actionDt));
     const lift=fighting?.18+state.tension*.30:0;
     const pressure=fighting&&!reducedMotion?state.fight?.sway??0:0;
     rodArm.rotation.y=THREE.MathUtils.damp(rodArm.rotation.y,-pressure*.29,9,actionDt);
@@ -396,25 +377,28 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
       rodVertices.setXYZ(i,restRod[j]+flex*pressure*rodBend*.32,restRod[j+1]-flex*rodBend*.91,restRod[j+2]-flex*rodBend*.20);
     }
     rodVertices.needsUpdate=true;
-    tail.rotation.x=.035+Math.sin(t*2.1)*.113;
-    tail.rotation.y=-.19+.12*Math.sin(t*1.74);
+    if(!paused)pose(castPose.pitch,Math.min(1,rodBend),pressure,state.phase,t,reducedMotion);
     for(const {point,band,flex} of wraps)band.position.set(point.x+flex*pressure*rodBend*.32,point.y-flex*rodBend*.91,point.z-flex*rodBend*.20);
     localRodTip.copy(restTip);localRodTip.x+=pressure*rodBend*.32;localRodTip.y-=rodBend*.91;localRodTip.z-=rodBend*.20;
     player.updateMatrixWorld(true);
     rodTip.copy(localRodTip).applyMatrix4(rodArm.matrixWorld);
     for (let i = 0; i < smokeCount; i++) {
-      const p = ((t * .042 + i / smokeCount) % 1);
-      const fade = Math.sin(Math.PI * p) ** .7;
-      const s = (.4 + p * 1.8) * fade;
-      smokeDummy.position.set(cabinX - 1.9 + p * 5.5 + Math.sin(t * .32 + i) * p * .65, cabinY + 10.2 + p * 5.47, cabinZ - .9 + p * 2 + Math.cos(t * .23 + i) * p * .35);
-      smokeDummy.scale.set(s * 1.25, s * .77, s);
-      smokeDummy.rotation.y = p * .8;
+      const p=(t*.089+i/smokeCount)%1;
+      const fade=(1-Math.pow(p,2.8))*Math.min(1,p*23);
+      const s=(.46+p*1.68)*fade*(.83+.31*rand(i,39));
+      smokeDummy.position.set(
+        chimney.x + p*(5.29+Math.sin(t*.82-p*4)*.78) + .18*Math.sin(i*2.41),
+        chimney.y + p*6.1,
+        chimney.z - p*(2.18+.77*Math.cos(t*.58-p*5)) + .22*Math.cos(i*2.41));
+      smokeDummy.scale.set(s*1.21,s*.82,s);
+      smokeDummy.rotation.set(p*.27,p*1.47+rand(i,2),p*.38);
       smokeDummy.updateMatrix();
       smoke.setMatrixAt(i, smokeDummy.matrix);
     }
     smoke.instanceMatrix.needsUpdate = true;
-    smokeMaterial.opacity = .39 * (1 - night * .6);
-    fireflyMaterial.opacity = glow * (currentSeason === 'winter' ? 0 : .8);
+    smokeMaterial.opacity=.26*(1-night*.7);
+    smokeMaterial.color.setRGB(.32+.46*glow,.38+.23*glow,.44+.072*glow);
+    fireflyMaterial.opacity = glow * (currentSeason === 'winter' ? 0 : .69);
     for (let i = 0; i < fireflyCount; i++) {
       const f = fireflySeeds[i];
       fireflyPositions[i * 3] = f.x + Math.sin(t * .32 + f.phase) * 1.5;
@@ -423,11 +407,11 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     }
     fireflyGeometry.attributes.position.needsUpdate = true;
     birds.forEach(({ bird, left, right, phase }) => {
-      const a = t * .036 + phase*.099;
-      bird.position.set(-74+25*Math.sin(a), 35 + Math.sin(a * 3.7) * 1.6 + phase*.54, -59 + Math.cos(a) * 11-phase*.6);
+      const a = t * .036 + Math.abs(phase-3.2)*.152;
+      bird.position.set(-74+25*Math.sin(a), 31.8 + Math.sin(a * 3.7) * 1.6 + phase*.33, -59 + Math.cos(a) * 11-phase*2.29);
       bird.rotation.y = .77-a;
-      bird.scale.setScalar(1.16);
-      left.rotation.z = Math.sin(t * 3.6 + phase) * .2;
+      bird.scale.setScalar(1.39);
+      left.rotation.z = Math.sin(t * 3.6 + phase) * .27-.19;
       right.rotation.z = -left.rotation.z;
       bird.visible = night < .8;
     });

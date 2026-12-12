@@ -29,6 +29,9 @@ export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankSte
     if (r > 1 - chance) {
       const ox = x + (rand(x, z, 34) - .5) * 3.38;
       const oz = z + (rand(x, z, 35) - .5) * 3.38;
+      // Check the jittered trunk too. A low fir bough can otherwise grow
+      // straight over the angler's head at the Moonfall landing.
+      if(Math.hypot(ox-36,oz+40)<3.5)continue;
       // Ground each displaced trunk on the actual rendered bank cell.
       const cellX = -124 + Math.round((ox+124)/bankStep)*bankStep;
       const cellZ = -112 + Math.round((oz+112)/bankStep)*bankStep;

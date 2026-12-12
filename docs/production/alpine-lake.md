@@ -6,11 +6,11 @@ Willow Pier is the opening view. The player should be able to follow the planks 
 
 | Before | Art direction | Playable build |
 | --- | --- | --- |
-| [![Original Willow Pier](willow-before.jpg)](willow-before.jpg) | [![Generated reference](willow-concept.png)](willow-concept.png) | [![Live Willow Pier](../screenshots/alpine-willow.jpg)](../screenshots/alpine-willow.jpg) |
+| [![Original Willow Pier](willow-before.jpg)](willow-before.jpg) | [![Generated reference](willow-concept.png)](willow-concept.png) | [![Live Willow Pier](../screenshots/living-willow.jpg)](../screenshots/living-willow.jpg) |
 
 The source was an unedited 1249 × 901 browser capture of commit `3136d93`, summer at 5:36 PM with the clock running. OpenAI ImageGen used that single frame as its reference. The generated PNG stays in the production notes. The playable view uses the same viewport and the fixed 5:30 PM golden hour preset, with the default zoom, middle range and field desk visible.
 
-The in-game cabin faces the water from a new spit. The shape of the shore and the spacing of the two dock lights accommodate the playable camera and casting lanes. The desk retains direct access to camera, sound and scenic controls. The game draws the landscape in Three.js, shades the lake in real time and renders the controls in HTML and CSS. The crest and tree line are local SVGs.
+Only the landscape and angler in the study guide the art direction. The original charcoal interface, wordmark and paper illustrations remain in place. The game renders the mountains, lake, trees and buildings in Three.js. The [wider gameplay frame](../screenshots/living-panorama.jpg) shows how the overhanging aspen and cabin continue around the left bank.
 
 ## Reproduce the review
 
@@ -18,26 +18,27 @@ Run `npm run build` followed by `npm run preview`. Open the local address printe
 
 | Gameplay frame | What to inspect |
 | --- | --- |
-| [Willow Pier at 5:30 PM](../screenshots/alpine-willow.jpg) | The sun clears the saddle. The angler, lantern and rod tip have separate silhouettes. The bank has warm lit windows and the skiff sits below them. |
-| [Bite at Willow Pier](../screenshots/alpine-cast.jpg) | The light path softens under the single red and cream float. Its moving eye anchors the line. |
-| [Rainbow Trout at the surface](../screenshots/alpine-catch.jpg) | The landed fish appears with the record and release controls. This 1.53 kg trout earned 28 tokens on the QA save. |
-| [Pinehaven at noon in autumn](../screenshots/alpine-pinehaven.jpg) | The outcrop and roots frame the landing. The dark channel opens toward the islet. |
-| [Moonfall Cove at 11 PM in winter](../screenshots/alpine-moonfall.jpg) | A local lamp illuminates the angler. Snow settles on the terraces, with a clear lane into the moonlit water. |
-| [Willow Pier on a narrow screen](../screenshots/alpine-phone.jpg) | The controls sit below the scene. Check the far range and return to middle. |
+| [Willow Pier at 5:30 PM](../screenshots/living-willow.jpg) | The sun clears the saddle. The angler, lantern and rod tip have separate silhouettes. The bank has warm lit windows and the skiff sits below them. |
+| [Bite at Willow Pier](../screenshots/living-cast.jpg) | The light path softens under the single red and cream float. Its moving eye anchors the line. |
+| [Bluegill at the surface](../screenshots/living-catch.jpg) | A 0.51 kg Bluegill earned 21 tokens on the test save. Look for the lower fin passing through the water and the ripples around the fish. |
+| [Pinehaven at noon in autumn](../screenshots/living-pinehaven.jpg) | The outcrop and roots frame the landing. The dark channel opens toward the islet. |
+| [Moonfall Cove at 11 PM in winter](../screenshots/living-moonfall.jpg) | A local lamp illuminates the angler. Snow settles on the terraces, with a clear lane into the moonlit water. |
+| [Willow Pier on a narrow screen](../screenshots/living-phone.jpg) | The full sun and the cabin stay in view at 390 × 844. Switch to the far range and return to middle. |
 
-All JPEGs are unedited captures from the visible in-app browser. The mobile review used viewport emulation. A Bluegill and a Rainbow Trout were hooked, landed and released on the separate late-game QA save. The rendering diagnostics reported 60 fps in three consecutive high-detail samples during the final Willow Pier run at 1249 × 901. Performance depends on the device and viewport. Startup and resizing can take longer than steady play.
+These JPEGs are unedited captures from the local production build in the visible Codex browser. The phone view used viewport emulation. The review used a separate save for catches and travel. At 1249 × 901 on high detail, five-second samples during the final cast and release ranged from 58.2 to 60 fps, with an individual frame lasting 167 ms. Switching shores and seasons sometimes took longer. These measurements describe this browser session only.
 
 ## Rendering and tests
 
 - `src/composition.js` fits the angler and cast in camera space. The tests project the landmarks, intersect the sun ray with the ridge geometry and check range presets and manual aim through zoom.
 - `src/world/lakeside.js` adds the near tree limbs, broken spruce whorls, planted rock ledges, flowers and lamp halos. The same terrain height field feeds shore meshes and cast validation.
 - `src/sky.js`, `src/atmosphere.js`, `src/forest.js` and `src/landscape.js` share the time of day and season. The water shader follows the light direction, local wind, cast disturbances and the current float.
-- `src/finish.js` uses the current frame's depth for contact shading. Gentle detail skips its depth and light taps. `src/field-desk.css` styles the existing fishing controls.
+- `src/finish.js` samples the current depth image to shade contact points, scatter sunlight through gaps in the trees and place mist between ridges. Gentle detail skips these effects.
+- `src/world/loons.js` moves the birds and their wakes along paths outside casting range. The angler leans into the pull in `src/world/angler.js`. The fish’s submerged and exposed surfaces share the same moving body in `src/catch-fish.js`.
 - `npm test` includes geometry, terrain, cedar and snow shader composition, cast clearance and glare tracking. `npm run build` also checks the entry budget, lazy panels, vendor split and offline cache.
 
 ## ImageGen prompt
 
-The built-in image tool used the original gameplay still with an opaque output.
+This is the original prompt for the opaque reference image. The interface direction in its last paragraph was discarded.
 
 Use the supplied screenshot of the running game Stillwater as the BEFORE image. Produce ONE full-bleed AFTER gameplay screenshot concept, same landscape aspect ratio, side panel on the right as in the original. Give this exact place an ambitious visual rebuild. Striking, luminous, tactile, beautiful high-end handcrafted 3D voxel adventure game, evocative of a miniature National Park at sunset. It must feel like a shippable real-time game with individual blocky modeled objects, convincing depth, faceted forms and careful lighting. No photorealism, no painterly brush strokes. A huge transformation in atmosphere, color and craftsmanship.
 

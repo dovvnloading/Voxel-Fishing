@@ -1,12 +1,36 @@
 import * as THREE from 'three';
 import { tagShadowBoxes, tagShadowProp } from './shadow-casters.js';
 
+// Three raised strands share one tube. Arc-length UVs keep the pitch
+// constant around a sag and a darker valley separates adjacent strands.
+export function braidedHawser(curve,radius){
+  const turns=curve.getLength()/(radius*7.8);
+  const segments=Math.max(24,Math.ceil(turns*14));
+  const geometry=new THREE.TubeGeometry(curve,segments,radius,12,false);
+  const {position,normal,uv}=geometry.attributes;
+  const color=[],p=new THREE.Vector3(),n=new THREE.Vector3();
+  for(let i=0;i<position.count;i++){
+    const phase=6*Math.PI*(uv.getY(i)+uv.getX(i)*turns);
+    const groove=(.5+.5*Math.cos(phase))**2;
+    const value=1.21-.84*groove;
+    color.push(value,value,value);
+    n.fromBufferAttribute(normal,i);
+    p.fromBufferAttribute(position,i).addScaledVector(n,radius*(.12-.29*groove));
+    position.setXYZ(i,p.x,p.y,p.z);
+  }
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function createStructureProps(group,box) {
   box=tagShadowBoxes(box,'structure');
   const ropeMat = new THREE.MeshStandardMaterial({ color: '#dfab6e', roughness: 1 });
+  const hawser=new THREE.MeshStandardMaterial({color:'#d6a573',roughness:.91,vertexColors:true});
   function rope(points, radius = .035) {
     const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
-    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, radius, 4, false), ropeMat);
+    const mesh=radius>.05?new THREE.Mesh(braidedHawser(curve,radius),hawser):
+      new THREE.Mesh(new THREE.TubeGeometry(curve,12,radius,4,false),ropeMat);
     mesh.castShadow = true;
     group.add(mesh);
     return mesh;
@@ -15,6 +39,7 @@ export function createStructureProps(group,box) {
   const lanterns = [];
   const lanternPositions = [];
   function lantern(x, y, z, light = true) {
+    box('metal',x,y+.084,z,.418,.161,.41);
     box('metal', x, y + .18, z, .46, .09, .46);
     box('metal', x, y + .83, z, .5, .12, .5);
     box('metal', x, y + .95, z, .29, .14, .29);
@@ -49,6 +74,20 @@ export function buildPierProps(box,rope) {
   box('enamel',-8.32,1.752,10.82,.128,.136,.066);
   box('woodDark', -8.7, 1.2, 10.7, .8, .5, .8);
   box('woodLight', -8.7, 1.52, 10.7, 1.05, .16, 1.05);
+  for(let i=0;i<5;i++){
+    const u=(i-2)*.181;
+    box('wood',-8.7+u,1.212,11.104,.167,.47,.098,.93+i*.18);
+    box('wood',-8.296,1.212,10.7+u,.101,.47,.167,1.11+(i%3)*.31);
+  }
+  for(const side of [-1,1]){
+    box('metal',-8.7+side*.35,1.238,11.16,.066,.53,.049);
+    box('brass',-8.7+side*.35,1.33,11.192,.051,.05,.043);
+    box('metal',-8.232,1.238,10.7+side*.353,.052,.53,.079);
+    box('brass',-8.199,1.33,10.7+side*.353,.038,.041,.055);
+    box('metal',-8.7,1.609,10.7+side*.348,1.072,.032,.06);
+  }
+  box('brass',-8.69,1.396,11.183,.17,.216,.054);
+  box('metal',-8.69,1.397,11.221,.056,.109,.041);
   box('roof', -6.85, 1.23, 10, .6, .51, .88);
   box('metal', -6.85, 1.5, 10, .64, .08, .92);
   box('metal', -6.85, 1.6, 10, .29, .14, .07);

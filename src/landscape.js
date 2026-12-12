@@ -4,14 +4,14 @@ import { AERIAL_PERSPECTIVE, CLEAR_AIR_DENSITY } from './atmosphere.js';
 // A few large, asymmetric rock masses instead of repeated staircase peaks.
 // Near forests retain the voxel style; the distant mountains use facets.
 export const RIDGES = [
-  {name:'Glacial divide',cell:3.5,front:119,back:80,snowline:67,base:'#384951',rock:'#677984',light:'#98a9b4',
-   spurs:[[-358,-21,16],[-298,27,18],[-210,-53,22],[-207,22,17],[-179,41,19],[-68,-34,20],[-34,-51,21],[-32,24,17],[-6,43,19],[105,-31,21],[148,32,16],[208,27,21]],
-   profile:[[-510,-140,0],[-440,-185,34],[-361,-230,51],[-294,-267,62],[-250,-294,77],[-230,-305,90],[-210,-317,110],[-182,-310,90],[-153,-299,69],[-103,-300,58],[-66,-311,80],[-34,-321,108],[-25,-320,102],[-16,-318,104],[-7,-317,94],[25,-305,68],[66,-291,52],[106,-286,88],[151,-271,69],[201,-247,47],[280,-204,42],[367,-173,26],[455,-125,0]]},
-  {name:'Slate escarpment',cell:3.9,front:74,back:60,snowline:65,base:'#343f42',rock:'#657173',light:'#8b9897',
+  {name:'Glacial divide',cell:2.97,front:119,back:80,snowline:67,base:'#384951',rock:'#677984',light:'#98a9b4',
+   spurs:[[-358,-21,16],[-298,27,18],[-233,-48,16],[-208,-41,17],[-207,28,16],[-170,-21,18],[-170,42,14],[-68,-34,20],[-34,-51,21],[-32,24,17],[-6,43,19],[105,-31,21],[148,32,16],[208,27,21]],
+   profile:[[-510,-140,0],[-440,-185,34],[-374,-217,65],[-352,-240,81],[-335,-245,69],[-315,-254,76],[-286,-270,54],[-250,-294,79],[-234,-301,102],[-226,-308,99],[-208,-317,129],[-197,-315,110],[-192,-313,111],[-181,-311,96],[-163,-305,109],[-153,-299,91],[-139,-294,82],[-128,-295,68],[-113,-301,69],[-103,-300,60],[-90,-304,54],[-78,-310,72],[-66,-311,80],[-34,-321,108],[-25,-320,102],[-16,-318,104],[-7,-317,94],[25,-305,68],[66,-291,52],[106,-286,88],[151,-271,69],[201,-247,47],[280,-204,42],[367,-173,26],[455,-125,0]]},
+  {name:'Slate escarpment',cell:3.9,front:74,back:60,snowline:53,base:'#343f42',rock:'#657173',light:'#8b9897',
    spurs:[[-280,-33,16],[-235,25,19],[-187,-18,14],[-147,-32,19],[-116,24,20],[-91,28,18],[-9,-20,16],[34,-19,19],[36,34,17],[72,24,14],[155,32,21]],
-   profile:[[-386,-88,0],[-336,-116,24],[-282,-145,37],[-235,-179,56],[-187,-211,42],[-147,-228,67],[-116,-225,78],[-90,-218,57],[-48,-206,29],[-9,-214,40],[34,-212,64],[71,-206,53],[105,-190,36],[155,-178,47],[211,-151,30],[286,-112,24],[348,-74,0]]},
+   profile:[[-386,-88,0],[-336,-116,24],[-282,-145,37],[-235,-179,61],[-210,-203,53],[-187,-211,41],[-161,-226,60],[-144,-223,52],[-116,-225,67],[-104,-221,57],[-90,-218,45],[-72,-212,34],[-48,-206,43],[-9,-214,40],[34,-212,64],[71,-206,53],[105,-190,36],[155,-178,47],[211,-151,30],[286,-112,24],[348,-74,0]]},
   {name:'Wooded foothills',cell:5,front:55,back:48,snowline:99,base:'#38453e',rock:'#4b5950',light:'#657268',
-   profile:[[-262,-38,0],[-226,-72,16],[-192,-96,22],[-165,-124,29],[-132,-140,25],[-103,-148,33],[-75,-143,22],[-45,-151,23],[-14,-144,18],[19,-147,23],[48,-151,29],[78,-144,20],[111,-130,24],[145,-112,26],[181,-88,16],[218,-58,9],[252,-35,0]]}
+   profile:[[-262,-38,0],[-226,-72,16],[-192,-96,22],[-170,-124,37],[-147,-130,31],[-132,-140,30],[-116,-151,41],[-99,-148,36],[-78,-143,27],[-68,-145,28],[-55,-146,21],[-38,-151,33],[-14,-144,18],[19,-147,23],[48,-151,29],[78,-144,20],[111,-130,24],[145,-112,26],[181,-88,16],[218,-58,9],[252,-35,0]]}
 ];
 
 // Horizontal world-space distance from the main camera. Only crowns already
@@ -94,9 +94,13 @@ export function ridgeHeight(ridge,x,z){
   const bed=tilt-Math.floor(tilt);
   const bedRelief=Math.min(bed/.83,(1-bed)/.17)-.5;
   const relief=Math.sin(d*Math.PI);
-  const crestChips=(noise(x*.19,0,83)-.5)*1.65;
+  // Chutes split the windward walls. Keep the teeth small in the pass.
+  const alpine=smooth((height-42)/58);
+  const chute=1-Math.abs(noise((x+(z-center)*.43)*.098,z*.022,91)*2-1);
+  const crestChips=(noise(x*.19,0,83)-.5)*(2.5+6*alpine);
+  const split=chute**4*alpine*height*.07;
   return Math.max(0,(height+stone+crestChips)*cross+
-    height*relief*((rib-.42)*.24+bedRelief*.037));
+    relief*(height*((rib-.42)*.284+bedRelief*.062)-split));
 }
 
 const linear = n => n<=.04045 ? n/12.92 : ((n+.055)/1.055)**2.4;
@@ -177,6 +181,82 @@ export function buildRidgeData(ridge){
   return {positions,normals,colors,snow,indices,cells};
 }
 
+// Place the high forest on the triangles the camera sees, including the
+// irregular diagonals at a crest. The feet of each crown disappear into
+// its own slope. No alpha cards or extra shadow/reflection passes.
+export function buildTimberline({positions:p,indices},high) {
+  const positions=[],colors=[],faces=[];
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+    const step=high?3:6;
+    for(let sample=0;sample<step;sample++){
+      const u=Math.sqrt(hash(i,sample,29)),v=hash(i,sample,51);
+      const point=k=>(1-u)*p[a+k]+u*((1-v)*p[b+k]+v*p[c+k]);
+      const x=point(0),y=point(1),z=point(2);
+      if(z>-69||Math.abs(x)>330||y<(high?28:14)||y>(high?56:44))continue;
+      const stand=noise(x*.088,z*.114,41);
+      if(stand*.61+hash(i,sample,77)*.51<(high?.51:.41))continue;
+      const h=(1.22+hash(i,sample,14)*2.97)*(.69+stand*.58);
+      const r=h*(.145+.106*hash(i,sample,18));
+      const age=hash(i,sample,34),index=positions.length/3;
+      for(let k=0;k<3;k++){
+        const angle=k*2.094395+age*5.;
+        positions.push(x+Math.sin(angle)*r,y-.79,z+Math.cos(angle)*r);
+        colors.push(0,age,stand);
+        faces.push(index+k,index+(k+1)%3,index+3);
+      }
+      positions.push(x+(age-.5)*.37,y+h,z);
+      colors.push(1,age,stand);
+    }
+  }
+  return {positions,colors,indices:faces};
+}
+
+function plantTimberline(group,data,high,uniforms){
+  const crowns=buildTimberline(data,high);
+  if(!crowns.indices.length)return;
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(crowns.positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(crowns.colors,3));
+  geometry.setIndex(crowns.indices);
+  const material=new THREE.ShaderMaterial({
+    vertexColors:true,uniforms,
+    vertexShader:`
+      varying vec3 vP,vC;
+      void main(){
+        vP=position;vC=color;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      uniform float uDaylight,uWinter,uLowSun;
+      uniform vec3 uSunDirection,uAirColor;
+      varying vec3 vP,vC;
+      void main(){
+        vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));
+        vec3 ray=normalize(vP-cameraPosition);
+        float low=pow(max(0.,dot(ray,uSunDirection)),18.)*uLowSun;
+        float lit=smoothstep(-.14,.73,n.x)*smoothstep(.32,1.,vC.r);
+        float distanceFog=smoothstep(126.,304.,length(vP-cameraPosition));
+        float frost=uWinter*smoothstep(.39,.93,vC.r);
+        vec3 pine=mix(vec3(.014,.052,.063),vec3(.48,.61,.76),frost);
+        pine*=.14+uDaylight*(.65+.64*vC.g+.28*vC.r);
+        pine+=vec3(.55,.188,.023)*lit*uLowSun*(.48+vC.b);
+        vec3 air=mix(uAirColor,vec3(.286,.147,.171),uLowSun);
+        float veil=.083+distanceFog*.44;
+        // A streak of vapour between the nearer and farther tree lines.
+        float bank=exp(-abs(vP.y-26.-3.*sin(vP.x*.063)-2.*cos(vP.z*.112))*.205);
+        vec3 color=mix(pine,air,veil)+vec3(.142,.051,.023)*low;
+        color=mix(color,vec3(.981,.397,.184),bank*uLowSun*.39);
+        gl_FragColor=vec4(color,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const trees=new THREE.Mesh(geometry,material);
+  trees.name='Treeline / '+(high?'Slate':'Foothills');
+  group.add(trees);
+}
+
 export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(buildRidgeData)) {
   const layers=RIDGES.map((ridge,index)=>{
     const data=ridgeData[index];
@@ -221,7 +301,7 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
           #ifdef ALPINE_ROCK
             vec3 plane=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
             float crease=.14+.5*(1.-smoothstep(.68,.98,dot(plane,n)));
-            n=normalize(n+(.72+crease)*plane);
+            n=normalize(n+(.95+crease*1.46)*plane);
           #endif
           float groundPack=smoothstep(.42,.86,n.y)*.89;
           float snow=max(vSnow.x,max(vSnow.y,groundPack)*uWinter);
@@ -261,21 +341,47 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
           float haze=pow(along,18.)*uLowSun;
           float h=vWorld.y;
           vec3 key=normalize(mix(uSunDirection,vec3(.94,.32,-.34),uLowSun));
-          float direct=smoothstep(.11,.53,dot(n,key));
+          float direct=smoothstep(.17,.55,dot(n,key));
           float headwall=smoothstep(28.,86.,h);
           #ifdef ALPINE_ROCK
-            snow=max(snow,smoothstep(.21,.87,headwall+.41*(n.y-.64)-.24*n.x+sin(vWorld.x*.47+vWorld.z*.23-h*.13)*.129));
+            // Wind scours the rock buttresses into dark, steep ribs. Break up
+            // the snowline at two scales, with snow collecting in the chutes.
+            vec2 face=vec2(vWorld.x*.82-vWorld.z*.51,h);
+            float joint=face.x*.72-face.y*.21+1.3*sin(face.y*.16+face.x*.04);
+            float faultLine=sin(joint)+.63*sin(joint*2.3+.38*face.y);
+            float ice=smoothstep(.29,.84,headwall+.55*(n.y-.63)-.22*n.x+faultLine*.123);
+            float cracks=smoothstep(.75,1.46,faultLine)*(1.-smoothstep(.37,.93,n.y));
+            snow=max(snow*.72,ice)*smoothstep(.23,.72,n.y+.11*faultLine)*(1.-cracks);
+            rock*=vec3(.72,.71,.96)*(.87+.13*sin(joint*3.));
+            direct*=.56+.44*smoothstep(-.92,.61,faultLine);
+            // Keep a broad violet lee side under the summit, and let the
+            // high snow on the east shoulders take the last direct light.
+            float shoulder=sin(vWorld.x*.101-vWorld.z*.052+.41);
+            direct*=smoothstep(44.,103.,h+14.*n.x)*(.61+.39*shoulder);
+            snow*=.55+.45*smoothstep(65.,118.,h);
+          #else
+            direct*=.14;
+            rock*=vec3(.24,.44,.54);
           #endif
           vec3 base=mix(rock,snowColor,snow);
           vec3 ambient=mix(vec3(.052,.093,.21),vec3(.55,.73,.96),uDaylight);
-          ambient*=mix(vec3(1.),vec3(.64,.63,1.06),uLowSun);
+          ambient*=mix(vec3(1.),vec3(.42,.49,1.07),uLowSun);
           vec3 c=base*ambient*(.39+.61*max(n.y,0.));
-          c+=base*mix(uSun,vec3(1.52,.511,.132),uLowSun)*direct*(.29+uDaylight*2.6)*(.29+.71*headwall);
-          c=throughLakeAir(c,vAirDepth*(1.-.42*headwall),h);
-          float vapor=exp(-abs(h-21.-4.*sin(vWorld.x*.072)-2.*cos(vWorld.z*.16))*.074);
-          vec3 mist=mix(uAirColor,vec3(.61,.262,.212),uLowSun);
-          c=mix(c,mist,(.15+.39*vapor)*(1.-headwall));
-          c+=vec3(.122,.033,.012)*haze*(.51+vapor)+vec3(1.,.28,.035)*pow(along,262.)*uLowSun*.76;
+          c+=base*mix(uSun,vec3(1.56,.528,.131),uLowSun)*direct*(.29+uDaylight*2.6)*(.29+.71*headwall);
+          float summit=smoothstep(52.,110.,h);
+          c=throughLakeAir(c,vAirDepth*(.83-.51*summit),h);
+          float billow=4.*sin(vWorld.x*.088)+2.*cos(vWorld.z*.19)+sin(vWorld.x*.28);
+          #ifdef ALPINE_ROCK
+            float mistLevel=clamp(vAirDepth*.145,22.,58.);
+            float vapor=exp(-abs(h-mistLevel-billow)*.118);
+            float density=(.055+.54*vapor)*(1.-summit);
+          #else
+            float vapor=exp(-abs(h-22.-billow*.56)*.154);
+            float density=(.09+.53*vapor);
+          #endif
+          vec3 mist=mix(uAirColor*1.32,vec3(.729,.302,.217),uLowSun);
+          c=mix(c,mist,density);
+          c+=vec3(.112,.033,.017)*haze*(.22+vapor)+vec3(1.,.25,.026)*pow(along,262.)*uLowSun*.86;
           gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -284,6 +390,7 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
     const mesh=new THREE.Mesh(geometry,material);
     mesh.name='Horizon / '+ridge.name;
     group.add(mesh);
+    if(index>0)plantTimberline(group,data,index===1,uniforms);
     return uniforms;
   });
   return {

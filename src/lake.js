@@ -6,7 +6,7 @@ import { BED_TILE_SIZE, makeBedTexture, waterSeason } from './water-habitat.js';
 import { swimStyle, looseLeader, floatMotion, floatCueRings, rippleEnvelope } from './tackle-motion.js';
 import { createTackleActor, floatBandEmissiveIntensity, withoutFloatBandEmission } from './tackle-actor.js';
 import { WAVE_SLOTS, WAKE_VERTEX_CAPACITY, visualRandom, writeWaveSlots, createRetrieveWake, writeRetrieveWake, advanceTailPhase } from './surface-response.js';
-import { buildShoreMap, shoreDistanceAt, waterFootprint, clearWaterPath, detailWaterShader, writeFishingLine, ambientFishPose, ambientRouteClear, fishModelScale, fightPose, fightTravel } from './water-detail.js';
+import { buildShoreMap, shoreDistanceAt, waterFootprint, clearWaterPath, detailWaterShader, writeFishingLine, ambientFishPose, ambientRouteClear, fishModelScale, fightPose, fightTravel, leaderReach } from './water-detail.js';
 import { createFishApproach, shadowMask, wakeRibbon, writeWakePositions, bendShadow, SHADOW_LENGTH, SHADOW_WIDTH, MASK_WIDTH, MASK_HEIGHT } from './fish-approach.js';
 
 export function createLake(scene, mobile = false, groundHeight) {
@@ -35,6 +35,8 @@ export function createLake(scene, mobile = false, groundHeight) {
   water.material.uniforms.floatContact={value:floatContact};
   const contact=new THREE.Vector4();
   water.material.uniforms.fishContact={value:contact};
+  const rollTime={value:0};
+  water.material.uniforms.rollTime=rollTime;
   water.material.uniforms.bankDepth={value:mask};
   water.material.uniforms.lakeBounds={value:new THREE.Vector4(shoreMap.minX,shoreMap.minZ,extent,extent)};
   const waveCenters=Array.from({length:WAVE_SLOTS},()=>new THREE.Vector4(0,0,0,0));
@@ -199,12 +201,14 @@ export function createLake(scene, mobile = false, groundHeight) {
     },
     setTarget(x,z){target.set(x,0,z);followRelease=false;releaseAge=10;},
     update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false,paused=false){
+      hookedFish.setDaylight(env.daylight);
       floatBand.material.emissiveIntensity=floatBandEmissiveIntensity(env.night);
       water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;
       const seasonal=waterSeason(env.season);
       seasonTarget.set(seasonal.wind,seasonal.clarity,seasonal.plants,seasonal.warmth);
       seasonUniform.lerp(seasonTarget,dt>0?1-Math.exp(-dt*2.2):1);
       if(!paused)fishingTime+=dt*(reducedMotion?.25:1);
+      if(!paused&&!reducedMotion)rollTime.value+=dt;
       const terrain=groundHeight??terrainHeight;
       const landed=state.phase==='waiting'&&phase!==state.phase;
       const biting=state.phase==='bite'&&phase!==state.phase;
@@ -345,13 +349,17 @@ export function createLake(scene, mobile = false, groundHeight) {
         surfacePose=null;
         const pose=fightPose(state,fishingTime,cadence,reducedMotion,anatomy);
         tailPhase=advanceTailPhase(tailPhase,pose.rate,paused?0:dt,reducedMotion);
-        hookedFish.swim(bobber.position.x,pose.y,bobber.position.z,homeHeading+pose.heading,
-          pose.roll,tailPhase,pose.strength,true,pose.pitch);
-        const shadowScale=fishModelScale(state.fishLength??state.fish?.length[1]??30)*1.15/SHADOW_LENGTH;
+        const length=state.fishLength??state.fish?.length[1]??30;
+        const flank=leaderReach(bobber.position,homeHeading+pose.heading,length,state.progress??0,terrain);
+        const {heading}=flank;
+        hookedFish.swim(flank.x,pose.y,flank.z,heading,pose.roll,tailPhase,pose.strength,true,pose.pitch);
+        const scale=fishModelScale(length);
+        const shadowScale=scale*1.15/SHADOW_LENGTH;
         const submerged=THREE.MathUtils.smoothstep(-pose.y,.03,.38);
-        if(submerged>.01&&shoreDistanceAt(shoreMap,bobber.position.x,bobber.position.z)>shadowScale*1.3+.65){
-          fightShadow.visible=true;fightShadow.position.set(bobber.position.x,.024,bobber.position.z);
-          fightShadow.rotation.y=homeHeading+pose.heading;fightShadow.scale.setScalar(shadowScale);
+        contact.set(flank.x,flank.z,scale*(1-submerged),heading);
+        if(submerged>.01&&shoreDistanceAt(shoreMap,flank.x,flank.z)>shadowScale*1.3+.65){
+          fightShadow.visible=true;fightShadow.position.set(flank.x,.024,flank.z);
+          fightShadow.rotation.y=heading;fightShadow.scale.setScalar(shadowScale);
           fightShadow.material.opacity=submerged*(.22+env.daylight*.22)*(1-(state.fight?.depth??0)*.32);
         }
       }else if(state.phase==='caught'){

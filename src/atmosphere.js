@@ -193,7 +193,10 @@ export function createAtmosphere(scene) {
       sun.position.normalize().multiplyScalar(130).add(sun.target.position);
       ambient.color.copy(env.zenith).lerp(color('#c8e4f5'),.63);
       ambient.groundColor.set(env.season==='winter'?(env.night>.5?'#576f88':'#b9c8d7'):(env.night>.5?'#263b4a':'#3c5244')); ambient.intensity=.86+env.daylight*.72;
-      fill.color.copy(env.sun).lerp(color('#d5e7ff'),.42);fill.intensity=.46+env.daylight*(1.44-env.twilight*.47);
+      const dusk=env.daylight*env.twilight;
+      fill.position.set(78,48-12*dusk,30-69*dusk);
+      fill.color.copy(env.sun).lerp(color('#d5e7ff'),.42-.27*dusk);
+      fill.intensity=.46+env.daylight*1.44+1.25*dusk;
       scene.fog.color.copy(env.fog);
       scene.fog.density = env.airDensity;
       uniforms.uAirColor.value.copy(env.fog);

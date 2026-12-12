@@ -2,18 +2,19 @@
 
 ### A little escape.
 
-A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate field desk (bottom deck on phones) keep the water and angler clear of controls. Scenic view expands the lake to full screen.
+A quiet voxel fishing game on an alpine lake. Cast from the cedar pier, watch for a dip in the float, and follow the fish through the shallows. Press **P** for a full-screen view of the lake.
 
 **[Play Stillwater](https://dovvnloading.github.io/Voxel-Fishing/)**
 
-![Willow Pier at golden hour. A lantern lights the cedar dock and the sun glitters on open water.](docs/screenshots/alpine-willow.jpg)
+![Willow Pier at golden hour. A lantern lights the cedar dock and the sun glitters on open water.](docs/screenshots/living-panorama.jpg)
 
-[Pinehaven in autumn](docs/screenshots/alpine-pinehaven.jpg) · [Moonfall Cove in winter](docs/screenshots/alpine-moonfall.jpg) · [Phone layout](docs/screenshots/alpine-phone.jpg) · [From concept to gameplay](docs/production/alpine-lake.md)
+[Pinehaven in autumn](docs/screenshots/living-pinehaven.jpg) · [Moonfall Cove in winter](docs/screenshots/living-moonfall.jpg) · [Phone layout](docs/screenshots/living-phone.jpg) · [From concept to gameplay](docs/production/alpine-lake.md)
 
 ## At the lake
 
-- Reflective, animated water, terraced shores, dense voxel forests, a cabin, mountain silhouettes, and warm dock lanterns.
-- A drifting day/night cycle with dawn, daylight, golden-hour, and night presets; stars, northern lights, and fireflies after dark.
+- Morning mist drifts among the firs. Loons leave wakes beyond the casting lanes, lilies move on the water, and chimney smoke rises over the cabin.
+- Watch the [float dip](docs/screenshots/living-cast.jpg), see the hooked fish turn beneath the surface, and [bring it alongside the pier](docs/screenshots/living-catch.jpg).
+- Let time pass or choose dawn, daylight, golden hour or night. Look for stars, northern lights and fireflies after dark.
 - Four seasons with changing foliage, blossoms, falling leaves, and snow.
 - 23 illustrated species with seasonal habitats, five fight styles, size-dependent resistance, stamina, hook timing and cast-distance preferences.
 - A shore survey at each fishing spot. Follow clues to catch Willow Rudd, Sailfin Grayling and Moonveil Catfish. Each can also take a regular cast in its native waters.

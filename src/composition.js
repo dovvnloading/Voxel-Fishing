@@ -32,10 +32,15 @@ const playViews={
 export function framingForPlay(spot,width,height,cast=spot.cast){
   const aspect=Math.max(.2,width/Math.max(1,height));
   const p=spot.position,dx=cast.x-p.x,dz=cast.z-p.z;
-  const {yaw,pitch,fov,offsetLimit,pan,backstop}=playViews[spot.id]??playViews.willow;
+  const {yaw,pitch,fov:baseFov,offsetLimit,pan,backstop}=playViews[spot.id]??playViews.willow;
   const ux=Math.sin(yaw),uz=Math.cos(yaw);
   const span=dx*uz-dz*ux,depth=-dx*ux-dz*uz;
-  const tan=Math.tan(Math.PI*fov/360);
+  // Give the setting sun and the boathouse room on opposite edges
+  // of a narrow screen. A bounded lens keeps the angler legible.
+  const baseTan=Math.tan(Math.PI*baseFov/360);
+  const wide=spot.id==='willow'?Math.min(1.38,Math.max(1,.92/aspect)):1;
+  const tan=baseTan*wide;
+  const fov=wide===1?baseFov:Math.atan(tan)*360/Math.PI;
   const sideLimit=tan*aspect*.83;
   const offset=Math.sign(span)*Math.min(offsetLimit,Math.abs(span)*pan);
   const sideFit=Math.abs(span-offset)/sideLimit-depth;

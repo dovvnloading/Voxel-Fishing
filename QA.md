@@ -1,5 +1,11 @@
 # Stillwater — release review
 
+## Alpine lake and waterline
+
+[View the source still, art study and current gameplay captures](docs/production/alpine-lake.md). The local production preview used the original interface at normal gameplay settings. The review covered Willow Pier at sunset, Pinehaven in autumn daylight and Moonfall Cove on a winter night. A second pass checked the winter rock shelves at noon, the angler’s silhouette at Moonfall and the full sun on a 390 × 844 phone viewport.
+
+On a separate development save, the Near, Middle and Far casts landed a Silver Bream, Reed Minnow and Bluegill respectively. The production playthrough included a 0.52 kg Yellow Perch and a 0.51 kg Bluegill. Both went back into the lake. Automated coverage includes shots at different zoom levels, crown placement on slopes, swimming paths and wake clearance, the angler’s stance, and the turn of the fish on its leader.
+
 ## Shore surveys and reel drag
 
 This pass used a local Vite production preview in the visible Codex browser. The initial playthrough used normal encounter rolls, earned tackle upgrades, and the in-game map. The browser was set to Beautiful scenery. Both full and reduced motion were checked.

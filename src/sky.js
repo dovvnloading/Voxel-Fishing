@@ -86,7 +86,7 @@ export const SKY_FRAGMENT = `
     vec3 col=mix(uHorizon,uZenith,altitude);
     float sunset=uTwilight*(1.-night);
     vec3 dusk=mix(vec3(1.48,.435,.19),vec3(.32,.208,.338),smoothstep(.06,.248,y));
-    dusk=mix(dusk,vec3(.026,.096,.31),smoothstep(.192,.323,y));
+    dusk=mix(dusk,vec3(.026,.114,.356),smoothstep(.184,.338,y));
     col=mix(col,dusk,sunset);
     // Deep zenith, luminous horizon, no global saturation filter.
     col*=1.-smoothstep(.08,.62,y)*(.13+.09*night);
@@ -150,11 +150,11 @@ export const SKY_FRAGMENT = `
         col=mix(col,ice,veil*.34*(1.-night*.69));
       }
       vec2 cloudPlane=d.xz/(max(y,0.)+.155);
-      vec2 q=vec2(dot(cloudPlane,vec2(3.55,-1.45)),dot(cloudPlane,vec2(3.1,8.9)));
+      vec2 q=vec2(dot(cloudPlane,vec2(4.45,-1.83)),dot(cloudPlane,vec2(5.22,12.1)));
       q+=vec2(uTime*.0030,uTime*.0011);
       float density=cloudDensity(q);
       // Convert density to optical depth instead of painting a flat mask.
-      float coverage=smoothstep(.565,.669,density);
+      float coverage=smoothstep(.539,.635,density);
       float optical=1.-exp(-coverage*1.27);
       float cloud=optical*cloudHorizon*(1.-smoothstep(.68,.97,y));
       if(cloud>.002){
@@ -169,7 +169,7 @@ export const SKY_FRAGMENT = `
         vec3 cloudColor=mix(shade,bright,silver);
         cloudColor+=uSun*(pow(solar,28.)*silver*.22+rim*.16)*uDaylight;
         cloudColor+=vec3(.17,.25,.40)*pow(lunar,18.)*silver*night*.27;
-        vec3 rose=mix(vec3(.54,.182,.17),vec3(2.35,.633,.151),silver);
+        vec3 rose=mix(vec3(.376,.132,.15),vec3(2.48,.713,.171),silver);
         cloudColor=mix(cloudColor,rose*(.66+.7*pow(solar,9.)),sunset);
         col=mix(col,cloudColor,cloud*(.87-night*.58)*(1.-smoothstep(.998,.99978,solar)));
       }

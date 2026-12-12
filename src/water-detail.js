@@ -74,6 +74,7 @@ export function detailWaterShader(source){
     uniform vec4 waveCenters[${WAVE_SLOTS}]; uniform vec4 waveAxes[${WAVE_SLOTS}];
     uniform sampler2D lakeBed; uniform vec4 uWaterSeason;
     uniform vec4 fishContact;
+    uniform float rollTime;
     uniform vec3 floatContact;
     // Wavelets in a moving coordinate frame along the light path.
     float waveHash(vec2 p){
@@ -132,7 +133,7 @@ export function detailWaterShader(source){
     float capillary=lakeNoise(rippleUV*vec2(1.74,9.3)+vec2(time*.87,time*2.6));
     float wavelet=lakeNoise(rippleUV*vec2(.93,5.4)-vec2(time*.45,time*2.2));
     float perturb=(capillary+wavelet-1.)*windLoad;
-    distortion+=vec2(.004,.014)*perturb;
+    distortion+=vec2(.004,.021)*perturb;
     vec3 reflectionSample =`);
   source=replaceOnce(source,'vec3 scatter =',[
     'float deep=smoothstep(.5,14.,shore);',
@@ -166,8 +167,11 @@ export function detailWaterShader(source){
     `// Simulate the shallow shelf under the docks. The cast footprint
     // stays in world space, including through zoom and the catch camera.
     float shelf=1.-smoothstep(1.,11.,min(shore,length((p-vec2(-3.,12.))*vec2(.97,1.1))));
-    float clarity=shelf*smoothstep(.14,.54,eyeDirection.y)*uWaterSeason.y;
-    vec2 refracted=p+surfaceNormal.xz*.27-eyeDirection.xz*.39;
+    float clarity=shelf*smoothstep(.13,.58,eyeDirection.y)*uWaterSeason.y;
+    // A shallow ray only travels a short distance in the water.
+    // Refract the gravel, separate from the reflection and surface wave.
+    vec2 bent=refract(-eyeDirection,surfaceNormal,.752).xz;
+    vec2 refracted=p+bent*(.53+.44*(1.-shelf))+surfaceNormal.xz*.32;
     vec4 bottom=texture2D(lakeBed,refracted/${BED_WORLD_SIZE}.);
     float stone=smoothstep(.025,.58,bottom.g);
     float cloud=lakeNoise(refracted*.53);
@@ -177,7 +181,7 @@ export function detailWaterShader(source){
     floorTint=mix(floorTint,vec3(.004,.078,.043),bottom.b*uWaterSeason.z);
     float filaments=pow(1.-abs(sin(refracted.x*3.7+3.*cloud+time)+cos(refracted.y*4.1+time*1.41+perturb*.37))*.5,12.);
     // Submerged blocks with chipped corners and independent heights.
-    vec2 bedGrid=refracted*1.57+lakeNoise(refracted*1.12)*.18;
+    vec2 bedGrid=refracted*2.27+lakeNoise(refracted*1.12)*.39;
     // Find adjacent gravel cells. Their shared edge cuts off a stone
     // wherever a neighbour is closer, leaving uneven channels of silt.
     if(clarity>.012){
@@ -194,31 +198,48 @@ export function detailWaterShader(source){
         }else second=min(second,r);
       }
       float edge=second-nearest;
-      float top=smoothstep(.024,.167,edge+facet.y*.26-facet.x*.29);
-      float full=smoothstep(.021,.084,edge)*smoothstep(.0,.37,seed);
-      float silt=lakeNoise(bedGrid*5.51);
-      vec3 mineral=mix(vec3(.006,.031,.034),vec3(.112,.153,.073),seed);
-      mineral*=(.29+.75*top+.39*silt)*(1.-.53*stone)*(.54+.58*cloud);
-      floorTint=mix(floorTint*(.28+.54*silt),mineral,full*.98);
+      float silt=lakeNoise(bedGrid*4.78);
+      float chip=lakeNoise(floor(bedGrid*14.)*.24);
+      float blockRadius=max(abs(facet.x+.21*facet.y),abs(facet.y-.21*facet.x));
+      float facetLimit=mix(.19,.52,seed)-.075*chip;
+      float border=min(edge*.61,facetLimit-blockRadius);
+      float side=dot(facet,vec2(.16,.89));
+      float foot=smoothstep(-.035,.012,border)*smoothstep(.04,.18,seed);
+      float top=smoothstep(.013,.042,border-.084*side-.023*chip);
+      float edgeGlow=1.-smoothstep(0.,.047,abs(border-.062*side-.017));
+      vec3 mineral=mix(vec3(.029,.091,.078),vec3(.17,.196,.099),seed);
+      mineral*=(.19+.88*top+.16*max(0.,facet.x)+.22*edgeGlow)*(.61+.61*silt);
+      mineral*=mix(.37,1.16,cloud)*(1.-.32*stone);
+      floorTint=mix(floorTint*(.26+.52*silt),mineral,foot);
     }
-    vec3 floorLight=(floorTint+vec3(.029,.059,.037)*filaments)*uDaylight;
-    vec3 body=mix(waterColor*vec3(.16,.291,.251),vec3(.003,.087,.072)*(.26+.74*uDaylight),shelf);
+    // Refracted sunlight separates into moving threads over the ridges.
+    float beams=smoothstep(.27,.89,lakeNoise(refracted*2.34+vec2(.11,-.23)*time));
+    vec3 floorLight=(floorTint*(.66+.57*beams)+vec3(.017,.082,.039)*filaments)*uDaylight;
+    floorLight*=vec3(.66,1.31,1.36);
+    floorLight+=vec3(.001,.015,.018)*uDaylight;
+    vec3 body=mix(waterColor*vec3(.14,.249,.286),vec3(.001,.109,.087)*(.26+.74*uDaylight),shelf);
     body=mix(body,floorLight,.91*clarity*uDaylight);
-    float fresnel=.027+.84*pow(1.-clamp(mix(eyeDirection.y,theta,.36),0.,1.),4.7);
-    vec3 mirrored=reflectionSample*vec3(.55,.75,.73);
+    float fresnel=.035+.92*pow(1.-clamp(mix(eyeDirection.y,theta,.41),0.,1.),4.13);
+    vec3 mirrored=reflectionSample*vec3(.69,.84,.84);
     vec3 water=mix(body,mirrored,fresnel);
     float pier=length(vec2(max(0.,abs(p.x+8.)-1.6),min(0.,p.y-6.3)));
     water*=.51+.49*smoothstep(.1,1.6,pier);
     float sunward=max(0.,dot(-normalize(eyeDirection.xz),sunAxis));
-    float error=abs(dot(eyeDirection.xz,across)+perturb*.065);
+    float error=abs(dot(eyeDirection.xz,across)+perturb*.091);
     float low=1.-smoothstep(.26,.66,sunDirection.y);
     float band=exp(-error*(47.-11.*abs(perturb)))*sunward*sunward;
     float track=pow(sunward,9.)*exp(-abs(eyeDirection.y-sunDirection.y)*4.);
     float fleck=smoothstep(.22,.52,perturb+.12*wavelet);
     float streak=lakeNoise(vec2(rippleUV.x*.72,rippleUV.y*2.6-time*1.9));
     float broken=smoothstep(.55,.83,streak*.61+wavelet*.49);
-    float gold=(.044+broken*.99)*band*track+pow(band,2.3)*(.16+fleck*6.1+broken*6.)*track;
-    vec3 glitter=mix(vec3(.32,.55,1.),vec3(1.,.21,.012),uDaylight);
+    float gold=(.066+broken*.87)*band*track+pow(band,1.87)*(.17+fleck*6.2+broken*6.)*track;
+    // Occasional bright lateral seams on the ripples away from the disc.
+    // Move these with the short waves, never with the view or the cursor.
+    float scud=lakeNoise(rippleUV*vec2(.71,15.)+time*vec2(.5,2.8));
+    float seam=smoothstep(.65,.785,.67*scud+.33*wavelet)*smoothstep(.58,.86,streak);
+    float glancing=pow(sunward,6.)*(1.-smoothstep(.22,.72,eyeDirection.y));
+    gold+=seam*(.036+exp(-error*8.6)*.89)*glancing;
+    vec3 glitter=mix(vec3(.32,.55,1.),vec3(1.,.268,.032),uDaylight);
     float rim=smoothstep(.012,.069,length(response));
     vec2 offsetToFloat=p-floatContact.xy;
     vec2 alongView=normalize(eyeDirection.xz);
@@ -243,8 +264,33 @@ export function detailWaterShader(source){
     '  if(fishContact.z>.001){',
     '    vec2 offset=(p-fishContact.xy)/fishContact.z;',
     '    vec2 axis=vec2(cos(fishContact.w),-sin(fishContact.w));',
-    '    vec2 local=vec2(dot(offset,axis)*1.9,dot(offset,vec2(-axis.y,axis.x))*4.2)+wind;',
-    '    shade=.68*(1.-smoothstep(.38,1.34,length(local)));',
+    `    // Surface tension hugs the side of the fish. Disturbed water
+        // flows out from the body and breaks across the tail and gills.
+        vec2 local=vec2(dot(offset,axis),dot(offset,vec2(-axis.y,axis.x)));
+        float fade=smoothstep(.04,.18,fishContact.z);
+        float shake=sin(rollTime*3.2-local.x*5.)*.043;
+        vec2 r=local+wind*.306;
+        r.y-=smoothstep(.18,.54,local.x)*shake;
+        vec2 contour=vec2(max(0.,abs(r.x+.027)-.314),r.y);
+        float radius=length(contour);
+        shade=fade*.75*(1.-smoothstep(.07,.261,radius));
+        float spread=radius+.026*sin(r.x*21.+r.y*6.-rollTime*1.3);
+        float lobe=sin(spread*34.-rollTime*3.7+.59*sin(r.x*10.+r.y*9.));
+        float arc=pow(.5+.5*lobe,9.)*exp(-3.2*radius);
+        float capillaryGlare=pow(.5+.5*sin(spread*119.-rollTime*4.2),13.);
+        float strands=lakeNoise(r*vec2(16.,21.)+vec2(0.,rollTime*.2));
+        float lineMask=smoothstep(.17,.81,strands)*smoothstep(.017,.124,radius);
+        float ripple=capillaryGlare*exp(-5.*radius)+arc;
+        vec3 sparkle=mix(vec3(.55,.72,1.),vec3(1.,.63,.27),uDaylight);
+        glimmer+=fade*lineMask*(sparkle*.29+.236*skyLight)*ripple*(.31+.69*uDaylight);
+        // A scattering of tiny bubbles in the moving trough.
+        vec2 tiles=r*18.+.14*wind;
+        vec2 cell=floor(tiles);
+        float seed=waveHash(cell);
+        vec2 bubble=fract(tiles)-.29-seed*.36;
+        float film=1.-smoothstep(.012,.052,abs(length(bubble)-.094-.139*seed));
+        float fizz=smoothstep(.907,.989,seed)*smoothstep(.059,.126,radius)*(1.-smoothstep(.15,.487,radius));
+        glimmer+=skyLight*fade*fizz*film*(.34+.19*sin(rollTime*2.+seed*157.));`,
     '  }',
     '  outgoingLight=(outgoingLight+glimmer*closeView)*(1.-shade*closeView);',
     '}'
@@ -294,6 +340,20 @@ export function fightTravel(sway,style={}){
   const s=clamp(Number.isFinite(sway)?sway:0,-1,1);
   return {along:(style.runReach??0)*Math.abs(s)+(style.runBow??0)*s*s,
     across:(style.runCross??1)*s};
+}
+
+// A hooked fish pulls the short leader taut. Leave room between the
+// flank and float without moving the cast or letting a large fish cross
+// a spit. Squeeze this offset back to zero in the landing animation.
+export function leaderReach(float,heading,length,progress,terrain){
+  const scale=fishModelScale(length);
+  const end=clamp((progress-.81)/.19);
+  const sweep=1-end*end*(3-2*end);
+  // Turn across the pull, then straighten for the roll at the bank.
+  const angle=heading-.93*sweep;
+  const amount=(.55+.53*scale)*sweep;
+  const x=float.x+Math.cos(angle)*amount,z=float.z-Math.sin(angle)*amount;
+  return clearWaterPath(terrain,float.x,float.z,x,z,scale*.51)?{x,z,heading:angle}:{x:float.x,z:float.z,heading};
 }
 
 /** Distinct movement silhouettes for the existing dash/dive/head-shake
