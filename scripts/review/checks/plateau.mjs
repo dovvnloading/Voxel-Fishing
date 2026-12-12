@@ -42,7 +42,8 @@ const panels=[
 export async function checkPlateau(browser,url,report,errors,output){
   const name='long-session-resource-plateau';
   const samples=[],sceneErrors=[];
-  const summary={name,seed,quality:'low',viewport:{width:960,height:600},
+  // The compact landscape HUD hides the only Help opener at heights <=640px.
+  const summary={name,seed,quality:'low',viewport:{width:1100,height:720},
     warmup,tolerances,samples};
   let context,page;
   let step='load seeded scene';
