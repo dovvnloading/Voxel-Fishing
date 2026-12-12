@@ -122,7 +122,7 @@ test('every cue and take resolves to a real public audio file and an in-bounds r
   }
 });
 
-test('a decoded bank without the requested take stays silent',async t=>{
+test('a decoded bank without the requested take returns false for caller fallback',async t=>{
   t.mock.method(globalThis,'fetch',async()=>new Response(Uint8Array.of(1)));
   const foley=createFoley(),context=new FakeAudioContext();
   context.decodeAudioData=async()=>({duration:.01});

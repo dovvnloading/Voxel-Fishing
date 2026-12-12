@@ -393,16 +393,17 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         const angularSpeed=5+3*tension;
         const now=context.currentTime;
         if(now-lastReel<Math.PI*.25/angularSpeed)return;
-        // One recorded tooth per eligible event, no catch-up or synthetic
-        // substitute while the bank is unavailable.
-        if(foley.play('reel',interactionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025))lastReel=now;
+        // Both recorded and fallback ticks consume the same cadence slot.
+        lastReel=now;
+        if(!foley.play('reel',interactionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025)){
+          tone(145,.036,.028,0,92,'triangle',pan*.46);
+        }
       }else if(name==='splash' || name==='release'){
         if(!foley.play(name,interactionBus,name==='release'?1.13:.76,pan))splash(.46,.21,690);
       }else if(name==='nibble'){
-        // A quiet, separate recorded tick; never substitute a synthesized tone.
-        foley.play('nibble',interactionBus,.29+.18*strength,pan,.95+strength*.12);
+        if(!foley.play(name,interactionBus,.29+.18*strength,pan,.95+strength*.12))tone(380,.12,.034,0,165);
       }else if(name==='bite'){
-        foley.play('bite',interactionBus,1.02,pan);
+        if(!foley.play(name,interactionBus,1.02,pan)){tone(620,.24,.055);tone(850,.28,.042,.12);}
       }else if(name==='hook'){
         if(!foley.play(name,interactionBus,.73,pan*.45))splash(.19,.14,1200);
       }else if(name==='rush'){

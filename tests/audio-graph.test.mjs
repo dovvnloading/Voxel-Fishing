@@ -699,6 +699,8 @@ test('reel cadence and playback rate follow the crank speed and stay bounded',as
     for(let i=0;i<clicks.length;i++){
       const click=clicks[i];
       assert.equal(pathFrom(click)[3],interaction);
+      assert.ok(bank.cues.reel.some(([start,count])=>
+        click.starts[0][1]===start/bank.rate && click.starts[0][2]===count/bank.rate),'recorded reel take');
       assert.ok(click.playbackRate.value>=1.005 && click.playbackRate.value<=1.08);
       if(i){
         const interval=click.starts[0][0]-clicks[i-1].starts[0][0];
@@ -730,17 +732,75 @@ test('reel cadence and playback rate follow the crank speed and stay bounded',as
   assert.equal(ctx.nodes.filter(n=>n.kind==='oscillator').length,0);
 });
 
-test('nibble, bite and reel have no synthetic fallback or queued replay while the bank loads',async t=>{
+const oscillators=ctx=>ctx.nodes.filter(n=>n.kind==='oscillator');
+
+// The oscillator shapes, envelopes, panning and timing below are the
+// established main-branch fallbacks, not new or alternate sound designs.
+function assertFallback(source,interaction,{frequency,endFrequency=frequency,duration,gain,start,type='sine',pan=0}){
+  assert.equal(source.type,type);
+  assert.deepEqual(source.starts,[[start]]);
+  assert.deepEqual(source.stops,[[start+duration+.04]]);
+  assert.deepEqual(source.frequency.events,[
+    ['set',frequency,start],['exponential',endFrequency,start+duration],
+  ]);
+  assert.deepEqual(source.outputs[0].gain.events,[
+    ['set',0,start],['linear',gain,start+Math.min(.015,duration*.1)],
+    ['exponential',.0001,start+duration],
+  ]);
+  assert.equal(source.outputs[0].outputs[0].pan.value,pan);
+  assert.equal(pathFrom(source)[3],interaction);
+}
+
+function checkFallbacks(audio,ctx){
+  const {interaction}=graph(ctx),start=ctx.currentTime;
+  audio.setEnvironment({pan:.6});
+  for(const name of ['nibble','bite','reel'])audio.event(name,{tension:.5});
+  assert.equal(foleySources(ctx).length,0);
+  const [nibble,bite,biteTail,reel]=oscillators(ctx);
+  assert.equal(oscillators(ctx).length,4);
+  assertFallback(nibble,interaction,{frequency:380,endFrequency:165,duration:.12,gain:.034,start});
+  assertFallback(bite,interaction,{frequency:620,duration:.24,gain:.055,start});
+  assertFallback(biteTail,interaction,{frequency:850,duration:.28,gain:.042,start:start+.12});
+  assertFallback(reel,interaction,{frequency:145,endFrequency:92,duration:.036,gain:.028,
+    start,type:'triangle',pan:.6*.46});
+  // The fallback consumes the same reel cadence slot as a recorded tick.
+  const interval=Math.PI*.25/6.5;
+  ctx.currentTime=start+interval-.001;
+  audio.event('reel',{tension:.5});
+  assert.equal(oscillators(ctx).length,4);
+  ctx.currentTime=start+interval+.001;
+  audio.event('reel',{tension:.5});
+  assert.equal(oscillators(ctx).length,5);
+  assertFallback(oscillators(ctx).at(-1),interaction,{frequency:145,endFrequency:92,
+    duration:.036,gain:.028,start:ctx.currentTime,type:'triangle',pan:.6*.46});
+}
+
+test('loading bank uses the main fallbacks, then recorded cues without replay or extra reel clicks',async t=>{
   const pending=deferred();
   const {audio,ctx}=await fixture(t,{},true,{
     bytes:url=>url.includes('lake-foley')?pending.promise:Uint8Array.of(2).buffer,
   });
-  for(const name of ['nibble','bite','reel'])audio.event(name);
-  assert.equal(foleySources(ctx).length,0);
-  assert.equal(ctx.nodes.filter(n=>n.kind==='oscillator').length,0);
+  checkFallbacks(audio,ctx);
   pending.resolve(Uint8Array.of(1).buffer);
   await flush();
-  assert.equal(foleySources(ctx).length,0,'no late replay of missed cues');
-  for(const name of ['nibble','bite','reel'])audio.event(name);
-  assert.equal(foleySources(ctx).length,3,'fresh events use the ready bank');
+  assert.equal(foleySources(ctx).length,0,'no late replay of fallback cues');
+  assert.equal(oscillators(ctx).length,5);
+  audio.event('nibble');
+  audio.event('bite');
+  audio.event('reel',{tension:.5});
+  assert.equal(foleySources(ctx).length,2,'bank readiness does not bypass reel cadence');
+  ctx.currentTime+=.2;
+  audio.event('reel',{tension:.5});
+  assert.equal(foleySources(ctx).length,3,'fresh eligible events use the ready bank');
+  assert.equal(oscillators(ctx).length,5,'no synthetic tone when recorded playback succeeds');
+});
+
+test('failed bank load still uses the main fallbacks on the interaction bus',async t=>{
+  const {audio,ctx}=await fixture(t,{},true,{
+    bytes:url=>{
+      if(url.includes('lake-foley'))throw new Error('Bank download failed');
+      return Uint8Array.of(2).buffer;
+    },
+  });
+  checkFallbacks(audio,ctx);
 });
