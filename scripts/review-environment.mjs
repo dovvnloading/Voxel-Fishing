@@ -14,6 +14,7 @@ import { checkDesktopFishing } from './review/checks/desktop-fishing.mjs';
 import { checkMobileFishing } from './review/checks/mobile-fishing.mjs';
 import { checkKeyboard } from './review/checks/keyboard.mjs';
 import { checkNightFloat } from './review/checks/night-float.mjs';
+import { checkReceipt } from './review/checks/receipt.mjs';
 
 const cases=selectCases();
 const output='artifacts/environment-review';
@@ -67,10 +68,23 @@ try{
       console.error(name,'FAIL',e);
     }finally{await context.close();}
   }
+  // Receipt review owns its contexts and must run once even when the
+  // first-look desktop scene is excluded from the remaining-scenes job.
+  if(!process.env.STILLWATER_QUICK_REVIEW){
+    const name='receipt';
+    try{
+      await checkReceipt(browser,output);
+      report.push({name,status:'pass'});
+      console.log(name,'PASS');
+    }catch(e){
+      errors.push({name,error:String(e),cause:e.cause?String(e.cause):null});
+      console.error(name,'FAIL',e);
+    }
+  }
 }finally{
   await browser?.close();
   server.kill('SIGTERM');
   await writeFile(output+'/report.json',JSON.stringify({passed:report,failed:errors},null,2));
 }
 assert.deepEqual(errors,[],'One or more environment scenarios failed');
-console.log(report.length+' production scene checks passed');
+console.log(report.length+' production review checks passed');
