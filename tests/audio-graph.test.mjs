@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAudio} from '../src/audio.js';
+import {createSeededRandom} from '../src/review-seed.js';
 import bank from '../src/foley-cues.json' with {type:'json'};
 
 // Record graph connections and AudioParam automation, without a browser,
@@ -687,6 +688,8 @@ test('reel cadence and playback rate follow the crank speed and stay bounded',as
   const {interaction}=graph(ctx);
   const measure=(tension,start)=>{
     const before=foleySources(ctx).length;
+    const speed=5+3*(Number.isFinite(tension)?Math.max(0,Math.min(1,tension)):0);
+    const nominal=.88+speed*.025;
     // Drive the actual event path with a fake clock, not real timers.
     for(let ms=0;ms<=1000;ms++){
       ctx.currentTime=start+ms/1000;
@@ -701,29 +704,31 @@ test('reel cadence and playback rate follow the crank speed and stay bounded',as
       assert.equal(pathFrom(click)[3],interaction);
       assert.ok(bank.cues.reel.some(([start,count])=>
         click.starts[0][1]===start/bank.rate && click.starts[0][2]===count/bank.rate),'recorded reel take');
-      assert.ok(click.playbackRate.value>=1.005 && click.playbackRate.value<=1.08);
+      assert.ok(click.playbackRate.value>=Math.max(1.005,nominal*.975) &&
+        click.playbackRate.value<=Math.min(1.08,nominal*1.025),'bounded variation around the crank rate');
       if(i){
+        assert.notEqual(click.starts[0][1],clicks[i-1].starts[0][1],'no adjacent reel take repeats');
         const interval=click.starts[0][0]-clicks[i-1].starts[0][0];
         assert.ok(interval>=minInterval && interval<=maxInterval,'bounded tooth interval');
       }
     }
-    const speed=5+3*(Number.isFinite(tension)?Math.max(0,Math.min(1,tension)):0);
     const expectedInterval=Math.PI*.25/speed;
     for(let i=1;i<clicks.length;i++){
       const interval=clicks[i].starts[0][0]-clicks[i-1].starts[0][0];
       assert.ok(interval>=expectedInterval-1e-9 && interval<=expectedInterval+.00101,'eight teeth per revolution');
     }
-    for(const click of clicks)assert.equal(click.playbackRate.value,.88+speed*.025);
-    return {count:clicks.length,rate:clicks[0].playbackRate.value};
+    const rates=clicks.map(click=>click.playbackRate.value);
+    assert.ok(new Set(rates).size>1,'pitch varies at constant tension');
+    return {count:clicks.length,minRate:Math.min(...rates),maxRate:Math.max(...rates)};
   };
   const slow=measure(0,10),medium=measure(.5,13),fast=measure(1,16);
   assert.ok(slow.count<medium.count && medium.count<fast.count);
-  assert.ok(slow.rate<medium.rate && medium.rate<fast.rate);
-  assert.deepEqual(measure(-1000,19),slow);
-  assert.deepEqual(measure(1000,22),fast);
-  assert.deepEqual(measure(NaN,25),slow);
-  assert.deepEqual(measure(Infinity,28),slow);
-  assert.deepEqual(measure(undefined,31),slow);
+  assert.ok(slow.maxRate<fast.minRate,'fast crank still has a higher pitch band');
+  assert.equal(measure(-1000,19).count,slow.count);
+  assert.equal(measure(1000,22).count,fast.count);
+  assert.equal(measure(NaN,25).count,slow.count);
+  assert.equal(measure(Infinity,28).count,slow.count);
+  assert.equal(measure(undefined,31).count,slow.count);
 
   const before=foleySources(ctx).length;
   ctx.currentTime=100;
@@ -803,4 +808,30 @@ test('failed bank load still uses the main fallbacks on the interaction bus',asy
     },
   });
   checkFallbacks(audio,ctx);
+});
+
+test('audio setup, fallbacks, recorded cues and ambience do not advance gameplay RNG',async t=>{
+  // Normal gameplay defaults to Math.random; model its state with a seeded
+  // stream and compare against an untouched copy after real audio API calls.
+  const gameplayRandom=createSeededRandom(42), expectedGameplay=createSeededRandom(42);
+  t.mock.method(Math,'random',gameplayRandom);
+  const pending=deferred();
+  const {audio,ctx}=await fixture(t,{audioSeed:123},true,{
+    bytes:url=>url.includes('lake-foley')?pending.promise:Uint8Array.of(2).buffer,
+  });
+  audio.event('splash');
+  assert.equal(foleySources(ctx).length,0,'synthetic splash while bank loads');
+  pending.resolve(Uint8Array.of(1).buffer);
+  await flush();
+  audio.event('splash');
+  audio.event('bite');
+  audio.update(8);
+  for(let i=0;i<64;i++){
+    ctx.currentTime+=.25;
+    audio.event('reel',{tension:.5});
+    audio.update(9+i);
+  }
+  assert.ok(foleySources(ctx).length>=67,'recorded cues and birds played');
+  assert.deepEqual(Array.from({length:32},()=>gameplayRandom()),
+    Array.from({length:32},()=>expectedGameplay()),'gameplay sequence is unchanged');
 });
