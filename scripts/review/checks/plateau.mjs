@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { FISH, SPOTS } from '../../../src/fishing.js';
 
-const seed=42,warmup=4;
+// The first three trips visit every spot. The third idle sample is the
+// baseline, not an allowance for additional first-render uploads later.
+const seed=42,warmup=3;
+const speciesIds=new Set(FISH.map(fish=>fish.id));
+const spotIds=SPOTS.map(spot=>spot.id).sort();
 // Revisit every destination after warm-up; the comparable idle sample is
 // always Willow, while destination/cast/scene spot IDs are checked separately.
 const itinerary=['willow','pines','moonfall','willow','pines','moonfall','willow','pines','moonfall','willow'];
@@ -33,6 +38,16 @@ export function detectPlateau(values,{warmup=0,tolerance=0}={}){
   return {ok:!monotonicGrowth&&!sustainedGrowth,growth,monotonicGrowth,sustainedGrowth,warmup,tolerance};
 }
 
+// Count metrics have a stricter contract than the noisy byte estimate:
+// every sample in the warmed range must fit inside the original tolerance.
+// Include the last warm-up sample as the first point in that range.
+export function detectCountPlateau(values,options={}){
+  const trend=detectPlateau(values,options);
+  const tail=values.slice(trend.warmup);
+  const min=Math.min(...tail),max=Math.max(...tail),spread=max-min;
+  return {...trend,min,max,spread,ok:spread<=trend.tolerance};
+}
+
 // Exempt only actually drawn, uniquely identified species plates. Never
 // subtract a blanket per-trip allowance or hide duplicate plates for one fish.
 // Static scenery first uploaded in a new view is covered by the warm-up;
@@ -50,11 +65,25 @@ export function plateCacheCounts(live,seenFish){
   return {geometries:geometryIds.size,textures:textureIds.size,species:[...species].sort()};
 }
 
+// The actor requests art before the fight resolves, so a cancelled/released
+// fish also counts as a distinct encountered species, not a landed receipt.
+// Bound the actual cache independently of the drawn GPU resources: an
+// undrawn entry cannot be hidden by the geometry/texture adjustment.
+export function assertPlateCacheBounds(cache,cacheSize,seenFish){
+  assert.ok(Number.isInteger(cacheSize)&&cacheSize>=0,'missing/invalid plate cache size');
+  assert.ok(cacheSize<=FISH.length,'plate cache exceeds catalog species count');
+  assert.ok(cacheSize<=seenFish.size,'plate cache exceeds distinct hooked species');
+  assert.ok(cache.geometries<=cacheSize&&cache.textures<=cacheSize,
+    'drawn plate resources exceed actual plate cache size');
+}
+
+// Put the standalone places panel on Willow trips 4 and 10: travel already
+// uses that panel on the other spots. All panels recur after warm-up.
 const panels=[
   ['.brand[data-panel="help"]','How to fish'],
-  ['.location-button[data-panel="places"]','Fishing spots'],
   ['.weather-button[data-panel="environment"]','Time & season'],
   ['.journal-button[data-panel="journal"]','Fish journal'],
+  ['.location-button[data-panel="places"]','Fishing spots'],
   ['.gear-button[data-panel="gear"]','Tackle box'],
   ['button[data-panel="settings"]','Settings'],
 ];
@@ -65,8 +94,8 @@ export async function checkPlateau(browser,url,report,errors,output){
   // Stay in the desktop layout with its visible Help control; reduce the
   // pixel workload without changing quality or skipping any UI control.
   const summary={name,seed,quality:'low',viewport:{width:960,height:660},
-    clock:'seeded-stepped-real-simulation',budgetMs,warmup,tolerances,itinerary,
-    samples,geometryTrace:[],travel:[],tripTiming:[]};
+    clock:'seeded-stepped-real-simulation',budgetMs,warmup,firstPlateauTrip:warmup,tolerances,itinerary,
+    speciesCount:FISH.length,samples,geometryTrace:[],travel:[],panelVisits:[],tripTiming:[]};
   let context,page,previousAudit;
   let step='load seeded scene';
   const started=Date.now();
@@ -121,16 +150,17 @@ export async function checkPlateau(browser,url,report,errors,output){
       return dialog?.querySelector('#dialog-title')?.textContent===title&&
         body?.children.length>0&&!body.querySelector(':scope > p[role="status"]');
     },title);
-    const openPanel=async(selector,title)=>{
+    const openPanel=async(selector,title,{draw=true}={})=>{
       await click(page.locator(selector));
       await panelReady(title);
-      // Exercise the real open-panel canvas layout/GPU resize as well as DOM.
-      await advance({seconds:0});
+      // Exercise the open-panel GPU resize on the rotating panel visit.
+      // Navigation uses the same UI but draws after the destination applies.
+      if(draw)await advance({seconds:0});
     };
     const closePanel=async()=>{
       await click(page.locator('#game-dialog [data-action="close"]'));
       await closed();
-      await advance({seconds:0});
+      // The following four idle draws exercise the closed layout; no extra draw.
     };
     const trace=async(stage)=>{
       const audit=await bounded(()=>page.evaluate(()=>window.stillwaterGeometryAudit()));
@@ -149,20 +179,22 @@ export async function checkPlateau(browser,url,report,errors,output){
       previousAudit=audit;
       return audit;
     };
-    const cyclePanels=async trip=>{
-      for(const [selector,title] of panels){
-        step='trip '+trip+': panel '+title;
-        await openPanel(selector,title);
-        if(title==='Fish journal'){
-          await click(page.locator('#game-dialog .fieldwork-entry'));
-          await panelReady('Fieldwork');
-          await advance({seconds:0});
-        }
-        await closePanel();
+    const cyclePanel=async trip=>{
+      const [selector,title]=panels[(trip-1)%panels.length];
+      step='trip '+trip+': panel '+title;
+      await openPanel(selector,title);
+      const visited=[title];
+      if(title==='Fish journal'){
+        await click(page.locator('#game-dialog .fieldwork-entry'));
+        await panelReady('Fieldwork');
+        await advance({seconds:0});
+        visited.push('Fieldwork');
       }
+      await closePanel();
+      summary.panelVisits.push({trip,panels:visited});
     };
     const travel=async(spot,trip)=>{
-      await openPanel('.location-button[data-panel="places"]','Fishing spots');
+      await openPanel('.location-button[data-panel="places"]','Fishing spots',{draw:false});
       await click(page.locator('#game-dialog [data-spot="'+spot+'"]'));
       await closed();
       // The dialog closing is not evidence of successful travel. Check both
@@ -206,8 +238,7 @@ export async function checkPlateau(browser,url,report,errors,output){
 
       step='trip '+trip+': cast and bite';
       const action=page.locator('#action-button');
-      await visible(page.locator('#action-zone.idle #action-button'));
-      await click(action);
+      await click(page.locator('#action-zone.idle #action-button'));
       assert.equal((await state()).phase,'casting','cast did not start');
       // Render the real cast, then advance the existing simulation until its
       // actual bite transition (or an unexpected terminal phase). Wall time
@@ -220,8 +251,7 @@ export async function checkPlateau(browser,url,report,errors,output){
       assert.equal(bite.sceneSpot,spot);
       await visible(page.locator('#bite-window'));
       const fishId=bite.fishing.fish?.id;
-      assert.ok(fishId,'bite did not identify a fish');
-      seenFish.add(fishId);
+      assert.ok(speciesIds.has(fishId),'bite did not identify a catalog species: '+fishId);
       // Let the real asynchronous plate load finish before rendering the
       // hooked fish, without advancing gameplay while the browser loads art.
       await wait(id=>{
@@ -242,6 +272,7 @@ export async function checkPlateau(browser,url,report,errors,output){
         const hookedAudit=await trace('trip '+trip+': hooked '+fishId);
         assert.ok(hookedAudit.live.some(row=>row.plateId===fishId&&row.plateTextureId!==null),
           'hooked species plate was not drawn');
+        seenFish.add(fishId);
         if(trip%2===1){
           // Retain the original alternating full-fight/cancel coverage.
           // Bound a full fight by simulation time, not the renderer's FPS.
@@ -277,12 +308,12 @@ export async function checkPlateau(browser,url,report,errors,output){
 
       step='trip '+trip+': return to Willow';
       if(spot!=='willow')await travel('willow',trip);
-      await visible(page.locator('#action-zone.idle #action-button'));
-      await cyclePanels(trip);
-      await trace('trip '+trip+': panels closed');
+      await cyclePanel(trip);
       step='trip '+trip+': idle sample';
       await settle();
-      const snap=await bounded(()=>page.evaluate(()=>window.stillwaterDiagnostics()));
+      const {snap,plate}=await bounded(()=>page.evaluate(()=>({
+        snap:window.stillwaterDiagnostics(),plate:window.stillwaterReviewState().plate
+      })));
       assert.equal(snap.seed,seed);
       assert.equal(snap.spot,'willow');
       assert.equal(snap.sceneSpot,'willow');
@@ -296,7 +327,8 @@ export async function checkPlateau(browser,url,report,errors,output){
       const sample={trip,spot,castSpot:bite.spot,castSceneSpot:bite.sceneSpot,
         sampleSpot:snap.spot,sampleSceneSpot:snap.sceneSpot,fishId,outcome,renderedFrames:snap.renderedFrames,
         geometries:snap.rendererInfo?.geometries,textures:snap.rendererInfo?.textures,
-        programs:snap.programs,totalBytes:snap.gpuMemory?.totalBytes,plateCache:cache,
+        programs:snap.programs,totalBytes:snap.gpuMemory?.totalBytes,
+        plateCache:{...cache,size:plate?.cacheSize,speciesCaught:seenFish.size,speciesCount:FISH.length},
         sceneGeometries:audit.sceneCount,observedGeometries:audit.observedCount,
         unattributedGeometries:audit.unattributed};
       for(const metric of Object.keys(tolerances)){
@@ -309,20 +341,34 @@ export async function checkPlateau(browser,url,report,errors,output){
       samples.push(sample);
       summary.tripTiming.push({trip,elapsedMs:Date.now()-tripStarted});
       console.log(name,'sample',JSON.stringify(sample));
+      assert.equal(sample.unattributedGeometries,0,'unattributed GPU geometry at trip '+trip);
+      assertPlateCacheBounds(cache,plate?.cacheSize,seenFish);
       assert.deepEqual(sceneErrors,[]);
     }
 
     step='assert plateau';
     assert.equal(samples.length,tripCount);
-    assert.deepEqual([...new Set(samples.slice(0,warmup).map(s=>s.castSceneSpot))].sort(),['moonfall','pines','willow']);
-    assert.deepEqual([...new Set(samples.slice(warmup).map(s=>s.castSceneSpot))].sort(),['moonfall','pines','willow']);
+    assert.deepEqual([...new Set(samples.slice(0,warmup).map(s=>s.castSceneSpot))].sort(),spotIds);
+    assert.deepEqual([...new Set(samples.slice(warmup).map(s=>s.castSceneSpot))].sort(),spotIds);
+    assert.equal(summary.panelVisits.length,tripCount);
+    assert.deepEqual([...new Set(summary.panelVisits.slice(warmup).flatMap(visit=>visit.panels))].sort(),
+      [...panels.map(([,title])=>title),'Fieldwork'].sort(),'missing post-warm-up panel coverage');
+    // Raw growth is informational. The adjusted counts are the actual gate:
+    // no drift, transient spike or decrease outside a two-count range
+    // (max minus min <= 2) from the completed warm-up through trip ten.
+    // The estimated bytes retain the original noise-tolerant trend detector.
+    const firstPlateauIndex=warmup-1;
     summary.rawPlateau=Object.fromEntries(Object.entries(tolerances).map(([metric,tolerance])=>
-      [metric,detectPlateau(samples.map(sample=>sample[metric]),{warmup,tolerance})]));
-    summary.plateau=Object.fromEntries(Object.entries(tolerances).map(([metric,tolerance])=>
-      [metric,detectPlateau(samples.map(sample=>metric==='geometries'?sample.adjustedGeometries:
-        metric==='textures'?sample.adjustedTextures:sample[metric]),{warmup,tolerance})]));
-    const growing=Object.entries(summary.plateau).filter(([,result])=>!result.ok).map(([metric])=>metric);
-    assert.deepEqual(growing,[],'resources did not plateau after exact species-cache adjustment: '+growing.join(', '));
+      [metric,detectPlateau(samples.map(sample=>sample[metric]),{warmup:firstPlateauIndex,tolerance})]));
+    summary.plateau=Object.fromEntries(Object.entries(tolerances).map(([metric,tolerance])=>{
+      const values=samples.map(sample=>metric==='geometries'?sample.adjustedGeometries:
+        metric==='textures'?sample.adjustedTextures:sample[metric]);
+      const detector=metric==='totalBytes'?detectPlateau:detectCountPlateau;
+      return [metric,detector(values,{warmup:firstPlateauIndex,tolerance})];
+    }));
+    for(const [metric,result] of Object.entries(summary.plateau)){
+      assert.ok(result.ok,'resource plateau failed for '+metric+': '+JSON.stringify(result));
+    }
     assert.deepEqual(sceneErrors,[]);
     report.push({...summary,status:'pass',elapsedMs:Date.now()-started});
     console.log(name,'PASS',JSON.stringify(summary.plateau));

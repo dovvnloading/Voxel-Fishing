@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectPlateau, plateCacheCounts } from '../scripts/review/checks/plateau.mjs';
+import { detectPlateau, detectCountPlateau, plateCacheCounts, assertPlateCacheBounds } from '../scripts/review/checks/plateau.mjs';
+import { FISH } from '../src/fishing.js';
 import { stepReview, createGeometryAudit } from '../src/review-plateau.js';
 
 test('warm-up growth is ignored and stable or declining resources pass',()=>{
@@ -41,6 +42,33 @@ test('byte thresholds are absolute and missing samples fail closed',()=>{
   assert.throws(()=>detectPlateau([1,2,3],{warmup:1,tolerance:2}),/at least three/);
   assert.throws(()=>detectPlateau([1,2,3],{warmup:-1,tolerance:2}),/invalid warm-up/);
   assert.throws(()=>detectPlateau([1,2,3],{tolerance:-1}),/invalid tolerance/);
+});
+
+test('count plateau includes the completed warm-up sample and rejects any out-of-band count',()=>{
+  const options={warmup:2,tolerance:2}; // first two trips upload new spots; trip 3 is the baseline
+  const stable=detectCountPlateau([75,84,93,93,93,93,93,93,93,93],options);
+  assert.equal(stable.ok,true);
+  assert.deepEqual([stable.min,stable.max,stable.spread],[93,93,0]);
+  assert.equal(detectCountPlateau([75,84,93,94,95,93],options).ok,true);
+  assert.equal(detectCountPlateau([75,84,93,96,93,93],options).ok,false);
+  assert.equal(detectCountPlateau([75,84,93,90,90,90],options).ok,false);
+  assert.equal(detectCountPlateau([75,84,93,95,92,93],options).ok,false);
+  assert.equal(detectCountPlateau([43,43,43,43,43,43],options).ok,true);
+  assert.equal(detectCountPlateau([39,39,39,39,39,42],options).ok,false);
+  assert.throws(()=>detectCountPlateau([75,84,93,NaN,93],options),/invalid resource sample/);
+});
+
+test('actual plate cache is bounded independently by hooked species and the catalog',()=>{
+  const seen=new Set(FISH.slice(0,2).map(fish=>fish.id));
+  const drawn={geometries:1,textures:1};
+  assert.doesNotThrow(()=>assertPlateCacheBounds(drawn,2,seen));
+  assert.throws(()=>assertPlateCacheBounds(drawn,3,seen),/distinct hooked species/);
+  const overflow=new Set([...FISH.map(fish=>fish.id),'unknown']);
+  assert.throws(()=>assertPlateCacheBounds(drawn,FISH.length+1,overflow),/catalog species count/);
+  assert.throws(()=>assertPlateCacheBounds(drawn,0,seen),/drawn plate resources/);
+  for(const size of [undefined,null,NaN,-1,1.5]){
+    assert.throws(()=>assertPlateCacheBounds(drawn,size,seen),/invalid plate cache size/);
+  }
 });
 
 test('only uniquely identified, visited species plates are excluded from the gate',()=>{
