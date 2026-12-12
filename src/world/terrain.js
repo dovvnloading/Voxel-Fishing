@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createBankMesh } from '../bank.js';
 import { registerShadowBoxes, tagShadowBoxes } from './shadow-casters.js';
+import { createWillowReeds } from './willow-reeds.js';
 
 export const rand = (x, z = 0, salt = 0) => {
   const n = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453123;
@@ -101,7 +102,12 @@ export function buildTerrain(group,box,surfaces,initialSeason,waterline) {
     }
   }
   const bank=createBankMesh(group,bankCells,bankStep,-124,-112,surfaces,initialSeason,waterline);
-  return { groundHeight, land, bankCells, bankStep, bank };
+  const willow=createWillowReeds(group,bankCells,bankStep,-124,-112,groundHeight,initialSeason);
+  // The bank is already part of the world's seasonal lifecycle. Compose the
+  // local shoreline controller here, without changing world.js or bank.js.
+  return { groundHeight, land, bankCells, bankStep, bank:{
+    ...bank,setSeason(season){bank.setSeason(season);willow.setSeason(season);}
+  } };
 }
 
 export function buildRockPoint(box) {

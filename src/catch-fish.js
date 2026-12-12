@@ -125,13 +125,17 @@ export function surfaceTurnPose(style, length, normalizedTime, reducedMotion=fal
   const envelope=Math.sin(Math.PI*p)**2;
   const beat=4*Math.PI*p;
   const flick=Math.sin(2*Math.PI*p*style.cadence/3.2);
+  // One broad lateral arc for panfish, repeated flicks for minnows, and
+  // restrained sideways motion for salmonids. Keep WP-2.10's common
+  // endpoints, time warp, measured scale and reduced-motion fade.
+  const arc=style.surfaceArc??0;
+  const lateral=arc+(1-arc)*flick*Math.min(1,style.flick??1);
   return {
-    // Lift also controls the forward run: salmonids surge, while the flatter
-    // panfish pivot broadly and the high-cadence minnows flick sideways.
+    // Lift also controls forward reach: salmonids surge along the line.
     along:.23*size*style.lift**2*envelope,
-    across:.15*size*style.sweep*envelope*flick,
+    across:.15*size*style.sweep*envelope*lateral,
     y:.12+.20*size*style.lift*envelope,
-    heading:.52*THREE.MathUtils.smoothstep(t,0,1)+.50*angularSize*style.sweep*envelope*(.30+.70*flick),
+    heading:.52*THREE.MathUtils.smoothstep(t,0,1)+.50*angularSize*style.sweep*(style.turn??1)*envelope*(.30+.70*lateral),
     roll:.22+.64*angularSize*style.roll*envelope*(.82+.18*Math.cos(2*Math.PI*p)),
     pitch:-.22*angularSize*style.pitch*envelope*Math.cos(Math.PI*p),
     beat,

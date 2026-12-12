@@ -53,7 +53,13 @@ export function createMusicDucker(context, bus) {
     envelope = {start, from, attackEnd, holdEnd, end};
   }
 
-  return {input, trigger};
+  function reset() {
+    envelope = null;
+    const now = context.currentTime;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(1, now);
+  }
+  return {input, trigger, reset};
 }
 
 function ramp(gain, target, now, duration) {
@@ -99,7 +105,30 @@ export function createScorePlayer(context, bus, makeMedia = () => document.creat
     }
   }
 
-  async function select(id, enabled) {
+  async function playDeck(deck) {
+    const attempt = (deck.playAttempt || 0) + 1;
+    deck.playAttempt = attempt;
+    try {
+      await deck.media.play();
+      // A second trusted play() on this same pending element is safe. A
+      // late completion must neither revive a released deck nor pause one
+      // already promoted by an earlier successful attempt.
+      if (deck.released) { deck.media.pause(); return; }
+      if (pending !== deck) return;
+      pending = null;
+      resumeId = null;
+      fadeCurrent(.85);
+      current = deck;
+      ramp(deck.level.gain, 1, context.currentTime, .85);
+    } catch {
+      if (pending === deck && deck.playAttempt === attempt) {
+        pending = null;
+        release(deck);
+      }
+    }
+  }
+
+  async function select(id, enabled, retry = false) {
     if (!enabled || id === 'off') {
       release(pending);
       pending = null;
@@ -110,7 +139,10 @@ export function createScorePlayer(context, bus, makeMedia = () => document.creat
       }
       return;
     }
-    if (pending?.id === id) return;
+    if (pending?.id === id) {
+      if (retry) return playDeck(pending);
+      return;
+    }
     release(pending);
     pending = null;
     if (current?.id === id) return;
@@ -134,27 +166,28 @@ export function createScorePlayer(context, bus, makeMedia = () => document.creat
     }
     media.src = publicAssetUrl('mp3','audio','music',id);
     if (typeof document !== 'undefined') document.body.append(media);
-    try {
-      await media.play();
-      if (pending !== deck) return;
-      pending = null;
-      resumeId = null;
-      fadeCurrent(.85);
-      current = deck;
-      ramp(level.gain, 1, context.currentTime, .85);
-    } catch {
-      if (pending === deck) pending = null;
-      release(deck);
-    }
+    return playDeck(deck);
   }
-  return {select, dispose() { finishTail(); release(pending); release(current); pending = current = null; }};
+  // Lifecycle pauses are immediate, unlike a user selecting another track:
+  // stop all decks (including a crossfade tail) before the clock can freeze.
+  function pause() {
+    if (current) {
+      resumeId = current.id;
+      resumeTime = current.media.currentTime;
+    }
+    finishTail();
+    release(pending);
+    release(current);
+    pending = current = null;
+  }
+  return {select, pause, dispose() { pause(); resumeId = null; resumeTime = 0; }};
 }
 
 // Short stereo recordings loop on the audio clock. A late decode from a
 // previous season cannot replace the selected shoreline.
 export function createBedPlayer(context, bus) {
   const buffers = new Map();
-  let wanted, current, retiring, retryAt = 0, disposed = false;
+  let wanted, current, retiring, retryAt = 0, disposed = false, revision = 0;
 
   function load(name) {
     if (!buffers.has(name)) {
@@ -175,9 +208,10 @@ export function createBedPlayer(context, bus) {
   async function select(name) {
     if (disposed || wanted === name || (current?.id !== name && Date.now() < retryAt)) return;
     wanted = name;
+    const request = ++revision;
     if (current?.id === name) return;
     const buffer = await load(name);
-    if (disposed || wanted !== name || current?.id === name) return;
+    if (disposed || revision !== request || wanted !== name || current?.id === name) return;
     if (!buffer) { wanted = null; retryAt = Date.now() + 4000; return; }
     const now = context.currentTime;
     const source = context.createBufferSource();
@@ -197,10 +231,20 @@ export function createBedPlayer(context, bus) {
     }
     current = {id:name, source, level};
   }
-  return {select, get playing() { return Boolean(current); }, dispose() {
+  function pause() {
+    ++revision;
+    wanted = null;
+    for (const deck of [current, retiring]) {
+      if (!deck) continue;
+      try { deck.source.stop(); } catch { /* Already ended. */ }
+      deck.source.disconnect();
+      deck.level.disconnect();
+    }
+    current = retiring = null;
+  }
+  return {select, pause, get playing() { return Boolean(current); }, dispose() {
     disposed = true;
-    if (current) current.source.stop();
-    if (retiring) retiring.source.stop();
+    pause();
     buffers.clear();
   }};
 }

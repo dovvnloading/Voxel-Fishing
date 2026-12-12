@@ -87,7 +87,6 @@
   .hud-bottom,.action-zone { gap:4px; }.hud-bottom { padding-top:3px; }
   .action-heading,.catch-name { font-size:20px; }.catch-art { height:56px; }
 }
-@media(prefers-reduced-motion:reduce) { * { scroll-behavior:auto; } }
 
 @media(orientation:landscape) and (max-height:570px) {
   .catch-card.visible { gap:5px; grid-template-columns:minmax(0,1fr); }

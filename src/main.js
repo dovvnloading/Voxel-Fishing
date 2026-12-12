@@ -10,6 +10,7 @@ import { framingForSpot, framingForPlay } from './composition.js';
 import { createFishingCamera, fishingCameraTransition, framingForClose } from './fishing-camera.js';
 import { createAtmosphere, lightingAt, getPeriod, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { createLake } from './lake.js';
+import { withoutFloatBandEmission } from './tackle-actor.js';
 import { createFishingGame, speciesPlan } from './fishing.js';
 import { parseReviewSeed, createSeededRandom } from './review-seed.js';
 import { castZone } from './fight.js';
@@ -19,6 +20,7 @@ import { createFrameIntervals } from './frame-diagnostics.js';
 import { createAudio } from './audio.js';
 import { scoreId, SCORE_LEVELS } from './soundtrack.js';
 import { createUI } from './ui.js';
+import { createSpaceInput } from './ui/space-input.js';
 import { clientToNdc } from './viewport.js';
 import './style.css';
 import './interface.css';
@@ -225,6 +227,37 @@ function installRenderDiagnostics(){
   });
 }
 
+// Diagnostics only: compare two renders of the very same simulation/camera
+// state. Force both mirror passes to refresh, and leave the enabled frame on
+// screen. Read the drawing buffer synchronously before the browser clears it.
+function captureNightFloat(){
+  const canvas=renderer.domElement,{width,height}=canvas;
+  const material=lake.floatBand.material;
+  if(game.getState().phase!=='waiting'||!lake.bobber.visible||material.emissiveIntensity<=0)return null;
+  camera.updateMatrixWorld(true);
+  const bounds=object=>{
+    const {min,max}=new THREE.Box3().setFromObject(object);
+    const xs=[],ys=[];
+    for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z]){
+      const p=new THREE.Vector3(x,y,z).project(camera);
+      xs.push((p.x+1)*width*.5);ys.push((1-p.y)*height*.5);
+    }
+    return {left:Math.floor(Math.min(...xs)),top:Math.floor(Math.min(...ys)),
+      right:Math.ceil(Math.max(...xs)),bottom:Math.ceil(Math.max(...ys))};
+  };
+  const bandBounds=bounds(lake.floatBand),floatBounds=bounds(lake.bobber);
+  const interval=lake.water.userData.reflectionInterval;
+  lake.water.userData.reflectionInterval=1;
+  try{
+    const disabled=withoutFloatBandEmission(material,()=>{
+      composer.render(0);
+      return canvas.toDataURL('image/png');
+    });
+    composer.render(0);
+    return {enabled:canvas.toDataURL('image/png'),disabled,width,height,bandBounds,floatBounds};
+  }finally{lake.water.userData.reflectionInterval=interval;}
+}
+
 async function boot(){
   try{
     const canvas=document.getElementById('world');
@@ -297,6 +330,7 @@ async function boot(){
         return sum;
       },0),
     })});
+    if(diagnostics)Object.defineProperty(window,'stillwaterNightFloatCapture',{configurable:true,value:captureNightFloat});
     if(diagnostics)performance.mark('lake-ready-to-render');
     ui.setLoading(90,'Your spot is ready.');
     renderer.setRenderTarget(composer.readBuffer);
@@ -404,7 +438,16 @@ function setupInput(canvas){
   canvas.addEventListener('pointerup',reelEnd);canvas.addEventListener('pointercancel',reelEnd);canvas.addEventListener('lostpointercapture',reelEnd);
   const minZoom=()=>environment.photoMode ? .72 : .88;
   canvas.addEventListener('wheel',event=>{event.preventDefault();desiredZoom=THREE.MathUtils.clamp(desiredZoom+event.deltaY*.00035,minZoom(),1.3);},{passive:false});
+  const space=createSpaceInput({getPhase:()=>game.getState().phase,isModalOpen:()=>ui.isModalOpen(),isPhotoMode:()=>environment.photoMode,act,reelStart,reelEnd});
   window.addEventListener('keydown',event=>{
+    if(event.code==='Space'){
+      const target=event.target;
+      const button=target instanceof Element?target.closest('button'):null;
+      const nativeControl=(target instanceof Element&&target.matches('input,select,textarea'))||
+        (!!button&&button.id!=='action-button');
+      space.keydown(event,nativeControl);
+      return;
+    }
     if(event.target instanceof Element&&event.target.matches('input,select,textarea'))return;
     if(event.code==='Escape'&&environment.photoMode){setPhoto(false);return;}
     if(ui.isModalOpen())return;
@@ -416,17 +459,15 @@ function setupInput(canvas){
     if(!event.repeat&&event.code==='KeyR'&&['idle','escaped'].includes(game.getState().phase)){
       const s=game.getState();if(s.rigUnlocked){event.preventDefault();selectRig(RIGS[(RIGS.findIndex(r=>r.id===s.rig)+1)%RIGS.length].id);}return;
     }
-    if(event.code==='Space'&&event.target instanceof Element&&event.target.closest('button')?.id!=='action-button'&&event.target.closest('button'))return;
     if(!event.repeat&&['KeyJ','KeyF','KeyG','KeyT'].includes(event.code)){ui.openPanel({KeyJ:'journal',KeyF:'fieldwork',KeyG:'gear',KeyT:'environment'}[event.code]);return;}
-    if(event.code==='Space'){event.preventDefault();if(event.repeat)return;const state=game.getState();if(state.phase==='bite'||state.phase==='reeling')reelStart();else act();}
     if(event.code==='KeyP'&&!event.repeat)setPhoto();
     if(event.code==='KeyM'&&!event.repeat){environment.sound=!environment.sound;audio.setEnabled(environment.sound);wakeAudio();saveSettings();}
     if(event.code==='Equal')desiredZoom=Math.max(minZoom(),desiredZoom-.08);
     if(event.code==='Minus')desiredZoom=Math.min(1.3,desiredZoom+.08);
   });
-  window.addEventListener('keyup',event=>{if(event.code==='Space')reelEnd();});
-  window.addEventListener('blur',reelEnd);
-  document.addEventListener('visibilitychange',()=>{reelEnd();audio.setEnabled(environment.sound&&!document.hidden);});
+  window.addEventListener('keyup',space.keyup);
+  window.addEventListener('blur',space.reset);
+  document.addEventListener('visibilitychange',()=>space.reset());
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();running=false;ui.toast('The lake is taking a breath. Restoring the sceneâ€¦');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   // Desk, dialog and scenic-mode changes can resize the actual canvas independently of the window.
