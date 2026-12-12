@@ -3,9 +3,9 @@ import * as THREE from 'three';
 const castEase=p=>p*p*(3-2*p);
 
 /** Cast-only pitch (radians) and rod flex, relative to the rest pose.
- * Progress is elapsed cast time / the existing cast duration, not visual
+ * Progress is elapsed cast time / CAST_DURATION (from fishing.js), not visual
  * time or a frame accumulator. Smoothstep joins keep both offsets continuous.
- * The forward swing crosses the existing release at .23s of the 1.05s cast. */
+ * The forward swing crosses the existing release at .23s. */
 export function castPoseEnvelope(progress,reducedMotion=false){
   if(!Number.isFinite(progress)||progress<=0||progress>=1)return {pitch:0,bend:0};
   if(reducedMotion){

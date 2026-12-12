@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, Vector3 } from 'three';
 import { castPoseEnvelope } from '../src/tackle-actor.js';
+import { CAST_DURATION } from '../src/fishing.js';
 import { buildWorld, prepareWorldGeometry } from '../src/world.js';
 import { createLake } from '../src/lake.js';
 import { lightingAt } from '../src/atmosphere.js';
 
-const duration=1.05;
 const rest={pitch:0,bend:0};
 
 test('cast pose anticipates, releases and settles to rest inside the cast',()=>{
@@ -50,12 +50,12 @@ test('30, 60 and 144 fps sampling produces identical poses at equal progress',()
   // Include release/keyframe checkpoints as well as natural shared frame
   // times. Each sampling history has a different number of intermediate
   // frames, but identical elapsed-time inputs at these checkpoints.
-  const checkpoints=[0,.05,.12*duration,1/6,.23,.28*duration,2/6,.5,2/3,.9*duration,1,duration];
+  const checkpoints=[0,.05,.12*CAST_DURATION,1/6,.23,.28*CAST_DURATION,2/6,.5,2/3,.9*CAST_DURATION,1,CAST_DURATION];
   function sample(fps,reducedMotion){
-    const times=[...new Set([...Array.from({length:Math.floor(duration*fps)+1},(_,i)=>i/fps),...checkpoints])].sort((a,b)=>a-b);
+    const times=[...new Set([...Array.from({length:Math.floor(CAST_DURATION*fps)+1},(_,i)=>i/fps),...checkpoints])].sort((a,b)=>a-b);
     const poses=new Map();
     for(const time of times){
-      const {pitch,bend}=castPoseEnvelope(time/duration,reducedMotion);
+      const {pitch,bend}=castPoseEnvelope(time/CAST_DURATION,reducedMotion);
       poses.set(time,{pitch,bend});
     }
     return checkpoints.map(time=>poses.get(time));
@@ -109,7 +109,7 @@ test('actual angler pose updates the live rod tip and recovers even when settle 
       const state={phase:'casting',phaseTime:time,activeRig:'float',tension:0};
       world.update(0,dt,light,state,lake.target,reducedMotion);
       lake.update(time*(reducedMotion?.25:1),dt,light,state,world.rodTip,world.groundHeight,reducedMotion);
-      const pose=castPoseEnvelope(time/duration,reducedMotion);
+      const pose=castPoseEnvelope(time/CAST_DURATION,reducedMotion);
       assert.equal(arm.rotation.x,pose.pitch);
       const expectedTip=restTip.clone().add(new Vector3(0,-pose.bend*.91,-pose.bend*.20));
       assert.ok(localTip().distanceTo(expectedTip)<1e-8,'tip follows the bent rod');
@@ -118,8 +118,8 @@ test('actual angler pose updates the live rod tip and recovers even when settle 
     }
     // Skip all remaining cast frames and land directly.
     const state={phase:'waiting',phaseTime:0,activeRig:'float',tension:0};
-    world.update(0,duration-previous,light,state,lake.target,reducedMotion);
-    lake.update(duration*(reducedMotion?.25:1),duration-previous,light,state,world.rodTip,world.groundHeight,reducedMotion);
+    world.update(0,CAST_DURATION-previous,light,state,lake.target,reducedMotion);
+    lake.update(CAST_DURATION*(reducedMotion?.25:1),CAST_DURATION-previous,light,state,world.rodTip,world.groundHeight,reducedMotion);
     assert.equal(arm.rotation.x,0);
     assert.ok(localTip().distanceTo(restTip)<1e-8);
     assert.deepEqual(Array.from(rod.geometry.attributes.position.array),restVertices);

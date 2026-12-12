@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SCENE_SPOTS } from './composition.js';
 import { castPoseEnvelope } from './tackle-actor.js';
+import { CAST_DURATION } from './fishing.js';
 import { buildRidgeData, createMountainBackdrop, RIDGES } from './landscape.js';
 import { prepareConifers } from './forest.js';
 import { buildAlderSpray } from './broadleaf.js';
@@ -320,7 +321,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
     cabinGlow.intensity = 1.2 + glow * 18;
     player.position.y = currentSpot.position.y + Math.sin(t * 1.6) * .012;
     const fighting=state.phase==='reeling',casting=state.phase==='casting';
-    const castPose=castPoseEnvelope(casting?state.phaseTime/1.05:0,reducedMotion);
+    const castPose=castPoseEnvelope(casting?state.phaseTime/CAST_DURATION:0,reducedMotion);
     const load=fighting?state.tension*(.87+.21*(state.fight?.pull??Number(state.rush))):0;
     // Keep fight damping separate: cast flex is absolute, with no residual
     // load if a render skips the final recovery frames.

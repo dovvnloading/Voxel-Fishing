@@ -4,6 +4,9 @@ import { getRig, isRig, rigWeight, createPresentation, advancePresentation, twit
 import { recordFieldCatch } from './fieldwork.js';
 import { createSaveStore } from './save.js';
 export { SAVE_KEY } from './save.js';
+
+/** Duration of the casting phase, in seconds. */
+export const CAST_DURATION = 1.05;
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const PERIODS = ['dawn', 'day', 'dusk', 'night'];
 const ALL = SEASONS;
@@ -395,7 +398,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       // A background-tab pause advances by at most 100 ms, never losing a fish.
       const dt = Math.min(delta, .1);
       phaseTime += dt;
-      if (phase === 'casting' && phaseTime >= 1.05) {
+      if (phase === 'casting' && phaseTime >= CAST_DURATION) {
         transition('waiting');
         emit('splash', { spot: saved.spot });
       } else if (phase === 'waiting') {
