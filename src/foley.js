@@ -1,4 +1,5 @@
 import bank from './foley-cues.json' with {type:'json'};
+import { publicAssetUrl } from './asset-url.js';
 
 // The near-field effects share one local mono bank. Offsets are at source sample
 // rate even when the device resamples its AudioBuffer to 44.1 or 48 kHz.
@@ -9,7 +10,7 @@ export function createFoley() {
   function preload() {
     if(Date.now()<retryAfter)return Promise.resolve(null);
     if(!bytes) {
-      bytes=fetch((import.meta.env?.BASE_URL || './')+'audio/lake-foley.wav')
+      bytes=fetch(publicAssetUrl('wav','audio','lake-foley'))
         .then(response=>{
           if(!response.ok)throw new Error('Foley bank unavailable');
           return response.arrayBuffer();

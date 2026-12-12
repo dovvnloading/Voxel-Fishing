@@ -1,11 +1,15 @@
 import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { versionPublicAssets } from './scripts/public-assets.mjs';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   base: './',
+  ...versionPublicAssets(fileURLToPath(new URL('./public/', import.meta.url)), command),
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 800,
     manifest: true,
+    copyPublicDir: false,
     // Vite 8 uses Rolldown's output options (the Rollup-compatible config).
     // Keep the core ahead of the addons group so its shared dependencies
     // cannot be absorbed into the postprocessing chunk.
@@ -21,4 +25,4 @@ export default defineConfig({
     },
   },
   server: { host: '0.0.0.0' },
-});
+}));
