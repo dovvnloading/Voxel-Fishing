@@ -32,6 +32,7 @@ const sceneViewport=document.getElementById('scene-viewport');
 const mobile=matchMedia('(max-width: 720px)').matches;
 const diagnostics=new URLSearchParams(location.search).has('diagnostics');
 const reviewSeed=parseReviewSeed(location.search);
+const reviewStepMode=diagnostics&&reviewSeed!==null&&new URLSearchParams(location.search).has('reviewStep');
 let savedSettings={};
 try{savedSettings=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')||{};}catch{}
 const environment={hour:savedSettings.autoTime===false&&Number.isFinite(savedSettings.hour)?THREE.MathUtils.clamp(savedSettings.hour,0,23.999):17.5,period:'dusk',season:SEASONS.includes(savedSettings.season)?savedSettings.season:'summer',day:1,autoTime:savedSettings.autoTime!==false,sound:savedSettings.sound!==false,quality:['high','balanced','low'].includes(savedSettings.quality)?savedSettings.quality:(mobile?'balanced':'high'),reducedMotion:typeof savedSettings.reducedMotion==='boolean'?savedSettings.reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,photoMode:false,closeView:false};
@@ -299,11 +300,14 @@ async function boot(){
     camera.position.copy(cameraBase);camera.lookAt(lookBase);camera.updateMatrixWorld(true);
     const estimateGpuMemory=diagnostics?(await import('./gpu-memory.js')).estimateGpuMemory:null;
     const frameIntervals=diagnostics?createFrameIntervals():null;
+    const review=reviewStepMode?await import('./review-plateau.js'):null;
+    const geometryAudit=review?.createGeometryAudit(renderer,scene);
+    const sceneSpot=()=>world.spots.find(({position})=>Math.abs(position.x-world.player.position.x)<.001&&Math.abs(position.z-world.player.position.z)<.001)?.id??null;
     const renderDiagnostics=diagnostics?installRenderDiagnostics():null;
     if(diagnostics)Object.defineProperty(window,'stillwaterDiagnostics',{configurable:true,value:()=>({
       seed:reviewSeed,
       renderedFrames,quality:environment.quality,season:environment.season,hour:environment.hour,
-      spot:game.getState().spot,phase:game.getState().phase,photoMode:environment.photoMode,closeView:environment.closeView,cameraFov:camera.fov,
+      spot:game.getState().spot,sceneSpot:sceneSpot(),phase:game.getState().phase,photoMode:environment.photoMode,closeView:environment.closeView,cameraFov:camera.fov,
       fishing:game.getState(),
       approach:lake.approachDiagnostics(),surface:lake.surfaceDiagnostics(),
       reducedMotion:environment.reducedMotion,
@@ -347,7 +351,28 @@ async function boot(){
     const initialTime=performance.now(),frameClock=createFrameClock();
     frameClock.sample(initialTime,!document.hidden);
     document.addEventListener('visibilitychange',()=>frameClock.reset());
-    if(diagnostics){
+    if(review){
+      // Only the seeded plateau review opts out of the wall-clock animation
+      // loop. Public DOM input still drives the real game; no state injection.
+      const size=new THREE.Vector2();
+      const draw=()=>{
+        renderer.getSize(size);
+        if(size.x!==sceneViewport.clientWidth||size.y!==sceneViewport.clientHeight)resize();
+        composer.render();renderedFrames++;
+      };
+      Object.defineProperties(window,{
+        stillwaterReviewStep:{configurable:true,value:options=>review.stepReview({tick,draw,phase:()=>game.getState().phase},options)},
+        stillwaterReviewState:{configurable:true,value:()=>{
+          const fishing=game.getState();
+          return {seed:reviewSeed,spot:fishing.spot,sceneSpot:sceneSpot(),phase:fishing.phase,fishing,
+            renderedFrames,quality:environment.quality,reducedMotion:environment.reducedMotion,
+            closeView:environment.closeView,contextLost:renderer.getContext().isContextLost(),
+            cameraRemaining:cameraBase.distanceTo(cameraGoal)+lookBase.distanceTo(lookGoal),
+            castTarget:lake.target.toArray(),plate:lake.fishPlateDiagnostics()};
+        }},
+        stillwaterGeometryAudit:{configurable:true,value:geometryAudit}
+      });
+    }else if(diagnostics){
       let sampleStart=initialTime,frames=0,renderMilliseconds=0,maxFrame=0;
       document.addEventListener('visibilitychange',()=>frameIntervals.breakInterval());
       renderer.setAnimationLoop(now=>{
@@ -370,7 +395,7 @@ async function boot(){
     }
   }catch(error){console.error('Stillwater could not initialize',error);ui.hideLoading();const message=document.createElement('section');message.className='render-error';message.setAttribute('role','alert');message.innerHTML='<h1>A little trouble reaching the lake.</h1><p>Stillwater needs WebGL 2. Try a current browser with hardware acceleration enabled.</p><button type="button">Try again</button>';message.querySelector('button').addEventListener('click',()=>location.reload());document.body.append(message);}
 }
-function tick(dt){
+function tick(dt,render=true){
   elapsed+=dt;const paused=ui.isModalOpen()||environment.photoMode;
   if(!paused){advanceFishing(game,dt);if(environment.autoTime){environment.hour+=dt*24/1080;if(environment.hour>=24){environment.hour-=24;environment.day++;if(environment.day%3===0)setSeason(SEASONS[(SEASONS.indexOf(environment.season)+1)%4]);}}}
   syncFishingPeriod();
@@ -391,7 +416,7 @@ function tick(dt){
   if(!environment.reducedMotion&&!framedClose){camera.position.x+=pointer.x*.48;camera.position.y+=pointer.y*.22;}
   camera.lookAt(lookBase);renderer.toneMappingExposure=1.04+light.night*.04;
   shadowAccumulator+=dt;if(shadowAccumulator>.4){renderer.shadowMap.needsUpdate=true;shadowAccumulator=0;}
-  composer.render();renderedFrames++;
+  if(render){composer.render();renderedFrames++;}
   uiAccumulator+=dt;if(uiAccumulator>.08||state.phase!==lastUiPhase){ui.update(state,environment);uiAccumulator=0;lastUiPhase=state.phase;}
 }
 function setupInput(canvas){
