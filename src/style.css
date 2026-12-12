@@ -217,3 +217,19 @@ button:is(.action-button,.primary-button,.secondary-button,.photo-exit,.switch,.
 .loading-subtitle,.loading-message { color:var(--soft); font-size:12px; }
 .loading-track { width:min(210px,75vw); margin-top:10px; }
 .render-error p { max-width:28em; }
+
+/* The game setting (not a live OS media query) controls all interface motion.
+   A document-level guard includes the loading screen and dialog top layer.
+   Keep progress values and immediate state changes; remove interpolation. */
+:root.reduced-motion,
+:root.reduced-motion *,
+:root.reduced-motion::before,
+:root.reduced-motion *::before,
+:root.reduced-motion::after,
+:root.reduced-motion *::after,
+:root.reduced-motion::backdrop,
+:root.reduced-motion *::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

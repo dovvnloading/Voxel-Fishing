@@ -5,6 +5,7 @@ import { chanceLabel, forecastOptions, seasons, periods } from './ui/hud-data.js
 import { createPanelLoader } from './ui/panel-loader.js';
 import { receiptContent } from './ui/receipt.js';
 import { focusIfAvailable, tabStops, trapTab } from './ui/focus.js';
+import { readReducedMotionSetting } from './save.js';
 import './style.css';
 
 const logo = `<img class="brand-print" src="${artUrl('desk','stillwater-print')}" alt="Stillwater" draggable="false">`;
@@ -20,7 +21,8 @@ export function createUI(callbacks = {}) {
   const timers = new Set();
   const panels = createPanelLoader();
   let state = {phase:'idle',phaseTime:0,coins:0,totalCatches:0,collection:{},gear:{rod:0,line:0,lure:0},spot:'willow',progress:0,tension:0};
-  let environment = {hour:17.5,period:'golden',season:'summer',day:1,autoTime:true,sound:false,quality:'high',reducedMotion:false,photoMode:false};
+  const motionSetting = readReducedMotionSetting();
+  let environment = {hour:17.5,period:'golden',season:'summer',day:1,autoTime:true,sound:false,quality:'high',reducedMotion:motionSetting.reducedMotion,photoMode:false};
   let panel = null;
   let panelRequest = 0;
   let selectedFish = null;
@@ -35,6 +37,18 @@ export function createUI(callbacks = {}) {
   let resolvingReceipt = false;
   let hintTimer = null;
   let pointerHooked = false;
+
+  function syncMotionPreference() {
+    const reduced = !!environment.reducedMotion;
+    // Include loading, top-layer dialogs/backdrops and any UI outside #game.
+    document.documentElement.classList.toggle('reduced-motion', reduced);
+    gameElement.classList.toggle('reduced-motion', reduced);
+  }
+  syncMotionPreference();
+  // Reuse the game's settings callback to synchronize the scene and persist
+  // a first-visit or legacy default before loading progress starts. A saved
+  // boolean is already applied by the game and must not be rewritten here.
+  if (motionSetting.needsSave) callbacks.onMotion?.(environment.reducedMotion);
 
   root.innerHTML = `
     <div class="hud">
@@ -260,6 +274,7 @@ export function createUI(callbacks = {}) {
   function update(nextState, nextEnvironment = {}) {
     state = nextState || state;
     environment = { ...environment, ...nextEnvironment };
+    syncMotionPreference();
     const rig = $('rig-slip');
     const lureLevel = state.gear?.lure || 0;
     if (rig.dataset.level !== String(lureLevel)) {
@@ -304,7 +319,6 @@ export function createUI(callbacks = {}) {
     closeButton.setAttribute('aria-pressed',String(!!environment.closeView));
     closeButton.title=environment.closeView?'Return to wide fishing view · C':'Close-up fishing view · C';
     setText(closeButton.querySelector('span'),environment.closeView?'Wide':'Close');
-    gameElement.classList.toggle('reduced-motion',!!environment.reducedMotion);
     gameElement.classList.toggle('photo-mode',!!environment.photoMode);
     if (['idle','escaped'].includes(state.phase)) {
       for(const button of dom['cast-planner'].querySelectorAll('[data-range]')){
@@ -488,6 +502,7 @@ export function createUI(callbacks = {}) {
         break;
       case 'motion':
         environment.reducedMotion = !environment.reducedMotion;
+        syncMotionPreference();
         invoke('onMotion',environment.reducedMotion);
         renderPanel();
         break;
@@ -607,7 +622,11 @@ export function createUI(callbacks = {}) {
     item.className = 'toast';
     item.textContent = String(message);
     dom['toast-stack'].replaceChildren(item);
-    delay(()=>{item.classList.add('leaving');delay(()=>item.remove(),320);},4200);
+    delay(()=>{
+      // Keep the same reading time; only skip the exit-animation allowance.
+      if (environment.reducedMotion) item.remove();
+      else { item.classList.add('leaving'); delay(()=>item.remove(),320); }
+    },4200);
   }
 
   let previousPhotoFocus=null;
