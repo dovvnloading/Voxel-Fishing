@@ -41,7 +41,7 @@ export async function checkNightFloat(page,name,output){
         const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
         const luma=[];
         for(let i=0;i<pixels.length;i+=4)luma.push(.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2]);
-        return {png:canvas.toDataURL('image/png').split(',')[1],luma};
+        return {png:canvas.toDataURL('image/png').split(',')[1],luma,pixels};
       }
       const bandOn=crop(on,bandBounds),bandOff=crop(off,bandBounds);
       const floatOn=crop(on,float),floatOff=crop(off,float);
@@ -49,10 +49,21 @@ export async function checkNightFloat(page,name,output){
       const mean=xs=>xs.reduce((sum,x)=>sum+x,0)/Math.max(1,xs.length);
       // The A/B difference isolates the band from any already-bright tip,
       // line or ripple inside its conservative projected bounding box.
-      const lit=bandOn.luma.filter((l,i)=>l-bandOff.luma[i]>=8);
+      const lit=[],redDominance=[];
+      for(let i=0;i<bandOn.luma.length;i++){
+        const l=bandOn.luma[i];
+        if(l-bandOff.luma[i]<8)continue;
+        lit.push(l);
+        const r=bandOn.pixels[i*4],g=bandOn.pixels[i*4+1],b=bandOn.pixels[i*4+2];
+        // Normalize against red so a pale peach/tan pixel with only a
+        // slight red lead cannot pass merely by being bright.
+        redDominance.push((r-Math.max(g,b))/Math.max(1,r));
+      }
       const waterGain=waterOn.luma.map((l,i)=>Math.max(0,l-waterOff.luma[i]));
       return {metrics:{litPixels:lit.length,bandLuminance:mean(lit),waterLuminance:mean(waterOn.luma),
-        contrast:mean(lit)-mean(waterOn.luma),waterMeanGain:mean(waterGain),waterMaxGain:Math.max(...waterGain)},
+        contrast:mean(lit)-mean(waterOn.luma),bandRedDominance:mean(redDominance),
+        redPixelFraction:mean(redDominance.map(d=>d>=.20?1:0)),
+        waterMeanGain:mean(waterGain),waterMaxGain:Math.max(...waterGain)},
         images:{'float-enabled':floatOn.png,'float-disabled':floatOff.png,
           'water-enabled':waterOn.png,'water-disabled':waterOff.png}};
     });
@@ -65,6 +76,9 @@ export async function checkNightFloat(page,name,output){
   // and a clear 40-level separation from water. Permit tiny GPU rounding
   // noise but not a bright reflected band or a halo on the water.
   assert.ok(m.litPixels>=2&&m.contrast>=40,'night float not readable: '+JSON.stringify(m));
+  // A red float must stay visibly saturated after tone mapping, not simply
+  // have R > G/B. Allow some edge pixels to blend with their surroundings.
+  assert.ok(m.bandRedDominance>=.24&&m.redPixelFraction>=.75,'night float lost its vermilion hue: '+JSON.stringify(m));
   assert.ok(m.waterMeanGain<=.2&&m.waterMaxGain<=3,'night float brightened nearby water: '+JSON.stringify(m));
   return m;
 }

@@ -111,7 +111,8 @@ export function createLake(scene, mobile = false, groundHeight) {
   const block=(w,h,d,c,y)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.45}));m.position.y=y;m.castShadow=true;bobber.add(m);return m;};
   block(.21,.12,.21,'#fff1c8',.075);
   const floatBand=block(.19,.16,.19,'#e65e3d',.21);floatBand.name='Float night band';
-  floatBand.material.emissive.set('#ffb66c');floatBand.material.emissiveIntensity=0;
+  // Match the vermilion pigment, rather than washing it out with amber light.
+  floatBand.material.emissive.copy(floatBand.material.color);floatBand.material.emissiveIntensity=0;
   block(.025,.32,.025,'#384942',.42);
   const tip=block(.06,.065,.06,'#ffdd86',.6);tip.material.emissive.set('#ffc46b');tip.material.emissiveIntensity=.65;
   const eyeMaterial=new THREE.MeshStandardMaterial({color:'#b8c6c0',metalness:.6,roughness:.38});
