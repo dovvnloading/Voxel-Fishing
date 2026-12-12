@@ -8,6 +8,7 @@ import { focusIfAvailable, tabStops, trapTab } from './ui/focus.js';
 import { readReducedMotionSetting } from './save.js';
 import './style.css';
 
+const castIcon = name => `<span class="desk-icon" style="--cast-icon:url('${artUrl('icons',name)}')" aria-hidden="true"></span>`;
 const logo = `<img class="brand-print" src="${artUrl('desk','stillwater-print')}" alt="Stillwater" draggable="false">`;
 const clamp = (n, min = 0, max = 1) => Math.min(max, Math.max(min, Number(n) || 0));
 
@@ -78,7 +79,7 @@ export function createUI(callbacks = {}) {
           <div class="progress-track stamina-track" role="meter" aria-label="Fish stamina remaining" aria-valuemin="0" aria-valuemax="100" id="stamina-meter"><div class="progress-fill" id="stamina-fill"></div></div>
           <div class="fight-footer"><span id="hook-status">Hook secure</span><span id="strain-status">Line stable</span></div>
         </div>
-        <button class="action-button" id="action-button" aria-label="Cast line">${icon('cast')}<span id="action-label">Cast line</span><span class="key-hint" aria-hidden="true">SPACE</span></button>
+        <button type="button" class="action-button" id="action-button" aria-label="Cast line">${castIcon('cast')}<span id="action-label">Cast line</span><span class="key-hint" aria-hidden="true">SPACE</span></button>
         <button type="button" class="cancel-cast" id="cancel-cast" data-action="cancel-cast" hidden>Retrieve line · Esc</button>
       </section>
       <section class="catch-card" id="catch-card" aria-label="Your catch"></section>
@@ -243,7 +244,7 @@ export function createUI(callbacks = {}) {
     dom['phase-tag'].classList.toggle('hidden',!config.tag);
     dom['action-button'].disabled = !!config.disabled;
     dom['action-button'].setAttribute('aria-label',config.button);
-    dom['action-button'].innerHTML = `${icon(config.icon)}<span id="action-label">${config.button}</span><span class="key-hint" aria-hidden="true">SPACE</span>`;
+    dom['action-button'].innerHTML = `${castIcon(config.icon)}<span id="action-label">${config.button}</span><span class="key-hint" aria-hidden="true">SPACE</span>`;
     dom['action-label'] = $('action-label');
     dom['reel-panel'].classList.toggle('active',phase==='reeling');
     dom['bite-window'].hidden = phase!=='bite';

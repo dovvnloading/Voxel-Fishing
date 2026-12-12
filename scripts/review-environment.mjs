@@ -16,6 +16,7 @@ import { checkMobileFishing } from './review/checks/mobile-fishing.mjs';
 import { checkKeyboard } from './review/checks/keyboard.mjs';
 import { checkNightFloat } from './review/checks/night-float.mjs';
 import { checkReceipt } from './review/checks/receipt.mjs';
+import { checkCastStates } from './review/checks/cast-states.mjs';
 
 const cases=selectCases();
 const output='artifacts/environment-review';
@@ -33,8 +34,18 @@ try{
     const [spot,season,hour,quality,width,height]=reviewCase;
     const name=caseName(reviewCase);
     const {context,page,sceneErrors,performanceSamples,fishingReview,fieldworkReview}=await createReviewContext(browser,{spot,season,hour,quality,width,height});
+    let castStates;
     try{
       await checkScene(page,{url,spot,season,hour,quality,name,output});
+      // Use existing low-quality remaining-scene fixtures so software WebGL
+      // does not starve cast input. Keep the quick first-look partition unchanged.
+      if(process.env.STILLWATER_QUICK_REVIEW!=='1'&&quality==='low'&&(
+        (spot==='pines'&&season==='summer'&&hour===17.5&&width===1440&&height===810)||
+        (spot==='pines'&&season==='winter'&&hour===12&&width===390&&height===844)
+      )){
+        castStates={};
+        await checkCastStates(page,name,output,castStates);
+      }
       if(spot==='willow'&&season==='summer'&&hour===17.5){
         await checkSettings(page,name,output);
       }
@@ -61,11 +72,11 @@ try{
         await checkKeyboard(page,width,height);
       }
       assert.deepEqual(sceneErrors,[]);
-      report.push({name,status:'pass',snapshot:snap,metrics,performance,...(nightFloat?{nightFloat}:{})});
+      report.push({name,status:'pass',snapshot:snap,metrics,performance,...(nightFloat?{nightFloat}:{}),...(castStates?{castStates}:{})});
       console.log(name,'PASS',JSON.stringify(metrics));
     }catch(e){
       const failureState=await state(page).catch(()=>null);
-      errors.push({name,error:String(e),cause:e.cause?String(e.cause):null,sceneErrors,fishing:failureState?.fishing??null,performance:renderPerformance(failureState),performanceSamples});
+      errors.push({name,error:String(e),cause:e.cause?String(e.cause):null,sceneErrors,fishing:failureState?.fishing??null,performance:renderPerformance(failureState),performanceSamples,...(castStates?{castStates}:{})});
       await page.screenshot({path:output+'/'+name+'-failed.png',timeout:15000}).catch(()=>{});
       console.error(name,'FAIL',e);
     }finally{await context.close();}

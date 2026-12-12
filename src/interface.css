@@ -118,7 +118,26 @@
 #game .hud .action-zone { display:grid; grid-template-areas:"copy" "meters" "button"; }
 #game .action-copy { grid-area:copy; }
 #game .reel-panel { grid-area:meters; }
-#game .action-button { grid-area:button;min-height:48px; }
+#game .action-button { grid-area:button;min-width:44px;min-height:48px; }
+/* Keep the existing glyph legible on every stock without a CSS filter. */
+#game .action-button .desk-icon { background:currentColor;mask:var(--cast-icon) center / contain no-repeat; }
+
+/* Cast/Reel alone: the float label is ready, paper stock is pressed,
+   and muted cloth is unavailable. Keep the hit box fixed in every state.
+   Immediate changes also work with the document's reduced-motion guard. */
+/* The native mouse pseudo-state also works in the touch-width review. */
+#game .action-button:enabled:hover:not(:active):not(.is-held) #action-label { text-decoration:underline;text-underline-offset:3px; }
+#game .action-button:enabled:is(:active,.is-held) {
+  border-image-source:var(--paper-label);color:var(--ink);
+}
+/* Preserve WP-5.1's paper focus frame; contrast it against the pressed paper. */
+#game .action-button:enabled:focus-visible::after { border-image-source:var(--paper-label); }
+#game .action-button:enabled:is(:active,.is-held):focus-visible::after { border-image-source:var(--float-label); }
+#game .action-button:disabled {
+  border-image-source:var(--cloth-tab);color:var(--tab-ink);
+  cursor:default;
+}
+#game .action-button:disabled .key-hint { visibility:hidden; }
 #game .hud-bottom { margin-top:0; }
 @media (orientation:landscape) and (min-width:560px) and (max-height:640px) {
   #game:not(.photo-mode) { --dock-size:clamp(246px,25vw,276px); }
