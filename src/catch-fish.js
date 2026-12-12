@@ -184,14 +184,16 @@ export function createCatchFish(scene) {
   }
   function applyPose(x,y,z,heading,roll,beat,strength,visible,pitch,opacity) {
     actor.visible=visible && Boolean(current);
-    if (!actor.visible) return;
-    actor.position.set(x,y,z);actor.rotation.set(roll,heading,pitch,'YXZ');
-    actor.scale.setScalar(length);phase.value=beat;amplitude.value=strength;
+    // Reset material even on a hidden swim frame (e.g. keeping a catch
+    // before its fade finishes), so the next fish cannot inherit the fade.
     const fading=opacity<1;
     if(material.transparent!==fading){
       material.transparent=fading;material.depthWrite=!fading;material.needsUpdate=true;
     }
     material.opacity=opacity;
+    if (!actor.visible) return;
+    actor.position.set(x,y,z);actor.rotation.set(roll,heading,pitch,'YXZ');
+    actor.scale.setScalar(length);phase.value=beat;amplitude.value=strength;
   }
   function swim(x,y,z,heading,roll,beat,strength,visible,pitch=0) {
     applyPose(x,y,z,heading,roll,beat,strength,visible,pitch,1);
