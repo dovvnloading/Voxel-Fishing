@@ -15,6 +15,7 @@ import { checkMobileFishing } from './review/checks/mobile-fishing.mjs';
 import { checkKeyboard } from './review/checks/keyboard.mjs';
 import { checkNightFloat } from './review/checks/night-float.mjs';
 import { checkReceipt } from './review/checks/receipt.mjs';
+import { checkLoadOrder } from './review/checks/load-order.mjs';
 
 const cases=selectCases();
 const output='artifacts/environment-review';
@@ -67,6 +68,19 @@ try{
       await page.screenshot({path:output+'/'+name+'-failed.png',timeout:15000}).catch(()=>{});
       console.error(name,'FAIL',e);
     }finally{await context.close();}
+  }
+  // Cold network/failure audit belongs to Environment review, not the
+  // quick first-look screenshots. Preserve waterfall evidence on failure.
+  if(process.env.STILLWATER_QUICK_REVIEW!=='1'){
+    const name='load-order',evidence={};
+    try{
+      await checkLoadOrder(browser,evidence);
+      report.push({name,status:'pass',...evidence});
+      console.log(name,'PASS');
+    }catch(e){
+      errors.push({name,error:String(e),cause:e.cause?String(e.cause):null,...evidence});
+      console.error(name,'FAIL',e);
+    }
   }
   // Receipt review owns its contexts and must run once even when the
   // first-look desktop scene is excluded from the remaining-scenes job.

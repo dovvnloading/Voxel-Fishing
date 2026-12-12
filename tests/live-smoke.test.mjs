@@ -37,3 +37,26 @@ test('ordinary review diagnostics and software-rendering warnings are not errors
     for(const type of ['warning','info','log'])assert.equal(isFatalConsoleMessage(type,message),false,message);
   }
 });
+
+test('only native network errors for same-build deferred art are recoverable',()=>{
+  const documentUrl='https://example.github.io/Voxel-Fishing/?diagnostics';
+  const root='https://example.github.io/Voxel-Fishing/public-0123456789abcdef/';
+  const failure='Failed to load resource: net::ERR_FAILED';
+  for(const path of ['art/fish/reed-minnow.webp','art/places/pines.webp','art/places/moonfall.webp']){
+    const context={documentUrl,sourceUrl:root+path};
+    assert.equal(isFatalConsoleMessage('error',failure,context),false,path);
+    assert.equal(isFatalConsoleMessage('error','Failed to load resource: the server responded with a status of 404 (Not Found)',context),false,path);
+    assert.equal(isFatalConsoleMessage('error','Uncaught TypeError',context),true,path);
+    assert.equal(isFatalConsoleMessage('warning','Shader compilation failed',context),true,path);
+  }
+  for(const sourceUrl of [
+    root+'art/desk/stillwater-print.webp',root+'art/world/cedar.webp',
+    root+'art/places/willow.webp',root+'art/places/unknown.webp',
+    root+'art/fish/bad.js',root+'audio/music/docklight.mp3',
+    'https://example.github.io/Voxel-Fishing/assets/index-12345678.js',
+    'https://example.github.io/Other/public-0123456789abcdef/art/fish/reed-minnow.webp',
+    'https://example.net/Voxel-Fishing/public-0123456789abcdef/art/places/pines.webp',
+    'https://example.github.io/Voxel-Fishing/art/fish/reed-minnow.webp',
+    '',
+  ])assert.equal(isFatalConsoleMessage('error',failure,{documentUrl,sourceUrl}),true,sourceUrl);
+});
