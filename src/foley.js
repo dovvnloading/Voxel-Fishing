@@ -7,6 +7,7 @@ export function createFoley() {
   let bytes, decoded, buffer, context;
   let retryAfter = 0;
   const lastTake = new Map();
+  const active = new Set();
   function preload() {
     if(Date.now()<retryAfter)return Promise.resolve(null);
     if(!bytes) {
@@ -22,7 +23,7 @@ export function createFoley() {
     return bytes;
   }
   function prepare(audio) {
-    if(context!==audio) { context=audio;decoded=null;buffer=null; }
+    if(context!==audio) { stopAll();context=audio;decoded=null;buffer=null; }
     if(Date.now()<retryAfter)return Promise.resolve(false);
     if(!decoded) {
       decoded=preload().then(raw=>raw && audio.decodeAudioData(raw.slice(0)))
@@ -52,9 +53,20 @@ export function createFoley() {
     source.buffer=buffer;source.playbackRate.value=rate;
     volume.gain.value=level;position.pan.value=Math.max(-1,Math.min(1,pan));
     source.connect(volume).connect(position).connect(bus);
-    source.onended=()=>{source.disconnect();volume.disconnect();position.disconnect();};
+    const release=()=>{
+      active.delete(stop);
+      source.onended=null;
+      source.disconnect();volume.disconnect();position.disconnect();
+    };
+    const stop=()=>{
+      try {source.stop();} catch { /* Already ended. */ }
+      release();
+    };
+    active.add(stop);
+    source.onended=release;
     source.start(context.currentTime,start/bank.rate,count/bank.rate);
     return true;
   }
-  return {preload,prepare,play};
+  function stopAll() { for (const stop of active) stop(); }
+  return {preload,prepare,play,stopAll};
 }

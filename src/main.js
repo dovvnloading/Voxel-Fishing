@@ -409,7 +409,7 @@ function setupInput(canvas){
   });
   window.addEventListener('keyup',space.keyup);
   window.addEventListener('blur',space.reset);
-  document.addEventListener('visibilitychange',()=>{space.reset();audio.setEnabled(environment.sound&&!document.hidden);});
+  document.addEventListener('visibilitychange',()=>space.reset());
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();running=false;ui.toast('The lake is taking a breath. Restoring the sceneâ€¦');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   // Desk, dialog and scenic-mode changes can resize the actual canvas independently of the window.
