@@ -4,6 +4,7 @@ import { artUrl, icon, gearArt, esc, cap, fishIllustration, speciesCount } from 
 import { chanceLabel, forecastOptions, seasons, periods } from './ui/hud-data.js';
 import { createPanelLoader } from './ui/panel-loader.js';
 import { receiptContent } from './ui/receipt.js';
+import { focusIfAvailable, tabStops, trapTab } from './ui/focus.js';
 import './style.css';
 
 const logo = `<img class="brand-print" src="${artUrl('desk','stillwater-print')}" alt="Stillwater" draggable="false">`;
@@ -30,6 +31,8 @@ export function createUI(callbacks = {}) {
   let renderedPanelContent = '';
   let pressedReel = false;
   let panelOpener = null;
+  let receiptOpener = null;
+  let resolvingReceipt = false;
   let hintTimer = null;
   let pointerHooked = false;
 
@@ -91,7 +94,11 @@ export function createUI(callbacks = {}) {
     const render = panels.get(panel);
     const scroll = resetScroll?0:(dialog.querySelector('.dialog-body')?.scrollTop || 0);
     const active = document.activeElement;
-    const hadDialogFocus = dialog.contains(active);
+    const samePanel = renderedPanel === panel;
+    const hadDialogFocus = samePanel && dialog.contains(active);
+    const summaries = [...dialog.querySelectorAll('summary')];
+    const activeSummary = summaries.indexOf(active);
+    const openDetails = [...dialog.querySelectorAll('details')].map(details => details.open);
     const activeKey = hadDialogFocus ? Object.entries(active.dataset).find(([key])=>['action','panel','quality','season','time','upgrade','fish','spot','music','musicLevel'].includes(key)) : null;
     // Keep the header (especially the close button) mounted while settings or
     // forecasts refresh. Replacing it during a pointer gesture loses the click.
@@ -104,21 +111,25 @@ export function createUI(callbacks = {}) {
     const body = dialog.querySelector('.dialog-body');
     if (renderedPanelContent !== content) {
       body.innerHTML = content;
+      if (samePanel) body.querySelectorAll('details').forEach((details, i) => { details.open = !!openDetails[i]; });
       renderedPanelContent = content;
     }
+    // Give read-only panels (and the unaffordable tackle list) a keyboard
+    // scroll stop, without adding an extra stop before interactive content.
+    body.tabIndex = dialog.open && render && !tabStops(body).length ? 0 : -1;
     body.scrollTop = scroll;
     // Explicit settings actions already rendered the new state. Do not rebuild
     // the same content again on the next animation frame.
     lastPanelSignature = panelSignature();
     if (hadDialogFocus && !dialog.contains(active)) {
       const focusAttr = activeKey?.[0].replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
-      let next = activeKey && dialog.querySelector(`[data-${focusAttr}="${CSS.escape(activeKey[1])}"]`);
+      let next = activeKey ? dialog.querySelector(`[data-${focusAttr}="${CSS.escape(activeKey[1])}"]`) :
+        activeSummary >= 0 ? body.querySelectorAll('summary')[activeSummary] : null;
       if (next?.disabled && activeKey[0] === 'upgrade') {
         next = next.closest('.upgrade-card').querySelector('h3');
         next.tabIndex = -1;
       }
-      if(next?.disabled)next=null;
-      (next || dialog.querySelector('.dialog-close')).focus({preventScroll:true});
+      if (!focusIfAvailable(next)) focusIfAvailable(dialog.querySelector('.dialog-close'));
     }
   }
 
@@ -126,18 +137,26 @@ export function createUI(callbacks = {}) {
     return [panel, state.phase, state.coins, state.totalCatches, state.persistenceAvailable, state.spot, state.rig, state.targetFishId, JSON.stringify(environment.castRangesBySpot||{}), environment.castRange, (environment.castRanges||[]).join(','), JSON.stringify(state.gear), JSON.stringify(state.collection), environment.season, environment.period, environment.autoTime, environment.sound, environment.music, environment.musicLevel, environment.quality, environment.reducedMotion].join('|');
   }
 
-  function openPanel(name) {
+  function openPanel(name, opener = document.activeElement) {
     if (!Object.hasOwn(modalTitles,name)) return;
     const request = ++panelRequest;
     const switching=name!==panel;
+    const wasOpen = dialog.open;
+    // A panel-to-panel link replaces the dialog body, not the original HUD
+    // opener. Retain that opener for the entire modal session.
+    if (!wasOpen) panelOpener = { element: opener, rigPreview: opener?.matches?.('.rig-preview') };
     if (switching) invoke('onPanelOpen',name);
     invoke('onReelEnd');
     pressedReel = false;
-    if(!dialog.open)panelOpener=document.activeElement;
     panel = name;
     renderPanel(switching);
     lastPanelSignature = panelSignature();
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialog.showModal();
+      const body = dialog.querySelector('.dialog-body');
+      body.tabIndex = panels.get(name) && !tabStops(body).length ? 0 : -1;
+    }
+    if (switching || !wasOpen) focusIfAvailable(dialog.querySelector('.dialog-close'));
     // Warm panels open synchronously. A very early click shares the prefetch
     // (or starts its own import) and retains normal modal pause/focus behavior.
     if (!panels.get(name)) {
@@ -157,20 +176,24 @@ export function createUI(callbacks = {}) {
     const opener=panelOpener;
     panelOpener=null;
     if(!opener||environment.photoMode)return;
-    if(opener instanceof HTMLElement&&opener.isConnected&&opener.getClientRects().length&&!opener.disabled){
-      opener.focus({preventScroll:true});
-    }else{
-      const target=state.phase==='caught'?dom['catch-card'].querySelector('[data-action="keep"]'):dom['action-button'];
-      if(target&&!target.disabled)target.focus({preventScroll:true});
-      else document.getElementById('world')?.focus({preventScroll:true});
-    }
+    if (opener.element !== document.body && focusIfAvailable(opener.element)) return;
+    // Buying a lure replaces the rig preview button in the HUD.
+    if (opener.rigPreview && focusIfAvailable(root.querySelector('.rig-preview'))) return;
+    const target=state.phase==='caught'?dom['catch-card'].querySelector('[data-action="keep"]'):dom['action-button'];
+    if (!focusIfAvailable(target)) focusIfAvailable($('world'));
   }
   function closePanel() {
     panelRequest++;
-    if (dialog.open) dialog.close();
     panel = null;
     lastPanelSignature = '';
+    if (dialog.open) dialog.close();
     restorePanelFocus();
+  }
+
+  function resolveReceipt(action) {
+    resolvingReceipt = true;
+    try { invoke(action); }
+    finally { resolvingReceipt = false; }
   }
 
   function showCatch(result) {
@@ -179,11 +202,16 @@ export function createUI(callbacks = {}) {
     dom['catch-card'].classList.add('visible');
     dom['action-zone'].style.display = 'none';
     pressedReel=false;
-    if(!dialog.open&&!environment.photoMode)dom['catch-card'].querySelector('[data-action="keep"]')?.focus({preventScroll:true});
+    if(!dialog.open&&!environment.photoMode)focusIfAvailable(dom['catch-card'].querySelector('[data-action="keep"]'));
   }
 
   function updateAction() {
     const phase = state.phase;
+    if (phase === 'casting') {
+      // Landing is asynchronous; remember the keyboard cast control before
+      // the action button becomes disabled and the receipt replaces it.
+      receiptOpener = document.activeElement === $('world') ? $('world') : dom['action-button'];
+    }
     if(hintTimer!==null){clearTimeout(hintTimer);timers.delete(hintTimer);hintTimer=null;}
     const config = {
       idle: {heading:'Ready to cast',sub:'Choose a range or tap the lake to aim.',button:'Cast line',icon:'cast'},
@@ -214,10 +242,13 @@ export function createUI(callbacks = {}) {
     if (!canCancel && cancelFocused && phase!=='caught') dom['action-button'].focus({preventScroll:true});
     dom['action-button'].classList.toggle('is-held',phase==='reeling'&&!!state.holding);
     if (phase !== 'caught') {
-      const returnFocus = dom['catch-card'].contains(document.activeElement);
+      const returnFocus = resolvingReceipt || dom['catch-card'].contains(document.activeElement);
       dom['catch-card'].classList.remove('visible');
       dom['action-zone'].style.display = '';
-      if (returnFocus) dom['action-button'].focus({preventScroll:true});
+      if (returnFocus && !dialog.open && !environment.photoMode) {
+        if (!focusIfAvailable(receiptOpener) && !focusIfAvailable(dom['action-button'])) focusIfAvailable($('world'));
+      }
+      if (phase === 'idle' || phase === 'escaped') receiptOpener = null;
       lastCatchId = null;
     }
   }
@@ -372,7 +403,7 @@ export function createUI(callbacks = {}) {
       if(event.detail>0)dom['action-button'].focus({preventScroll:true});
       return;
     }
-    if (button.dataset.panel) return openPanel(button.dataset.panel);
+    if (button.dataset.panel) return openPanel(button.dataset.panel, button);
     if (button.dataset.fish) {
       selectedFish = button.dataset.fish;
       return renderPanel();
@@ -412,8 +443,8 @@ export function createUI(callbacks = {}) {
     if (button.dataset.upgrade) return invoke('onUpgrade',button.dataset.upgrade);
     switch (button.dataset.action) {
       case 'close': closePanel(); break;
-      case 'keep': invoke('onKeep'); break;
-      case 'release': invoke('onRelease'); break;
+      case 'keep': resolveReceipt('onKeep'); break;
+      case 'release': resolveReceipt('onRelease'); break;
       case 'cancel-cast': invoke('onCancel'); break;
       case 'close-view': invoke('onCloseView'); break;
       case 'track-species': {
@@ -520,6 +551,27 @@ export function createUI(callbacks = {}) {
       event.preventDefault();
       endReel();
     }
+  },options);
+  dialog.addEventListener('keydown', event => {
+    if (!dialog.open) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation(); // Do not also retrieve an active cast.
+      if (!event.repeat) closePanel();
+    } else trapTab(event, dialog);
+  },options);
+  dialog.addEventListener('cancel', event => {
+    // Native dismiss requests (e.g. platform back) take the same cleanup path.
+    event.preventDefault();
+    if (dialog.open) closePanel();
+  },options);
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || dialog.open || environment.photoMode || state.phase !== 'caught') return;
+    event.preventDefault();
+    event.stopPropagation();
+    // The receipt is non-modal. Escape dismisses it through the existing Keep
+    // action (the catch is already recorded; do not silently count a release).
+    if (!event.repeat) resolveReceipt('onKeep');
   },options);
   dialog.addEventListener('close',()=>{
     if(dialog.open)return;

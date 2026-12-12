@@ -1,0 +1,666 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createAudio} from '../src/audio.js';
+
+// Record graph connections and AudioParam automation, without a browser,
+// a sound device, timers on the audio clock, or network/recording reads.
+class Param {
+  constructor(value = 0, hold = true) {
+    this.value = value;
+    this.events = [];
+    if (!hold) this.cancelAndHoldAtTime = undefined;
+  }
+  cancelAndHoldAtTime(time) { this.events.push(['hold',time]); }
+  cancelScheduledValues(time) { this.events.push(['cancel',time]); }
+  setValueAtTime(value,time) { this.events.push(['set',value,time]); }
+  linearRampToValueAtTime(value,time) { this.events.push(['linear',value,time]); }
+  exponentialRampToValueAtTime(value,time) { this.events.push(['exponential',value,time]); }
+  setTargetAtTime(value,time,constant) { this.events.push(['target',value,time,constant]); }
+}
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+async function fixture(t, options = {}, hold = true, controls = {}) {
+  let ctx;
+  const media = [], contexts = [];
+  class FakeAudioContext {
+    constructor() {
+      ctx = this;
+      contexts.push(this);
+      this.resumeCalls = this.suspendCalls = 0;
+      this.nodes = [];
+      this.currentTime = 10;
+      this.sampleRate = 8;
+      this.state = 'suspended';
+      this.destination = this.node('destination');
+    }
+    node(kind, properties = {}) {
+      const node = {
+        kind, outputs: [], ...properties,
+        connect(target) { this.outputs.push(target); return target; },
+        disconnect() { this.outputs.length = 0; },
+        starts: [], stops: [],
+        start(...args) { this.starts.push(args); }, stop(...args) { this.stops.push(args); }
+      };
+      this.nodes.push(node);
+      return node;
+    }
+    param(value) { return new Param(value,hold); }
+    createGain() { return this.node('gain',{gain:this.param(1)}); }
+    createDynamicsCompressor() {
+      return this.node('compressor',Object.fromEntries(
+        ['threshold','knee','ratio','attack','release'].map(key=>[key,this.param()])));
+    }
+    createBuffer(_channels, length) {
+      const data = new Float32Array(length);
+      return {kind:'noise', getChannelData:()=>data};
+    }
+    createBufferSource() { return this.node('buffer',{playbackRate:this.param(1)}); }
+    createBiquadFilter() { return this.node('filter',{frequency:this.param(),Q:this.param()}); }
+    createStereoPanner() { return this.node('panner',{pan:this.param()}); }
+    createOscillator() { return this.node('oscillator',{frequency:this.param()}); }
+    createMediaElementSource(element) { return this.node('media',{element}); }
+    async decodeAudioData(bytes) {
+      return {kind:new Uint8Array(bytes)[0] === 1 ? 'foley' : 'bed'};
+    }
+    changeState(state) {
+      this.state = state;
+      this.onstatechange?.();
+    }
+    async resume() {
+      this.resumeCalls++;
+      if (controls.resume) return controls.resume(this);
+      this.changeState('running');
+    }
+    async suspend() {
+      this.suspendCalls++;
+      if (controls.suspend) return controls.suspend(this);
+      this.changeState('suspended');
+    }
+    async close() { this.changeState('closed'); }
+  }
+
+  function eventTarget() {
+    const listeners = new Map();
+    return {
+      addEventListener(name, fn) {
+        if (!listeners.has(name)) listeners.set(name, new Set());
+        listeners.get(name).add(fn);
+      },
+      removeEventListener(name, fn) { listeners.get(name)?.delete(fn); },
+      dispatch(name) { for (const fn of listeners.get(name) || []) fn(); },
+      listenerCount(name) { return listeners.get(name)?.size || 0; }
+    };
+  }
+  const document = {
+    ...eventTarget(),
+    hidden: false,
+    setHidden(value) { this.hidden = value; this.dispatch('visibilitychange'); },
+    body: {append() {}},
+    createElement() {
+      const element = {
+        dataset:{}, currentTime:0, removed:false, playing:false, playCalls:0,
+        async play() {
+          this.playCalls++;
+          if (controls.play) await controls.play(this);
+          this.playing = true;
+        },
+        pause() { this.playing = false; }, addEventListener() {}, removeAttribute() {}, load() {},
+        remove() { this.removed = true; }
+      };
+      media.push(element);
+      return element;
+    }
+  };
+  const window = {...eventTarget(), AudioContext:FakeAudioContext};
+  for (const [key,value] of Object.entries({window,document})) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});
+    t.after(()=>previous ? Object.defineProperty(globalThis,key,previous) : delete globalThis[key]);
+  }
+  t.mock.method(globalThis,'fetch',async url=>({
+    ok:true,
+    arrayBuffer:async()=>{
+      if (controls.bytes) return controls.bytes(String(url));
+      return Uint8Array.of(String(url).includes('lake-foley') ? 1 : 2).buffer;
+    }
+  }));
+  const audio = createAudio(options);
+  t.after(()=>audio.dispose());
+  if (controls.autoUnlock !== false) {
+    assert.equal(await audio.unlock(),options.enabled !== false);
+    await flush(); // settle the asynchronous bed, foley decode and music play
+  }
+  return {audio,ctx,media,contexts,document,window};
+}
+
+function pathFrom(node) {
+  const path = [node];
+  while (node.outputs.length) {
+    assert.equal(node.outputs.length,1,'no duplicate or bypass output');
+    node = node.outputs[0];
+    path.push(node);
+  }
+  return path;
+}
+
+function graph(ctx) {
+  const compressor = ctx.nodes.find(n=>n.kind==='compressor');
+  const master = ctx.nodes.find(n=>n.kind==='gain' && n.outputs[0]===compressor);
+  assert.deepEqual(master.outputs,[compressor]);
+  assert.deepEqual(compressor.outputs,[ctx.destination]);
+  const buses = ctx.nodes.filter(n=>n.kind==='gain' && n.outputs[0]===master);
+  assert.equal(buses.length,3,'three independent mix buses feed the master');
+  const source = ctx.nodes.find(n=>n.kind==='media');
+  const [deck] = source.outputs;
+  const [duck] = deck.outputs;
+  const [music] = duck.outputs;
+  const bed = ctx.nodes.find(n=>n.kind==='buffer' && n.buffer?.kind==='bed');
+  const ambience = bed.outputs[0].outputs[0];
+  assert.ok(buses.includes(music));
+  assert.ok(buses.includes(ambience));
+  assert.notEqual(music,ambience);
+  const interaction = buses.find(n=>n!==music && n!==ambience);
+  assert.deepEqual(pathFrom(source),[source,deck,duck,music,master,compressor,ctx.destination]);
+  assert.deepEqual(pathFrom(bed).slice(-4),[ambience,master,compressor,ctx.destination]);
+  return {master,ambience,music,interaction,duck,compressor};
+}
+
+function foleySources(ctx) {
+  return ctx.nodes.filter(n=>n.kind==='buffer' && n.buffer?.kind==='foley');
+}
+
+test('recorded score, shoreline, birds and interactions route through independent gains',async t=>{
+  const {audio,ctx} = await fixture(t,{volume:.46,musicLevel:'low'});
+  const {master,ambience,music,interaction,duck,compressor} = graph(ctx);
+  assert.equal(master.gain.value,0);
+  assert.deepEqual(master.gain.events,[['target',.46,10,.035]]);
+  assert.equal(ambience.gain.value,1);
+  assert.equal(interaction.gain.value,1);
+  assert.equal(music.gain.value,.31);
+  assert.equal(duck.gain.value,1);
+  assert.deepEqual(duck.gain.events,[]);
+
+  const noise = ctx.nodes.filter(n=>n.kind==='buffer' && n.buffer?.kind==='noise');
+  assert.equal(noise.length,2);
+  for (const source of noise) {
+    assert.deepEqual(pathFrom(source).slice(-4),[ambience,master,compressor,ctx.destination]);
+  }
+  audio.update(8);
+  assert.equal(foleySources(ctx).length,1);
+  assert.deepEqual(pathFrom(foleySources(ctx)[0]).slice(-4),[ambience,master,compressor,ctx.destination]);
+  audio.event('bite');
+  audio.event('catch');
+  audio.event('reel');
+  assert.equal(foleySources(ctx).length,4);
+  for (const source of foleySources(ctx).slice(1)) {
+    assert.deepEqual(pathFrom(source).slice(-4),[interaction,master,compressor,ctx.destination]);
+  }
+  // Existing bite ambience dip remains intact; interaction gain is unaffected.
+  assert.deepEqual(ambience.gain.events,[['cancel',10],['target',.54,10,.025],['target',1,10+.48,.24]]);
+  assert.deepEqual(interaction.gain.events,[]);
+
+  const duckEvents = duck.gain.events.slice();
+  audio.setMusicLevel('full');
+  assert.deepEqual(music.gain.events,[['target',.82,10,.10]]);
+  assert.deepEqual(duck.gain.events,duckEvents);
+  audio.setMusicLevel('invalid');
+  assert.equal(music.gain.events.length,1);
+  audio.setVolume(.7);
+  assert.deepEqual(master.gain.events.at(-1),['target',.7,10,.1]);
+  assert.deepEqual(interaction.gain.events,[]);
+});
+
+for (const hold of [true,false]) {
+  test('bite and landing schedule a continuous, non-stacking music dip ('+
+    (hold?'cancel-and-hold':'fallback')+')',async t=>{
+    const {audio,ctx} = await fixture(t,{},hold);
+    const {duck,music,ambience,interaction,master} = graph(ctx);
+    function expectDuck(name,now,from) {
+      ctx.currentTime = now;
+      const before = duck.gain.events.length;
+      audio.event(name);
+      const events = duck.gain.events.slice(before);
+      const attack = now+.04, release = attack+.45;
+      assert.equal(events.length,5);
+      assert.deepEqual(events[0],[hold?'hold':'cancel',now]);
+      assert.equal(events[1][0],'set');
+      assert.ok(Math.abs(events[1][1]-from)<1e-9,'retrigger starts at the running envelope value');
+      assert.equal(events[1][2],now);
+      assert.deepEqual(events.slice(2),[
+        ['linear',.63,attack],['set',.63,release],['linear',1,release+.50]
+      ]);
+    }
+    expectDuck('bite',10,1);
+    expectDuck('catch',10.02,.815); // mid-attack
+    expectDuck('bite',10.30,.63); // mid-hold
+    expectDuck('catch',10.30+.04+.45+.25,.815); // mid-release
+    expectDuck('catch',13,1); // fully restored
+    const before = duck.gain.events.slice();
+    const ambienceBefore = ambience.gain.events.slice();
+    audio.event('nibble');
+    audio.event('hook');
+    assert.deepEqual(duck.gain.events,before);
+    assert.deepEqual(ambience.gain.events,ambienceBefore);
+    assert.deepEqual(music.gain.events,[]);
+    assert.deepEqual(interaction.gain.events,[]);
+    assert.deepEqual(master.gain.events,[['target',.55,10,.035]]);
+  });
+}
+
+test('master mute (including M), music level and lake-only mode retain existing semantics',async t=>{
+  const {audio,ctx,media} = await fixture(t,{volume:.46,music:'porch-radio',musicLevel:'standard'});
+  const {master,ambience,music,interaction,duck} = graph(ctx);
+  assert.equal(music.gain.value,.54);
+  assert.equal(media[0].dataset.score,'porch-radio');
+  audio.event('catch');
+  const before = duck.gain.events.slice();
+  const ambienceBefore = ambience.gain.events.slice();
+  const effects = foleySources(ctx).length;
+  // Both the settings switch and KeyM call setEnabled in main.js.
+  assert.equal(audio.setEnabled(false),false);
+  assert.deepEqual(master.gain.events.slice(-2),[['cancel',10],['set',0,10]]);
+  const duckPaused = duck.gain.events.slice();
+  const ambiencePaused = ambience.gain.events.slice();
+  assert.deepEqual(duckPaused,[...before,['cancel',10],['set',1,10]]);
+  assert.deepEqual(ambiencePaused,[...ambienceBefore,['cancel',10],['set',1,10]]);
+  audio.event('bite');
+  audio.event('catch');
+  audio.update(20);
+  assert.deepEqual(duck.gain.events,duckPaused);
+  assert.deepEqual(ambience.gain.events,ambiencePaused);
+  assert.equal(foleySources(ctx).length,effects);
+  audio.setVolume(.72);
+  audio.setMusicLevel('full');
+  assert.equal(audio.volume,.72);
+  assert.deepEqual(master.gain.events.at(-1),['set',0,10]);
+  assert.deepEqual(music.gain.events.at(-1),['target',.82,10,.1]);
+
+  // Lifecycle pauses cut queued audio and release decks before suspension.
+  await flush();
+  assert.equal(ctx.state,'suspended');
+  assert.equal(media[0].removed,true);
+  assert.equal(audio.setEnabled(true),true);
+  await flush();
+  assert.equal(ctx.state,'running');
+  assert.deepEqual(master.gain.events.at(-1),['target',.72,10,.045]);
+  assert.equal(media[1].dataset.score,'porch-radio');
+  const replacement = ctx.nodes.find(n=>n.kind==='media' && n.element===media[1]);
+  const [deck] = replacement.outputs;
+  assert.deepEqual(deck.outputs,[duck]);
+
+  audio.setMusic('off');
+  assert.deepEqual(deck.gain.events.at(-1),['linear',0,10+.15]);
+  assert.deepEqual(master.gain.events.at(-1),['target',.72,10,.045]);
+  assert.deepEqual(interaction.gain.events,[]);
+  assert.deepEqual(ambience.gain.events,ambiencePaused);
+  audio.event('catch');
+  assert.equal(foleySources(ctx).length,effects+1);
+  assert.equal(pathFrom(foleySources(ctx).at(-1))[3],interaction);
+});
+
+test('saved sound-off and lake-only settings are respected at first unlock',async t=>{
+  const {audio,contexts,media} = await fixture(t,{enabled:false,music:'off',musicLevel:'full',volume:.46});
+  assert.equal(audio.enabled,false);
+  assert.equal(audio.unlocked,false);
+  assert.equal(contexts.length,0);
+  assert.equal(media.length,0);
+  audio.event('bite');
+  audio.setEnabled(true);
+  await flush();
+  const ctx = contexts[0];
+  const compressor = ctx.nodes.find(n=>n.kind==='compressor');
+  const master = ctx.nodes.find(n=>n.kind==='gain' && n.outputs[0]===compressor);
+  assert.deepEqual(master.gain.events,[['target',.46,10,.035]]);
+  assert.equal(media.length,0);
+  assert.equal(foleySources(ctx).length,0);
+  audio.setMusic('docklight');
+  await flush();
+  assert.equal(graph(ctx).music.gain.value,.82);
+});
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((done,fail)=>{resolve=done;reject=fail;});
+  return {promise,resolve,reject};
+}
+
+const liveBeds = ctx => ctx.nodes.filter(n=>n.kind==='buffer' && n.buffer?.kind==='bed' && n.outputs.length);
+const liveEffects = ctx => foleySources(ctx).filter(n=>n.outputs.length);
+const liveScores = media => media.filter(m=>!m.removed && m.playing);
+const noiseLoops = ctx => ctx.nodes.filter(n=>n.kind==='buffer' && n.buffer?.kind==='noise' && n.loop && n.outputs.length);
+
+function assertPlaying(ctx, media, id='docklight') {
+  assert.equal(ctx.state,'running');
+  assert.equal(liveBeds(ctx).length,1,'exactly one shoreline');
+  assert.equal(noiseLoops(ctx).length,2,'one pair of continuous noise sources');
+  assert.deepEqual(liveScores(media).map(m=>m.dataset.score),[id]);
+  assert.equal(media.filter(m=>!m.removed).length,1,'no orphaned pending or tail decks');
+}
+
+test('visibility pauses audio independently of the saved sound setting',async t=>{
+  const {audio,ctx,media,document} = await fixture(t);
+  const {master,duck,ambience,music} = graph(ctx);
+  audio.event('bite');
+  audio.event('tell',{attack:'shake'});
+  document.setHidden(true);
+  await flush();
+  assert.equal(ctx.state,'suspended');
+  assert.equal(audio.enabled,true);
+  assert.equal(audio.unlocked,false);
+  assert.equal(liveBeds(ctx).length,0);
+  assert.equal(liveScores(media).length,0);
+  assert.equal(liveEffects(ctx).length,0);
+  assert.ok(ctx.nodes.filter(n=>n.kind==='oscillator').every(n=>n.outputs.length===0));
+  assert.deepEqual(master.gain.events.slice(-2),[['cancel',10],['set',0,10]]);
+  assert.deepEqual(duck.gain.events.slice(-2),[['cancel',10],['set',1,10]]);
+  assert.deepEqual(ambience.gain.events.slice(-2),[['cancel',10],['set',1,10]]);
+  const effects = foleySources(ctx).length, resumes=ctx.resumeCalls;
+  audio.event('cast');
+  audio.event('catch');
+  audio.update(100);
+  audio.setEnabled(false);
+  audio.setEnabled(true);
+  audio.setEnabled(false);
+  audio.setMusic('porch-radio');
+  audio.setMusicLevel('full');
+  audio.setVolume(.7);
+  audio.setEnvironment({spot:'pines',season:'winter'});
+  await flush();
+  assert.equal(ctx.resumeCalls,resumes);
+  assert.equal(media.length,1);
+  document.setHidden(false);
+  await flush();
+  assert.equal(ctx.state,'suspended','foreground does not unmute');
+  assert.equal(audio.enabled,false);
+  audio.setEnabled(true);
+  await flush();
+  assertPlaying(ctx,media,'porch-radio');
+  assert.deepEqual(master.gain.events.at(-1),['target',.7,10,.045]);
+  assert.deepEqual(music.gain.events.at(-1),['target',.82,10,.10]);
+  audio.update(120);
+  assert.equal(foleySources(ctx).length,effects,'no catch-up birds or effects');
+  audio.event('catch');
+  assert.equal(liveEffects(ctx).length,1);
+  assert.deepEqual(duck.gain.events.slice(-4)[0],['set',1,10]);
+  document.setHidden(true);
+  await flush();
+  document.setHidden(false);
+  await flush();
+  assertPlaying(ctx,media,'porch-radio');
+  assert.equal(audio.enabled,true);
+});
+
+for (const state of ['suspended','interrupted']) {
+  test('browser '+state+' recovery honors mute and clears scheduled sounds',async t=>{
+    const controls={};
+    const {audio,ctx,media,document,window} = await fixture(t,{},true,controls);
+    const {duck,master} = graph(ctx);
+    audio.event('catch');
+    audio.event('bite');
+    audio.event('tell',{attack:'shake'});
+    controls.resume=()=>Promise.resolve(); // OS still owns the audio session
+    ctx.changeState(state);
+    await flush();
+    assert.equal(ctx.state,state);
+    assert.equal(audio.unlocked,false);
+    assert.equal(audio.enabled,true);
+    assert.equal(liveBeds(ctx).length,0);
+    assert.equal(liveScores(media).length,0);
+    assert.equal(liveEffects(ctx).length,0);
+    assert.ok(ctx.nodes.filter(n=>n.kind==='oscillator').every(n=>n.outputs.length===0));
+    assert.deepEqual(duck.gain.events.slice(-2),[['cancel',10],['set',1,10]]);
+    const effects = foleySources(ctx).length;
+    audio.event('bite');
+    audio.event('cast');
+    audio.event('reel');
+    audio.update(99);
+    audio.setEnabled(false);
+    const resumes = ctx.resumeCalls;
+    window.dispatch('focus');
+    await flush();
+    assert.equal(ctx.resumeCalls,resumes);
+    audio.setEnabled(true);
+    await flush();
+    assert.equal(audio.unlocked,false);
+    assert.ok(ctx.resumeCalls>resumes);
+    assert.equal(liveBeds(ctx).length,0);
+    // The OS may lift interruption while the user is still muted.
+    audio.setEnabled(false);
+    ctx.changeState('running');
+    await flush();
+    assert.equal(audio.enabled,false);
+    assert.equal(audio.unlocked,false);
+    assert.equal(ctx.state,'suspended');
+    assert.equal(liveScores(media).length,0);
+    delete controls.resume;
+    audio.setEnabled(true);
+    await flush();
+    assertPlaying(ctx,media);
+    assert.equal(foleySources(ctx).length,effects);
+    assert.deepEqual(master.gain.events.at(-1),['target',.55,10,.045]);
+    audio.event('bite');
+    assert.deepEqual(duck.gain.events.slice(-4)[0],['set',1,10]);
+    const beds = liveBeds(ctx), decks = liveScores(media);
+    ctx.changeState('running');
+    document.setHidden(false);
+    await audio.unlock();
+    await flush();
+    assert.deepEqual(liveBeds(ctx),beds);
+    assert.deepEqual(liveScores(media),decks);
+    // Also recover without a user mute cycle when the OS clears the state.
+    controls.resume=()=>Promise.resolve();
+    ctx.changeState(state);
+    await flush();
+    ctx.changeState('running');
+    await flush();
+    assertPlaying(ctx,media);
+  });
+}
+
+test('closed context is replaced on the next eligible wake, not resumed',async t=>{
+  const {audio,ctx,contexts,media,document,window} = await fixture(t);
+  audio.event('bite');
+  const resumes = ctx.resumeCalls;
+  ctx.changeState('closed');
+  assert.equal(audio.unlocked,false);
+  assert.equal(liveBeds(ctx).length,0);
+  assert.equal(noiseLoops(ctx).length,0);
+  assert.equal(liveEffects(ctx).length,0);
+  assert.equal(liveScores(media).length,0);
+  audio.setEnabled(false);
+  audio.setMusic('under-blue-ice');
+  audio.setMusicLevel('low');
+  audio.setVolume(.3);
+  document.setHidden(true);
+  audio.setEnabled(true);
+  await audio.unlock();
+  assert.equal(contexts.length,1);
+  audio.setEnabled(false);
+  document.setHidden(false);
+  assert.equal(contexts.length,1);
+  audio.setEnabled(true);
+  await flush();
+  assert.equal(contexts.length,2);
+  assert.equal(ctx.resumeCalls,resumes);
+  const replacement=contexts[1];
+  assertPlaying(replacement,media,'under-blue-ice');
+  const {master,music,duck}=graph(replacement);
+  assert.deepEqual(master.gain.events.at(-1),['target',.3,10,.045]);
+  assert.equal(music.gain.value,.31);
+  assert.equal(duck.gain.value,1);
+  audio.event('catch');
+  assert.equal(liveEffects(replacement).length,1);
+  assert.equal(liveEffects(ctx).length,0);
+  await audio.dispose();
+  assert.equal(document.listenerCount('visibilitychange'),0);
+  assert.equal(window.listenerCount('focus'),0);
+  assert.equal(window.listenerCount('pageshow'),0);
+  document.setHidden(true);
+  document.setHidden(false);
+  window.dispatch('focus');
+  assert.equal(await audio.unlock(),false);
+  assert.equal(contexts.length,2);
+});
+
+test('a rejected autoplay and a pending resume can be retried by a trusted gesture',async t=>{
+  const gate = deferred();
+  const controls={autoUnlock:false,resume:()=>Promise.reject(new Error('autoplay')),
+    play:()=>Promise.reject(new Error('NotAllowedError'))};
+  const {audio,contexts,media} = await fixture(t,{},true,controls);
+  assert.equal(await audio.unlock(),false);
+  await flush();
+  const ctx=contexts[0];
+  assert.equal(ctx.state,'suspended');
+  assert.equal(liveBeds(ctx).length,0);
+  assert.ok(media.every(m=>m.removed));
+  controls.resume=()=>gate.promise;
+  const pending=audio.unlock();
+  audio.event('cast');
+  audio.event('cast');
+  audio.event('bite');
+  audio.event('journal');
+  await flush();
+  assert.equal(foleySources(ctx).length,0);
+  delete controls.resume;
+  delete controls.play;
+  assert.equal(await audio.unlock(),true,'old pending resume must not block a new gesture');
+  await flush();
+  gate.resolve();
+  await pending;
+  await flush();
+  assertPlaying(ctx,media);
+  assert.equal(foleySources(ctx).length,0,'no stale first cast from the blocked gesture');
+  audio.event('cast');
+  assert.equal(liveEffects(ctx).length,1);
+  await audio.unlock();
+  await flush();
+  assertPlaying(ctx,media);
+});
+
+test('a late autoplay resume cannot override hidden or muted intent',async t=>{
+  const gate=deferred();
+  const controls={autoUnlock:false,resume:()=>gate.promise};
+  const {audio,contexts,media,document} = await fixture(t,{},true,controls);
+  const first=audio.unlock();
+  const ctx=contexts[0];
+  audio.event('cast');
+  document.setHidden(true);
+  audio.setEnabled(false);
+  audio.setEnabled(true);
+  audio.setEnabled(false);
+  ctx.changeState('running');
+  gate.resolve();
+  await first;
+  await flush();
+  assert.equal(ctx.state,'suspended');
+  assert.equal(audio.enabled,false);
+  assert.equal(liveScores(media).length,0);
+  document.setHidden(false);
+  await flush();
+  assert.equal(ctx.state,'suspended');
+  delete controls.resume;
+  audio.setEnabled(true);
+  await flush();
+  assertPlaying(ctx,media);
+  assert.equal(foleySources(ctx).length,0);
+});
+
+test('late bed decode, score play and cue preparation cannot leak across a pause',async t=>{
+  const bank=deferred(), bed=deferred(), score=deferred();
+  let plays=0;
+  const controls={
+    bytes:url=>url.includes('lake-foley')?bank.promise:bed.promise,
+    play:()=>++plays===1?score.promise:Promise.resolve()
+  };
+  const {audio,ctx,media,document} = await fixture(t,{},true,controls);
+  audio.event('cast');
+  audio.event('journal');
+  audio.event('tackle');
+  audio.event('tell',{attack:'shake'});
+  document.setHidden(true);
+  await flush();
+  document.setHidden(false);
+  await flush();
+  bank.resolve(Uint8Array.of(1).buffer);
+  bed.resolve(Uint8Array.of(2).buffer);
+  score.resolve();
+  await flush();
+  assertPlaying(ctx,media);
+  assert.equal(media[0].removed,true);
+  assert.equal(media[0].playing,false);
+  assert.equal(foleySources(ctx).length,0);
+  assert.ok(ctx.nodes.filter(n=>n.kind==='oscillator').every(n=>n.outputs.length===0));
+  assert.equal(ctx.nodes.filter(n=>n.kind==='buffer' && n.buffer?.kind==='bed').length,1,
+    'same bed requested before and after pause must start only once');
+  audio.event('cast');
+  assert.equal(liveEffects(ctx).length,1);
+});
+
+test('a delayed suspend completion cannot strand an unmuted context',async t=>{
+  const gate=deferred(), controls={};
+  const {audio,ctx,media} = await fixture(t,{},true,controls);
+  controls.suspend=()=>gate.promise;
+  audio.setEnabled(false);
+  audio.setEnabled(true);
+  await flush();
+  assertPlaying(ctx,media);
+  ctx.changeState('suspended');
+  gate.resolve();
+  await flush();
+  assertPlaying(ctx,media);
+  assert.equal(audio.enabled,true);
+  assert.equal(audio.unlocked,true);
+});
+
+test('the successful first gesture can still play its one bounded cast cue',async t=>{
+  const gate=deferred();
+  const controls={autoUnlock:false,resume:()=>gate.promise};
+  const {audio,contexts,media} = await fixture(t,{},true,controls);
+  const first=audio.unlock();
+  const ctx=contexts[0];
+  assert.equal(media[0].playCalls,1,'media.play called before resume resolves');
+  audio.event('cast');
+  audio.event('cast');
+  audio.event('bite');
+  // Complete the first gesture without advancing the real audio clock.
+  ctx.changeState('running');
+  gate.resolve();
+  assert.equal(await first,true);
+  await flush();
+  assertPlaying(ctx,media);
+  assert.equal(liveEffects(ctx).length,1,'only the first cast may survive the short unlock window');
+});
+
+test('a later gesture retries a pending media play without creating a second deck',async t=>{
+  const old=deferred();
+  let calls=0;
+  const controls={play:()=>++calls===1?old.promise:Promise.resolve()};
+  const {audio,ctx,media} = await fixture(t,{},true,controls);
+  assert.equal(media.length,1);
+  assert.equal(liveScores(media).length,0);
+  await audio.unlock();
+  await flush();
+  assertPlaying(ctx,media);
+  assert.equal(media.length,1);
+  assert.equal(media[0].playCalls,2);
+  old.resolve();
+  await flush();
+  assertPlaying(ctx,media);
+});
+
+test('pausing during score and shoreline crossfades removes both tails',async t=>{
+  const {audio,ctx,media,document} = await fixture(t);
+  audio.setMusic('porch-radio');
+  audio.setEnvironment({spot:'pines'});
+  await flush();
+  assert.equal(liveBeds(ctx).length,2,'normal shoreline crossfade');
+  assert.equal(liveScores(media).length,2,'normal score crossfade');
+  document.setHidden(true);
+  await flush();
+  assert.equal(liveBeds(ctx).length,0);
+  assert.ok(media.every(m=>m.removed && !m.playing));
+  document.setHidden(false);
+  await flush();
+  assertPlaying(ctx,media,'porch-radio');
+});

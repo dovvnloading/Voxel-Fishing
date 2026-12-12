@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, Vector3 } from 'three';
 import { planCastTargets } from '../src/angling.js';
+import { CAST_DURATION } from '../src/fishing.js';
 import { lightingAt } from '../src/atmosphere.js';
 import { createLake } from '../src/lake.js';
 
@@ -56,7 +57,7 @@ for(const reducedMotion of [false,true])for(const [name,target,rig] of cases){
       if(time===1.049)assert.deepEqual(xz(lake.bobber.position),expected,'flight endpoint');
     }
 
-    frame(1.05,'waiting',0);
+    frame(CAST_DURATION,'waiting',0);
     assert.deepEqual(xz(lake.bobber.position),expected,'float lands at the selected point');
     const rings=visibleRings();
     assert.equal(rings.length,2,'one splash creates two landing rings');
@@ -65,7 +66,7 @@ for(const reducedMotion of [false,true])for(const [name,target,rig] of cases){
     assert.equal(waves.length,2);
     for(const wave of waves)assert.deepEqual([wave.x,wave.y],expected,'water response shares the ring center');
 
-    frame(1.10,'waiting',.05);
+    frame(CAST_DURATION+.05,'waiting',.05);
     assert.notDeepEqual(xz(lake.bobber.position),expected,'ordinary drift resumes after landing');
     assert.deepEqual(visibleRings(),rings,'no duplicate landing splash');
     for(const ring of rings)assert.deepEqual(xz(ring.position),expected,'landing rings stay at impact');

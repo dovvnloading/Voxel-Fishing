@@ -1,11 +1,21 @@
 /** Pure presentation math for anatomy, rig leaders and float cues. */
+import { CAST_DURATION } from './fishing.js';
+
 const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
 /** Anatomical visual styles, independent of combat archetypes. */
-const style=(cadence,sweep,lift,roll,pitch)=>Object.freeze({cadence,sweep,lift,roll,pitch});
+// Optional travel and turn envelopes describe shared movement families,
+// not combat profiles. Other styles retain the original neutral travel.
+const style=(cadence,sweep,lift,roll,pitch,movement={})=>Object.freeze({cadence,sweep,lift,roll,pitch,...movement});
 const styles=Object.freeze({
-  dart:style(5.0,1.14,.82,.88,.90),
-  panfish:style(3.65,.92,.80,1.12,.80),
-  salmonid:style(3.2,1.08,1.24,.85,1.05),
+  dart:style(5.0,1.14,.82,.88,.90,{
+    approachDistance:2.8,approachBow:.48,runBow:.35,runCross:.58,turn:.72,flick:1.35,
+  }),
+  panfish:style(3.65,.92,.80,1.12,.80,{
+    approachDistance:3.8,approachBow:.78,runBow:.65,runCross:1.12,turn:1.28,flick:.65,surfaceArc:.85,
+  }),
+  salmonid:style(3.2,1.08,1.24,.85,1.05,{
+    approachDistance:4.8,approachBow:.12,runReach:1.45,runCross:.38,turn:.36,flick:.45,
+  }),
   carp:style(2.15,.92,.70,.75,.92),
   pike:style(2.8,1.24,1.02,.62,1.22),
   sturgeon:style(1.75,1.18,.64,.55,1.25),
@@ -44,7 +54,7 @@ const rigLeaders=Object.freeze({
  * wait. The leader always attaches to the actual float, not a second target. */
 export function looseLeader(rig,phase,phaseTime,t,reducedMotion=false){
   const spec=rigLeaders[rig]??rigLeaders.float,motion=reducedMotion?.35:1;
-  const flight=clamp(phaseTime/1.05);
+  const flight=clamp(phaseTime/CAST_DURATION);
   // The leader sweeps back on the cast and folds into the float at splashdown,
   // then settles from that same length: no frame jump at the phase boundary.
   const settling=phase==='casting'?1-flight**3:phase==='waiting'?clamp(phaseTime/spec.settle):1;
