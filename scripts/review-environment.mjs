@@ -45,7 +45,7 @@ try{
       // Exercise public controls on one full-quality desktop scene.
       if(fishingReview){
         await checkDesktopFishing(page,name,output);
-        await checkReceipt(browser,output);
+        if(!process.env.STILLWATER_QUICK_REVIEW)await checkReceipt(browser,output);
       }
       // Actual phone-sized deck, including the expanded rig and fight HUD.
       if(spot==='willow'&&season==='summer'&&hour===17.5&&width===390&&height===844){

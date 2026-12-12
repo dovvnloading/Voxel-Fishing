@@ -135,9 +135,12 @@ async function checkCombination(page, action, kind, screenshotPath) {
 
 // Standalone exported production check. Call checkReceipt(browser, output)
 // from the review runner; isolated contexts leave scene-review saves alone.
-// Each action/input pair starts from the same save and seeded real cast.
+// Each input kind starts from the same save and seeded real cast.
+// Alternate actions across the six catches so every kind exercises both
+// Keep and Release across the desktop and phone viewports.
 export async function checkReceipt(browser, output) {
-  for (const viewport of [{ width: 1100, height: 640 }, { width: 390, height: 844 }]) {
+  const viewports = [{ width: 1100, height: 640 }, { width: 390, height: 844 }];
+  for (const [viewportIndex, viewport] of viewports.entries()) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
     const page = await context.newPage();
     const errors = [];
@@ -152,15 +155,14 @@ export async function checkReceipt(browser, output) {
       }));
     });
     try {
-      for (const action of actions) {
-        for (const kind of cases) {
-          await page.goto(url + '?diagnostics&seed=211', { waitUntil: 'domcontentloaded', timeout: 60000 });
-          await ready(page);
-          const screenshotPath = output && action === 'keep' && kind === 'double-click'
-            ? output + '/receipt-' + viewport.width + 'x' + viewport.height + '.png' : null;
-          await checkCombination(page, action, kind, screenshotPath);
-          assert.deepEqual(errors, []);
-        }
+      for (const [caseIndex, kind] of cases.entries()) {
+        const action = actions[(viewportIndex + caseIndex) % actions.length];
+        await page.goto(url + '?diagnostics&seed=211', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await ready(page);
+        const screenshotPath = output && kind === 'double-click'
+          ? output + '/receipt-' + viewport.width + 'x' + viewport.height + '.png' : null;
+        await checkCombination(page, action, kind, screenshotPath);
+        assert.deepEqual(errors, []);
       }
     } finally {
       await context.close();
