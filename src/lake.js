@@ -296,8 +296,7 @@ export function createLake(scene, mobile = false, groundHeight) {
         }
       }else if(state.phase==='caught'){
         const arc=Math.min(1,state.phaseTime/1.25);
-        hookedFish.swim(landing.x,.12+Math.sin(arc*Math.PI)*.45,landing.z,homeHeading+arc*.52,
-          .22+Math.sin(arc*Math.PI)*.69,fishingTime*cadence*1.7,.038*anatomy.sweep,true);
+        hookedFish.surfaceTurn(landing.x,landing.z,homeHeading,arc,reducedMotion);
       }else{
         const dist=releaseAge*(reducedMotion?1.1:2.45),outward=homeHeading+Math.PI;
         const x=landing.x-Math.cos(outward)*dist,z=landing.z+Math.sin(outward)*dist;
