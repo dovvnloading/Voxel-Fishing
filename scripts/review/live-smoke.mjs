@@ -53,7 +53,9 @@ try{
   page=await context.newPage();
   page.on('pageerror',error=>recordError('pageerror: '+String(error)));
   page.on('console',message=>{
-    if(isFatalConsoleMessage(message.type(),message.text())){
+    if(isFatalConsoleMessage(message.type(),message.text(),{
+      sourceUrl:message.location().url,documentUrl:page.url(),
+    })){
       recordError('console '+message.type()+': '+message.text());
     }
   });

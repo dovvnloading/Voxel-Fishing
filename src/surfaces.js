@@ -1,23 +1,71 @@
 import * as THREE from 'three';
-import { publicAssetUrl } from './asset-url.js';
+import { ART_LOAD_PLAN, publicAssetUrl } from './asset-url.js';
 
-export async function loadWorldSurfaces(renderer) {
-  const loader = new THREE.TextureLoader();
+// Downloads are decorative, never a prerequisite for game state. A missing
+// surface is already supported by the procedural materials in buildWorld.
+export async function assetOrFallback(load) {
+  try {
+    return (await load()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.fetchPriority = 'low';
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = url;
+  });
+}
+
+// The journal and receipt already request fish illustrations on render;
+// never warm the whole catalog in the first-cast path. The places panel can
+// also request its own plates immediately if the player opens it early.
+export function prefetchRemoteArt(load = loadImage) {
+  return Promise.all(ART_LOAD_PLAN.remoteSpots.map(name =>
+    assetOrFallback(() => load(publicAssetUrl('webp', 'art', 'places', name)))));
+}
+
+// Wait for actual input, then use an idle slot. Never await this from boot,
+// travel or a cast; a pending or rejected plate cannot hold up the lake.
+export function deferRemoteArt(target, schedule, prefetch = prefetchRemoteArt) {
+  const events = ['pointerdown', 'keydown', 'click'];
+  const options = { capture: true };
+  let started = false;
+  function begin() {
+    if (started) return;
+    started = true;
+    for (const event of events) target.removeEventListener(event, begin, options);
+    schedule(() => { void assetOrFallback(prefetch); });
+  }
+  for (const event of events) target.addEventListener(event, begin, options);
+}
+
+export async function loadWorldSurfaces(renderer, loader = new THREE.TextureLoader()) {
   const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  const names = ['cedar', 'cedar-normal', 'schist', 'schist-normal', 'meadow', 'spruce', 'snow'];
-  const entries = await Promise.all(names.map(async name => {
-    try {
+  const entries = await Promise.all(ART_LOAD_PLAN.world.map(async name => {
+    const texture = await assetOrFallback(async () => {
       const texture = await loader.loadAsync(publicAssetUrl('webp','art','world',name));
       texture.name = name;
       texture.colorSpace = name.endsWith('-normal') ? THREE.NoColorSpace : THREE.SRGBColorSpace;
       texture.anisotropy = anisotropy;
       texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
-      return [name, texture];
-    } catch {
-      console.warn('Using the base surface for', name);
-      return [name, null];
-    }
+      return texture;
+    });
+    return [name, texture];
   }));
+  if (typeof window !== 'undefined') {
+    deferRemoteArt(window, callback => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(callback, { timeout: 1000 });
+      } else {
+        window.setTimeout(callback, 0);
+      }
+    });
+  }
   return Object.fromEntries(entries);
 }
 
