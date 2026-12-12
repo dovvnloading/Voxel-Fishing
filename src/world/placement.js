@@ -3,9 +3,10 @@ import { emitBroadleaf, RIDGES, ridgeHeight } from '../landscape.js';
 import { createConiferForest } from '../forest.js';
 import { rand, noise, CELL } from './terrain.js';
 import { tagShadowBoxes } from './shadow-casters.js';
+import { buildPinehavenRootSites, buildPinehavenRootParts, emitPinehavenParts } from './pinehaven.js';
 
 export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankStep) {
-  const forest=createConiferForest(group,surfaces);
+  const forest=createConiferForest(group,surfaces),pineRoots=[];
 
   // Forest composition: irregular glades, mature stands, smaller recruits,
   // and broadleaf accents along the shoreline. Keep the playable docks and
@@ -45,6 +46,7 @@ export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankSte
         const habitat=noise(ox*.039-34,oz*.039+19);
         const height=forest.plant(ox,rootY,oz,scale,salt=>rand(ox,oz,salt),distant,habitat);
         emit('bark',ox,rootY+height*.14,oz,.36*scale,height*.28,.36*scale,.88);
+        if(!distant)pineRoots.push({x:ox,y:rootY,z:oz});
       }
     }
     if (nearWater && r < .62) {
@@ -57,6 +59,9 @@ export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankSte
       }
     }
   }
+
+  const rootSites=buildPinehavenRootSites(pineRoots);
+  emitPinehavenParts(groundBox,buildPinehavenRootParts(rootSites,groundHeight,bankStep));
 
   // Carry the forest up the lower shoulders. These smaller distant trees
   // follow the mountain surface beyond the boundary of the lake bank.

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AERIAL_PERSPECTIVE, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { treeCrownVariation, installAlderVariation } from './broadleaf.js';
 import { selectFoliageLOD, installFoliageView } from './landscape.js';
+import { pinehavenCanopyWeight } from './world/pinehaven.js';
 
 export const CROWN_SPECIES = [
   {name:'silver fir',height:10.6,width:.55,base:.14,tiers:10},
@@ -380,7 +381,9 @@ export function createConiferForest(group,surfaces={}){
           pose.position.set(tree.x,tree.y,tree.z);pose.rotation.y=tree.angle;
           pose.scale.set(tree.height*tree.width,tree.height,tree.height*tree.width);pose.updateMatrix();
           mesh.setMatrixAt(i,pose.matrix);
-          mesh.setColorAt(i,color.setRGB(tree.value*(1+tree.hue),tree.value,tree.value*(1-tree.hue)));
+          const cool=pinehavenCanopyWeight(tree.x,tree.z);
+          mesh.setColorAt(i,color.setRGB(tree.value*(1+tree.hue)*(1-.10*cool),
+            tree.value,tree.value*(1-tree.hue)*(1+.16*cool)));
         }
         mesh.name='Voxel canopy / '+CROWN_SPECIES[kind].name;
         mesh.userData.crownVariant=variant;
