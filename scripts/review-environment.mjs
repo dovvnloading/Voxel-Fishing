@@ -12,6 +12,7 @@ import { checkFieldwork } from './review/checks/fieldwork.mjs';
 import { checkSpeciesTarget } from './review/checks/species-target.mjs';
 import { checkDesktopFishing } from './review/checks/desktop-fishing.mjs';
 import { checkMobileFishing } from './review/checks/mobile-fishing.mjs';
+import { checkNightFloat } from './review/checks/night-float.mjs';
 
 const cases=selectCases();
 const output='artifacts/environment-review';
@@ -41,6 +42,9 @@ try{
         await checkFieldwork(page,name,output);
         await checkSpeciesTarget(page,name,output);
       }
+      // One dedicated night cast, after preserving the original scenic frame.
+      const nightFloat=spot==='willow'&&season==='winter'&&hour===23&&quality==='high'&&width===1440
+        ?await checkNightFloat(page,name,output):null;
       // Exercise public controls on one full-quality desktop scene.
       if(fishingReview){
         await checkDesktopFishing(page,name,output);
@@ -50,7 +54,7 @@ try{
         await checkMobileFishing(page,name,output);
       }
       assert.deepEqual(sceneErrors,[]);
-      report.push({name,status:'pass',snapshot:snap,metrics,performance});
+      report.push({name,status:'pass',snapshot:snap,metrics,performance,...(nightFloat?{nightFloat}:{})});
       console.log(name,'PASS',JSON.stringify(metrics));
     }catch(e){
       const failureState=await state(page).catch(()=>null);

@@ -2,6 +2,21 @@ import * as THREE from 'three';
 
 const castEase=p=>p*p*(3-2*p);
 
+/** Extra radiance on the existing float band, not a scene light.
+ * The atmosphere supplies a continuous night factor (zero in full daylight). */
+export function floatBandEmissiveIntensity(night){
+  return Number.isFinite(night)?.55*THREE.MathUtils.clamp(night,0,1):0;
+}
+
+/** Keep the night-only radiance out of the planar water reflection.
+ * Also used for a matched, band-disabled diagnostic render. */
+export function withoutFloatBandEmission(material,render){
+  const intensity=material.emissiveIntensity;
+  material.emissiveIntensity=0;
+  try{return render();}
+  finally{material.emissiveIntensity=intensity;}
+}
+
 /** Cast-only pitch (radians) and rod flex, relative to the rest pose.
  * Progress is elapsed cast time / CAST_DURATION (from fishing.js), not visual
  * time or a frame accumulator. Smoothstep joins keep both offsets continuous.

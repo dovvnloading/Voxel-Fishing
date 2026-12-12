@@ -3,7 +3,7 @@ import { Water } from 'three/addons/objects/Water.js';
 import { createCatchFish } from './catch-fish.js';
 import { BED_TILE_SIZE, makeBedTexture, waterSeason } from './water-habitat.js';
 import { swimStyle, looseLeader, floatMotion, floatCueRings, rippleEnvelope } from './tackle-motion.js';
-import { createTackleActor } from './tackle-actor.js';
+import { createTackleActor, floatBandEmissiveIntensity, withoutFloatBandEmission } from './tackle-actor.js';
 import { WAVE_SLOTS, WAKE_VERTEX_CAPACITY, visualRandom, writeWaveSlots, createRetrieveWake, writeRetrieveWake, advanceTailPhase } from './surface-response.js';
 import { buildShoreMap, shoreDistanceAt, waterFootprint, clearWaterPath, detailWaterShader, writeFishingLine, ambientFishPose, ambientRouteClear, fishModelScale, fightPose } from './water-detail.js';
 import { createFishApproach, shadowMask, wakeRibbon, writeWakePositions, bendShadow, SHADOW_LENGTH, SHADOW_WIDTH, MASK_WIDTH, MASK_HEIGHT } from './fish-approach.js';
@@ -47,7 +47,12 @@ export function createLake(scene, mobile = false, groundHeight) {
   // halves its scene cost while surface normals still animate every frame.
   const reflect=water.onBeforeRender;let reflectionFrame=0;
   water.userData.reflectionInterval=2;
-  water.onBeforeRender=function(...args){if(reflectionFrame++%water.userData.reflectionInterval===0)reflect.apply(this,args);};
+  water.onBeforeRender=function(...args){
+    if(reflectionFrame++%water.userData.reflectionInterval!==0)return;
+    // Water renders the scene from a mirror camera. Keep the original
+    // reflected float, but never reflect the additional night radiance.
+    return withoutFloatBandEmission(floatBand.material,()=>reflect.apply(this,args));
+  };
   scene.add(water);
   const rings=[];
   // Feather the radial crest rather than drawing hard-edged white circles.
@@ -104,7 +109,10 @@ export function createLake(scene, mobile = false, groundHeight) {
   }
   const bobber=new THREE.Group();
   const block=(w,h,d,c,y)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.45}));m.position.y=y;m.castShadow=true;bobber.add(m);return m;};
-  block(.21,.12,.21,'#fff1c8',.075);block(.19,.16,.19,'#e65e3d',.21);block(.025,.32,.025,'#384942',.42);
+  block(.21,.12,.21,'#fff1c8',.075);
+  const floatBand=block(.19,.16,.19,'#e65e3d',.21);floatBand.name='Float night band';
+  floatBand.material.emissive.set('#ffb66c');floatBand.material.emissiveIntensity=0;
+  block(.025,.32,.025,'#384942',.42);
   const tip=block(.06,.065,.06,'#ffdd86',.6);tip.material.emissive.set('#ffc46b');tip.material.emissiveIntensity=.65;
   const eyeMaterial=new THREE.MeshStandardMaterial({color:'#b8c6c0',metalness:.6,roughness:.38});
   const eyeGeometry=new THREE.TorusGeometry(.028,.008,5,10);
@@ -160,7 +168,7 @@ export function createLake(scene, mobile = false, groundHeight) {
   const encounter=createFishApproach(),terrainHeight=groundHeight;
   let approachCue=null;
   return {
-    water,bobber,target,splash,ripple,
+    water,bobber,floatBand,target,splash,ripple,
     surfaceDiagnostics(){return {activeWaves,waveLimit:water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS,
       wakePoints:retrieveWake.points.length,wakeTriangles:wakeVerticesUsed/3,peakWakeTriangles,peakActiveWaves,tailPhase,
       seasonWater:seasonUniform.toArray(),tackle:tackle.diagnostics(),
@@ -175,6 +183,7 @@ export function createLake(scene, mobile = false, groundHeight) {
     },
     setTarget(x,z){target.set(x,0,z);},
     update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false,paused=false){
+      floatBand.material.emissiveIntensity=floatBandEmissiveIntensity(env.night);
       water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;
       const seasonal=waterSeason(env.season);
       seasonTarget.set(seasonal.wind,seasonal.clarity,seasonal.plants,seasonal.warmth);
