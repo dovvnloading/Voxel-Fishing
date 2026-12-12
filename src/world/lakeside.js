@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { anchored, PAD } from './motion.js';
+import { bankTop } from '../bank.js';
 import { rand } from './terrain.js';
 import { tagShadowBoxes } from './shadow-casters.js';
 
-// The root and the mesh use the same five-sided stone surface. The cap
-// centre moves with the chipped profile before instance scale and yaw.
+// The stone cap shifts with the chipped profile before instance scale and yaw.
 export function stoneVertex(x,y,z){
   const chip=rand(Math.round(x*20),Math.round(z*20),1)-.5;
   return [x*(1+chip*.23)+y*.13,y+chip*.14+z*.22,z*(1+chip*.22)];
@@ -60,7 +60,7 @@ export function growSpruce(emit,x,y,z,h,seed){
 
 // The near banks need a distinct silhouette at the height of a standing
 // angler. Build them once into the same instanced batches as the far shore.
-export function buildLakeside(emit,groundHeight) {
+export function buildLakeside(emit,groundHeight,bankCells) {
   const box=tagShadowBoxes(emit,'ground');
   const bough=tagShadowBoxes(emit,'tree');
   function branch(draw,a,b,diameter,key='bark',tint=1) {
@@ -174,23 +174,20 @@ export function buildLakeside(emit,groundHeight) {
       }
     }
   }
-  // These are the two banks nearest the camera. Use exposed keystones
-  // instead of piling loose blocks, moss plates and snow over each other.
-  // The stone shader already handles winter snow and the wet band.
-  const [cx,cy]=stoneVertex(0,.5,0);
-  for(const [x,z,top,width,yaw,bloom] of [
-    [-5.31,13.59,1.14,1.14,.25,.55],[-4.45,14.32,1.03,1.16,-.24,.39],
-    [-5.58,14.64,.87,1.31,1.2],[-4.12,13.19,.74,1.12,2.73],
-    [-6.17,14.04,.55,.81,1.12],[-5.02,15.26,.57,1.34,.63],
-    [-4.81,12.87,.53,.82,1.54],[-3.79,14.03,.44,.97,-.85],
-    [.24,8.25,1.12,1.12,.36,.45],[.64,6.95,1.24,1.19,.71,.58],
-    [1.49,7.96,1.03,1.63,1.96],[1.56,6.46,.7,1.28,-.73],
-    [.19,7.56,.68,.81,1.01],[.87,8.95,.65,1.25,2.45],
-    [2.14,7.27,.57,1.23,-.61],[.36,6.02,.54,1.18,1.47]
+  // Leave the centres of the grassy shelves open, with bare stones
+  // around the waterline. The stone shader supplies snow in winter.
+  const [,cy]=stoneVertex(0,.5,0);
+  for(const [x,z,top,width,yaw] of [
+    [-4.22,14.32,1.03,1.16,-.24],[-5.58,14.98,.87,1.21,1.2],
+    [-4.12,13.19,.74,1.12,2.73],[-6.17,14.04,.55,.81,1.12],
+    [-5.02,15.26,.57,1.34,.63],[-3.79,14.03,.44,.97,-.85],
+    [.24,8.25,1.12,1.12,.36],[1.69,7.96,1.03,1.45,1.96],
+    [1.92,6.46,.7,1.18,-.73],[.19,7.64,.68,.78,1.01],
+    [.87,8.95,.65,1.25,2.45],[2.14,7.27,.57,1.23,-.61],
+    [.63,5.67,.54,1.18,1.47]
   ]){
     const height=top+.47;
-    box(bloom?'stone':'stoneDark',x,top-cy*height,z,width,height,width*.91,1.71,yaw);
-    if(bloom)grass(x+cx*width*Math.cos(yaw),top-.021,z-cx*width*Math.sin(yaw),bloom,x,true);
+    box(top>1?'stone':'stoneDark',x,top-cy*height,z,width,height,width*.91,1.71,yaw);
   }
 
   // Dark wet flanks below a broken, sun-catching cap of lichen.
@@ -210,17 +207,23 @@ export function buildLakeside(emit,groundHeight) {
         if(outcrop)box('moss',bx,top+.086,bz,w*1.01,.202,w*.84,2.6+rand(i,x,36),a);
         for(let t=0;t<7;t++)box('moss',bx+.31*w*Math.sin(t*3),top+.044,bz+.23*w*Math.cos(t*5),w*.32,.09,w*.27,.65+rand(i+t,z,72),a+t);
         box('snow',bx,top+.15,bz,w*.78,.114,w*.74,.96,a);
-        if(i%2)grass(bx,top+.05,bz,(outcrop ? .59 : .23)+w*.18,i+x,i%3===0);
+        if(outcrop&&i%2)grass(bx,top+.15,bz,.59+w*.18,i+x);
       }
     }
   }
-  for(const [x,z,h] of [[-26.86,4.55,.58],[-25.4,3.22,.51],[-27.2,5.21,.47]]){
-    grass(x,Math.max(.06,groundHeight(x,z))+.08,z,h,x,true);
-  }
-  for(let i=0;i<24;i++){
-    const x=-26.8+rand(i,134)*9,z=6.7+rand(i,134)*5+rand(i,43)*1.9;
-    const y=groundHeight(x,z);
-    if(y>0)grass(x,y+.26,z,.61+rand(i,53)*.41,i,true);
+  // Plant on the actual turf cells. Keep the grass and blossoms together
+  // at the soil line, independent of the neighbouring boulders' heights.
+  for(const [x,z,h] of [
+    [-5.2,14,.54],[-5.2,12.8,.29],[.8,6.8,.59],[-.4,5.6,.34],
+    [-30.4,6.8,.63],[-29.2,8,.46],[-26.8,9.2,.7],[-25.6,8,.57],
+    [-25.6,11.6,.69],[-18.4,14,.51],[-14.8,16.4,.6],[-13.6,15.2,.37],
+    [-53.2,-30.4,.59],[44,-43.6,.49],[44,-41.2,.67]
+  ]){
+    const soil=bankCells.find(c=>Math.abs(c.x-x)<.001&&Math.abs(c.z-z)<.001);
+    if(!soil)continue;
+    const y=bankTop(soil)-.025;
+    grass(x,y,z,h,x+z,true);
+    for(const side of [-1,1])grass(x+side*.22,y,z-side*.18,h*.58,z+side);
   }
   for(const [x,z,h] of [[-1.25,7.60,1.66],[-.96,9.44,1.12],[-1.45,6.34,2.15],[-4.59,11.4,1.32],
     [-5.4,11.15,1.82],[-13.1,11.4,1.6],[-15.1,10.7,1.36],[-26,4.85,1.76]]){

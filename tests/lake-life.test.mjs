@@ -4,7 +4,8 @@ import { Group, PerspectiveCamera, Vector3 } from 'three';
 import { SCENE_SPOTS } from '../src/composition.js';
 import { buildTerrain } from '../src/world/terrain.js';
 import { pools, loonPose, addLoons } from '../src/world/loons.js';
-import { growSpruce, buildLakeside, stoneVertex } from '../src/world/lakeside.js';
+import { PAD } from '../src/world/motion.js';
+import { growSpruce, buildLakeside } from '../src/world/lakeside.js';
 import { buildTimberline } from '../src/landscape.js';
 import { dressAngler } from '../src/world/angler.js';
 import { createLakeFinish } from '../src/finish.js';
@@ -69,14 +70,14 @@ test('motion freeze holds the swimming pose and wake while daylight and seasons 
   assert.ok(buffer.version>version);
 });
 
-test('tree crowns clear the cabin through a gust and dock flowers sit on exposed stone',()=>{
+test('tree crowns clear the cabin through a gust and shore flowers grow on open turf',()=>{
   const stones=[];
   function recordStone(kind,x,y,z,w,h,d){
-    if((kind==='stone'||kind==='stoneDark')&&x>-9&&x<5&&z>3&&z<17)
-      stones.push({x,z,radius:.67*Math.max(w,d)});
+    if(kind==='stone'||kind==='stoneDark')
+      stones.push({x,z,top:y+h*.67,radius:.67*Math.max(w,d)});
   }
-  const {groundHeight}=buildTerrain(new Group(),recordStone,{},'summer');
-  const flowers=new Set(),caps=[],reeds=new Set();
+  const {groundHeight,bankCells}=buildTerrain(new Group(),recordStone,{},'summer');
+  const flowers=new Set(),reeds=new Set();
   let trees=0;
   buildLakeside((kind,x,y,z,w,h,d,tint,yaw,tilt,post,tip,root)=>{
     if(root?.[3]>0){
@@ -86,19 +87,20 @@ test('tree crowns clear the cabin through a gust and dock flowers sit on exposed
       assert.ok(!near||y-h*.5>10.75||y+h*.5<2.75,kind+' at '+[x,y,z]);
       trees++;
     }
-    if(x< -6.8||x>3||z<4||z>16)return;
     recordStone(kind,x,y,z,w,h,d);
-    if(kind==='stone'){
-      const [ox,oy]=stoneVertex(0,.5,0);
-      caps.push([x+w*ox*Math.cos(yaw),y+h*oy,z-w*ox*Math.sin(yaw)]);
-    }
-    if(kind==='foxglove'&&root)flowers.add(root);
+    if((kind==='foxglove'||kind==='flower')&&root&&root[3]!==PAD)flowers.add(root);
+    if(x< -6.8||x>3||z<4||z>16)return;
     if(kind==='reed'&&root)reeds.add(root);
     assert.notEqual(kind,'moss','no floating plates on the sloping dock stones');
-  },groundHeight);
-  assert.ok(trees>0&&flowers.size>0&&reeds.size>0);
+  },groundHeight,bankCells);
+  assert.ok(trees>0&&reeds.size>0);
+  assert.ok([...flowers].some(([x,,z])=>x<0&&x>-7&&z>12));
+  assert.ok([...flowers].some(([x,,z])=>x>0&&z>5&&z<10));
   for(const [x,y,z] of flowers){
-    assert.ok(caps.some(([a,b,c])=>Math.hypot(x-a,z-c)<.001&&b-y>0&&b-y<.03));
+    const soil=bankCells.find(c=>Math.hypot(c.x-x,c.z-z)<.001);
+    assert.ok(soil&&y<=soil.h+.32&&y>soil.h+.27,'roots just below the turf');
+    assert.ok(stones.every(s=>s.top<y||Math.hypot(x-s.x,z-s.z)>s.radius+.17),
+      'bare ground around flowers at '+[x,z]);
   }
   for(const [x,,z] of reeds){
     assert.ok(groundHeight(x,z)<0,'reed root in open water');

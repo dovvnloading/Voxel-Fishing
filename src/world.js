@@ -131,7 +131,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   buildBoat(box,rope);
   const { cabinX, cabinY, cabinZ, roofSnow, cabinGlow, chimney } = buildCabin(group,box,groundHeight,surfaces,lantern);
 
-  buildLakeside(box,groundHeight);
+  buildLakeside(box,groundHeight,bankCells);
   const setHalo=createLampHalos(group,lanternPositions,{cabinX,cabinY,cabinZ});
   placeLowVegetation(box,groundHeight);
 

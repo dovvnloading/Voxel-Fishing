@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { applyWaterline, createWaterlineState } from './surfaces.js';
 
+export const bankTop=cell=>cell?cell.h+.32:-2;
+
 // A continuous surface with exactly one quad for each exposed cell face.
 export function buildBankData(cells,step,originX,originZ){
  let first=Infinity,last=-Infinity;
@@ -14,7 +16,6 @@ export function buildBankData(cells,step,originX,originZ){
    grid.set(i+j*stride,c);
  }
   const pos=[],normal=[],indices=[],tint=[],types=[];
-  const height=c=>c?c.h+.32:-2;
   function face(vertices,n,type,shade){
     const i=pos.length/3;
     for(let j=0;j<4;j++){pos.push(...vertices[j]);normal.push(...n);tint.push(shade);types.push(type);}
@@ -23,10 +24,10 @@ export function buildBankData(cells,step,originX,originZ){
   for(const [key,c] of grid){
     const i=Math.round((c.x-originX)/step),j=Math.round((c.z-originZ)/step);
     const x=originX+(i-.5)*step,X=originX+(i+.5)*step,z=originZ+(j-.5)*step,Z=originZ+(j+.5)*step;
-    const y=height(c),shade=c.tint??1;
+    const y=bankTop(c),shade=c.tint??1;
     face([[x,y,z],[x,y,Z],[X,y,Z],[X,y,z]],[0,1,0],0,shade);
     const neighbors=[grid.get(key-1),grid.get(key+1),grid.get(key-stride),grid.get(key+stride)];
-    const [w,e,n,s]=neighbors.map(height);
+    const [w,e,n,s]=neighbors.map(bankTop);
     if(w<y)face([[x,w,Z],[x,y,Z],[x,y,z],[x,w,z]],[-1,0,0],neighbors[0]?1:2,shade*.81);
     if(e<y)face([[X,e,z],[X,y,z],[X,y,Z],[X,e,Z]],[1,0,0],neighbors[1]?1:2,shade*.83);
     if(n<y)face([[x,n,z],[x,y,z],[X,y,z],[X,n,z]],[0,0,-1],neighbors[2]?1:2,shade*.78);
