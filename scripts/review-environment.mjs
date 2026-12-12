@@ -6,6 +6,7 @@ import { caseName, selectCases } from './review/cases.mjs';
 import { url, startPreview, waitForPreview, launchBrowser, createReviewContext } from './review/server-context.mjs';
 import { state, renderPerformance } from './review/state.mjs';
 import { checkScene } from './review/checks/scene.mjs';
+import { assertMoonfallProjection, checkMoonfallNight } from './review/checks/moonfall.mjs';
 import { checkSettings } from './review/checks/settings.mjs';
 import { captureScenicView } from './review/checks/scenic.mjs';
 import { checkFieldwork } from './review/checks/fieldwork.mjs';
@@ -32,10 +33,13 @@ try{
     const {context,page,sceneErrors,performanceSamples,fishingReview,fieldworkReview}=await createReviewContext(browser,{spot,season,hour,quality,width,height});
     try{
       await checkScene(page,{url,spot,season,hour,quality,name,output});
+      const moonfallDesktop=spot==='moonfall'&&width===1440&&height===810;
+      if(moonfallDesktop)await assertMoonfallProjection(page);
       if(spot==='willow'&&season==='summer'&&hour===17.5){
         await checkSettings(page,name,output);
       }
       const {snap,metrics}=await captureScenicView(page,name,output);
+      if(moonfallDesktop)await assertMoonfallProjection(page,{scenic:true});
       const performance=renderPerformance(snap);
       assert.ok(performance,'missing render diagnostics: '+name);
       // Preserve the original scenic screenshot before changing the fixture's settings.
@@ -46,6 +50,7 @@ try{
       // One dedicated night cast, after preserving the original scenic frame.
       const nightFloat=spot==='willow'&&season==='winter'&&hour===23&&quality==='high'&&width===1440
         ?await checkNightFloat(page,name,output):null;
+      const moonfallNight=moonfallDesktop&&hour===23?await checkMoonfallNight(page):null;
       // Exercise public controls on one full-quality desktop scene.
       if(fishingReview){
         await checkDesktopFishing(page,name,output);
@@ -58,7 +63,8 @@ try{
         await checkKeyboard(page,width,height);
       }
       assert.deepEqual(sceneErrors,[]);
-      report.push({name,status:'pass',snapshot:snap,metrics,performance,...(nightFloat?{nightFloat}:{})});
+      report.push({name,status:'pass',snapshot:snap,metrics,performance,...(nightFloat?{nightFloat}:{}),
+        ...(moonfallNight?{moonfallNight}:{})});
       console.log(name,'PASS',JSON.stringify(metrics));
     }catch(e){
       const failureState=await state(page).catch(()=>null);

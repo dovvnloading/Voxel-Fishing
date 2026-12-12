@@ -3,7 +3,7 @@ import { tagShadowBoxes } from './shadow-casters.js';
 export function buildDocks(box,rand,rope,lantern) {
   box=tagShadowBoxes(box,'dock');
   const detailDocks = [];
-  function dock(cx, cz, length, width, angle = 0, hero = false, glazed = true) {
+  function dock(cx, cz, length, width, angle = 0, hero = false) {
     detailDocks.push({cx,cz,length,width,angle});
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const point = (x, z) => [cx + x * cos + z * sin, cz - x * sin + z * cos];
@@ -51,15 +51,13 @@ export function buildDocks(box,rand,rope,lantern) {
       lantern(x2, 2.1, z2);
     } else {
       const [x, z] = point(-width / 2 - .1, -length / 2);
-      lantern(x, 2.1, z, false, glazed);
+      lantern(x, 2.1, z, false);
     }
   }
 
   dock(-8, 18.1, 24.1, 3.65, 0, true);
   dock(-49.5, -22, 18, 2.8, -Math.PI / 2, false);
-  // Moonfall's single warm focal fixture now lives on the islet. Keep the
-  // dock fitting in place, but replace its luminous glass with dark metal.
-  dock(40, -40, 11.4, 2.8, Math.PI / 2, false, false);
+  dock(40, -40, 11.4, 2.8, Math.PI / 2, false);
   // PR #15's checks and post fasteners remain in place. Trade the tiny
   // additional checks for broad, damp/grey cedar ends on the visible run
   // of deck behind the angler. Use the existing cedar and metal batches.
