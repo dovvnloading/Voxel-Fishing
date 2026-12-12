@@ -169,6 +169,16 @@ export function ambientRouteClear(map,seed){
 }
 export function fishModelScale(cm){return clamp(.12+cm*.014,.20,2.15);}
 
+/** Map the simulation's existing smooth sway to a local, dimensionless
+ * travel envelope. Dart/panfish bow sideways; salmonids run nearly straight
+ * out along the line. The caller applies the same cast-distance, progress,
+ * reduced-motion and shore limits as before. No extra clock or RNG. */
+export function fightTravel(sway,style={}){
+  const s=clamp(Number.isFinite(sway)?sway:0,-1,1);
+  return {along:(style.runReach??0)*Math.abs(s)+(style.runBow??0)*s*s,
+    across:(style.runCross??1)*s};
+}
+
 /** Distinct movement silhouettes for the existing dash/dive/head-shake
  * attacks. No changes to the actual fight, bite odds or rewards. */
 export function fightPose(state,t,cadence,reducedMotion=false,style={lift:1,sweep:1,roll:1,pitch:1}){
@@ -178,7 +188,7 @@ export function fightPose(state,t,cadence,reducedMotion=false,style={lift:1,swee
   const lift=run&&attack==='dive'?0:Math.max(0,Math.sin(beat*.73))*(run?.44:.29)*motion*style.lift;
   return {
     y:-.21+lift-depth*.85,
-    heading:(sway*.72+Math.sin(beat)*(run&&attack==='shake'?.52:.18))*motion,
+    heading:(sway*.72*(style.turn??1)+Math.sin(beat)*(run&&attack==='shake'?.52:.18*(style.flick??1)))*motion,
     roll:(.18+lift+(run&&attack==='shake'?Math.sin(beat*3)*.52:0))*motion*style.roll,
     beat:t*cadence*(run?attack==='shake'?5.2:4:2.9),
     rate:cadence*(run?attack==='shake'?5.2:4:2.9),

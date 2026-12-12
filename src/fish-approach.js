@@ -1,5 +1,6 @@
-// The encounter is a visual actor, independent of fish identity, difficulty
-// and gameplay randomness. Local +X points back along the swimming trail.
+// The encounter is a visual actor: an unmarked silhouette with a shared
+// anatomical movement style, independent of difficulty and gameplay randomness.
+// Local +X points back along the swimming trail.
 const clamp01=v=>Math.max(0,Math.min(1,v));
 const smooth=(a,b,v)=>{const t=clamp01((v-a)/(b-a));return t*t*(3-2*t);};
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -69,15 +70,19 @@ function clearPath(target,plan,terrain){
   return true;
 }
 
-export function planApproach(target,origin,terrain,variant=0){
+export function planApproach(target,origin,terrain,variant=0,style=null){
   if(!validPoint(target)||!validPoint(origin))return null;
   const directions=headings(target,origin,variant);
-  // Four alternating visual personalities; never reveal the selected fish.
-  const bend=[.66,-.66,-.42,.42][Math.abs(variant)%4]??.55;
-  for(const distance of [3.8,2.8,1.8,1.1]){
+  // Vary the side and amount without changing the anatomical signature.
+  // Short flick, broad bow, long straight glide all use the same clearance
+  // search; a constrained shore may deliberately erase the distinction.
+  const preferred=style?.approachDistance??3.8;
+  const bend=(style?.approachBow??.66)*([1,-1,-.42/.66,.42/.66][Math.abs(variant)%4]??1);
+  const distances=[preferred,...[3.8,2.8,1.8,1.1].filter(d=>d<preferred)];
+  for(const distance of distances){
     for(const curve of [bend*Math.min(1,(distance-REST)/2),0]){
       for(const direction of directions){
-        const plan={...direction,distance,curve,scale:1,mode:'glide'};
+        const plan={...direction,distance,curve,scale:1,mode:'glide',cadence:style?.cadence??3.65};
         if(clearPath(target,plan,terrain))return plan;
       }
     }
@@ -132,7 +137,7 @@ export function createFishApproach(){
   }
   return {
     reset,
-    update({phase,desired=0,dt=0,target,origin,groundHeight,reducedMotion=false,paused=false}){
+    update({phase,desired=0,dt=0,target,origin,groundHeight,reducedMotion=false,paused=false,style=null}){
       if(!['waiting','bite'].includes(phase)||!validPoint(target)||!validPoint(origin)){
         reset();return null;
       }
@@ -143,7 +148,7 @@ export function createFishApproach(){
         reset();side=variant++;
         stationary=reducedMotion;
         plan=stationary?planStationary(target,origin,groundHeight,side):
-          planApproach(target,origin,groundHeight,side)||planStationary(target,origin,groundHeight,side);
+          planApproach(target,origin,groundHeight,side,style)||planStationary(target,origin,groundHeight,side);
         stationary=stationary||plan?.mode==='stationary';
         previousTarget={x:target.x,z:target.z};
       }else if(reducedMotion&&!stationary){
@@ -168,7 +173,9 @@ export function createFishApproach(){
       if(stationary)stationaryFade=Math.min(1,stationaryFade+step/.22);
       const pose=approachPose(plan,progress,{biting:phase==='bite',reducedMotion:stationary});
       const point=samplePath(plan,pose.distance);
-      beat=(beat+step*(5+pose.swim*6))%(Math.PI*2);
+      // Cadence is latched with the path; only the tail rate changes, never
+      // the encounter progress, reveal, bite timing or clearance footprint.
+      beat=(beat+step*(5+pose.swim*6)*(plan.cadence??3.65)/3.65)%(Math.PI*2);
       return {...pose,shadow:phase==='bite'?pose.shadow:pose.shadow*stationaryFade,
         x:target.x+point.x,z:target.z+point.z,heading:point.heading,
         scale:plan.scale,progress,mode:stationary?'stationary':'glide',

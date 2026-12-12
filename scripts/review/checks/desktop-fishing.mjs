@@ -3,6 +3,7 @@ import { state, nextFrame, waitForBite } from '../state.mjs';
 import { assertDock, assertDeskControls } from './dock.mjs';
 import { assertApproachHidden, captureApproach, enableApproachMotion } from './approach.mjs';
 import { checkGentleQuality } from './settings.mjs';
+import { checkReceiptKeyboard, dismissReceiptKeyboard } from './keyboard.mjs';
 
 export async function checkDesktopFishing(page,name,output){
   await page.keyboard.press('Escape');
@@ -117,12 +118,14 @@ export async function checkDesktopFishing(page,name,output){
   assert.equal(landed.collection[landed.catchResult.id].count,1);
   await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]']);
   await page.screenshot({path:output+'/'+name+'-1100x640-catch.png',animations:'disabled',timeout:90000});
+  await checkReceiptKeyboard(page);
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>{const r=document.querySelector('#world').getBoundingClientRect();return Math.abs(r.width-390)<1&&Math.abs(r.height-window.stillwaterDiagnostics().viewport[1])<1;});
   await assertDeskControls(page,['#catch-card','[data-action="keep"]','[data-action="release"]','.hud-bottom','.photo-button','#close-view-button'],{fullyVisible:true});
   const receiptOverlap=await page.evaluate(()=>document.querySelector('.catch-card').getBoundingClientRect().bottom-document.querySelector('.hud-bottom').getBoundingClientRect().top);
   assert.ok(receiptOverlap<=1,'Bonus receipt overlaps navigation');
   await page.screenshot({path:output+'/'+name+'-390x844-bonus-catch.png',animations:'disabled',timeout:90000});
+  await checkReceiptKeyboard(page);
   // The same toggle must remain usable alongside the phone catch receipt.
   await page.locator('#close-view-button').click();
   assert.equal(await page.locator('#close-view-button').getAttribute('aria-pressed'),'false');
@@ -130,7 +133,7 @@ export async function checkDesktopFishing(page,name,output){
   await page.locator('#close-view-button').click();
   assert.equal(await page.locator('#close-view-button').getAttribute('aria-pressed'),'true');
   // Actually resolve the bonus receipt at phone size, not just on desktop.
-  await page.locator('[data-action="keep"]').click();
+  await dismissReceiptKeyboard(page);
   await nextFrame(page,s=>{assert.equal(s.phase,'idle');assert.equal(s.closeView,false);assert.equal(s.fishing.coins,landed.coins);});
   await page.setViewportSize({width:1100,height:640});
   const persisted=await page.evaluate(()=>JSON.parse(localStorage.getItem('stillwater.save.v1')));

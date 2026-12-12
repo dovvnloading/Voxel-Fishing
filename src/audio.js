@@ -1,12 +1,12 @@
 import { createFoley } from './foley.js';
-import { bedFor, createBedPlayer, createScorePlayer, scoreId, SCORE_LEVELS } from './soundtrack.js';
+import { bedFor, createBedPlayer, createMusicDucker, createScorePlayer, scoreId, SCORE_LEVELS } from './soundtrack.js';
 
 /** Quiet, self-contained lake ambience. Audio starts only after unlock(). */
 export function createAudio({ enabled: initialEnabled = true, volume: initialVolume = .55, music = 'docklight', musicLevel = 'standard' } = {}) {
   let enabled = Boolean(initialEnabled);
   let volume = Math.max(0, Math.min(1, initialVolume));
   let context = null;
-  let master = null, ambientBus = null, actionBus = null, musicBus, musicDuck;
+  let master = null, ambientBus = null, interactionBus = null, musicBus, musicDuck;
   let scorePlayer, bedPlayer, suspendTimer;
   let selection = scoreId(music);
   let balance = Object.hasOwn(SCORE_LEVELS, musicLevel) ? musicLevel : 'standard';
@@ -65,12 +65,20 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       compressor.attack.value = .015;
       compressor.release.value = .25;
       master.connect(compressor).connect(context.destination);
-      ambientBus=context.createGain();actionBus=context.createGain();
-      ambientBus.connect(master);actionBus.connect(master);
-      musicBus=context.createGain();musicDuck=context.createGain();
-      musicBus.gain.value=SCORE_LEVELS[balance];
-      musicBus.connect(musicDuck).connect(master);
-      scorePlayer=createScorePlayer(context,musicBus);
+      // Keep the master mute/volume and the three mix gains independent.
+      ambientBus = context.createGain();
+      musicBus = context.createGain();
+      interactionBus = context.createGain();
+      ambientBus.gain.value = 1;
+      musicBus.gain.value = SCORE_LEVELS[balance];
+      interactionBus.gain.value = 1;
+      ambientBus.connect(master);
+      musicBus.connect(master);
+      interactionBus.connect(master);
+      // Duck upstream of the music-level setting, so neither automation
+      // overwrites the other (including a settings change during a duck).
+      musicDuck = createMusicDucker(context, musicBus);
+      scorePlayer = createScorePlayer(context, musicDuck.input);
       bedPlayer=createBedPlayer(context,ambientBus);
       noiseBuffer = makeNoise();
       windGain = continuousNoise(330, 'lowpass', .08, -.24);
@@ -82,7 +90,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     }
   }
 
-  function tone(frequency, duration = .5, gain = .05, delay = 0, endFrequency = frequency, type = 'sine', pan = 0, bus = actionBus) {
+  function tone(frequency, duration = .5, gain = .05, delay = 0, endFrequency = frequency, type = 'sine', pan = 0, bus = interactionBus) {
     if (!context || !enabled || context.state !== 'running') return;
     const start = context.currentTime + delay;
     const oscillator = context.createOscillator();
@@ -113,7 +121,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     envelope.gain.setValueAtTime(0, start);
     envelope.gain.linearRampToValueAtTime(gain, start + .025);
     envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
-    source.connect(filter).connect(envelope).connect(actionBus);
+    source.connect(filter).connect(envelope).connect(interactionBus);
     source.start(start, Math.random() * 4);
     source.stop(start + duration + .03);
     source.onended = () => { source.disconnect(); filter.disconnect(); envelope.disconnect(); };
@@ -121,7 +129,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
 
   function playCast() {
     if (!enabled || !context) return;
-    if (!foley.play('cast',actionBus,.97,environment.pan*.44)) {
+    if (!foley.play('cast',interactionBus,.97,environment.pan*.44)) {
       splash(.32,.16,2100);
       tone(410,.16,.016,.02,160);
     }
@@ -181,7 +189,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     event(name,detail={}) {
       if (!context || !enabled || (context.state!=='running' && !unlocking)) return;
       if(name==='cast'){
-        if(foley.play('cast',actionBus,.97,environment.pan*.44))return;
+        if(foley.play('cast',interactionBus,.97,environment.pan*.44))return;
         // First gesture may be the first cast. Give the local bank one short
         // attack window, then play the synthesized swish if loading is slow.
         Promise.race([preparing,new Promise(done=>setTimeout(done,90))]).then(playCast);
@@ -194,44 +202,42 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         ambientBus.gain.cancelScheduledValues(now);
         ambientBus.gain.setTargetAtTime(.54,now,.025);
         ambientBus.gain.setTargetAtTime(1,now+.48,.24);
-        musicDuck.gain.cancelScheduledValues(now);
-        musicDuck.gain.setTargetAtTime(.48,now,.02);
-        musicDuck.gain.setTargetAtTime(1,now+.58,.32);
       }
+      if(name==='bite' || name==='catch') musicDuck.trigger();
       if(name==='reel'){
         const angularSpeed=5+3*(detail.tension||0);
         if(context.currentTime-lastReel<Math.PI*.25/angularSpeed)return;
         lastReel=context.currentTime;
-        if(!foley.play('reel',actionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025)){
+        if(!foley.play('reel',interactionBus,.23+strength*.07,pan*.46,.88+angularSpeed*.025)){
           tone(145,.036,.028,0,92,'triangle',pan*.46);
         }
       }else if(name==='splash' || name==='release'){
-        if(!foley.play(name,actionBus,name==='release'?1.13:.76,pan))splash(.46,.21,690);
+        if(!foley.play(name,interactionBus,name==='release'?1.13:.76,pan))splash(.46,.21,690);
       }else if(name==='nibble'){
-        if(!foley.play(name,actionBus,.29+.18*strength,pan,.95+strength*.12))tone(380,.12,.034,0,165);
+        if(!foley.play(name,interactionBus,.29+.18*strength,pan,.95+strength*.12))tone(380,.12,.034,0,165);
       }else if(name==='bite'){
-        if(!foley.play(name,actionBus,1.02,pan)){tone(620,.24,.055);tone(850,.28,.042,.12);}
+        if(!foley.play(name,interactionBus,1.02,pan)){tone(620,.24,.055);tone(850,.28,.042,.12);}
       }else if(name==='hook'){
-        if(!foley.play(name,actionBus,.73,pan*.45))splash(.19,.14,1200);
+        if(!foley.play(name,interactionBus,.73,pan*.45))splash(.19,.14,1200);
       }else if(name==='rush'){
-        if(!foley.play(name,actionBus,.62,pan))splash(.32,.14,520);
+        if(!foley.play(name,interactionBus,.62,pan))splash(.32,.14,520);
       }else if(name==='catch'){
-        if(!foley.play(name,actionBus,1.02,pan))splash(.5,.18,680);
+        if(!foley.play(name,interactionBus,1.02,pan))splash(.5,.18,680);
       } else if (name==='journal' || name==='tackle' || name==='keep' || name==='escape') {
         const level=name==='escape'?.82:.60;
-        if (!foley.play(name,actionBus,level,name==='escape'?pan:0)) {
+        if (!foley.play(name,interactionBus,level,name==='escape'?pan:0)) {
           if (name==='escape') splash(.25,.075,460);
           else if (name==='journal' || name==='tackle') {
             const opened=performance.now();
             preparing?.then(ready=>{
-              if (ready && enabled && context?.state==='running' && performance.now()-opened<300) foley.play(name,actionBus,level,0);
+              if (ready && enabled && context?.state==='running' && performance.now()-opened<300) foley.play(name,interactionBus,level,0);
             });
           }
         }
-      } else if (name==='upgrade') foley.play('tackle',actionBus,.78,0,.94);
-      else if (name==='unlock') foley.play('journal',actionBus,.68,0,.90);
-      else if (name === 'rig') foley.play('tackle',actionBus,.50,0);
-      else if (name === 'lure') foley.play('splash',actionBus,detail.result==='clean'?.53:.37,pan);
+      } else if (name==='upgrade') foley.play('tackle',interactionBus,.78,0,.94);
+      else if (name==='unlock') foley.play('journal',interactionBus,.68,0,.90);
+      else if (name === 'rig') foley.play('tackle',interactionBus,.50,0);
+      else if (name === 'lure') foley.play('splash',interactionBus,detail.result==='clean'?.53:.37,pan);
       else if (name === 'tell' || name === 'final') {
         if(name==='final')tone(185,.32,.032,0,240);
         const start=name==='final'?.12:0;

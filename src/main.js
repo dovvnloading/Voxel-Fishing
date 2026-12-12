@@ -20,6 +20,7 @@ import { createFrameIntervals } from './frame-diagnostics.js';
 import { createAudio } from './audio.js';
 import { scoreId, SCORE_LEVELS } from './soundtrack.js';
 import { createUI } from './ui.js';
+import { createSpaceInput } from './ui/space-input.js';
 import { clientToNdc } from './viewport.js';
 import './style.css';
 import './interface.css';
@@ -412,7 +413,16 @@ function setupInput(canvas){
   canvas.addEventListener('pointerup',reelEnd);canvas.addEventListener('pointercancel',reelEnd);canvas.addEventListener('lostpointercapture',reelEnd);
   const minZoom=()=>environment.photoMode ? .72 : .88;
   canvas.addEventListener('wheel',event=>{event.preventDefault();desiredZoom=THREE.MathUtils.clamp(desiredZoom+event.deltaY*.00035,minZoom(),1.3);},{passive:false});
+  const space=createSpaceInput({getPhase:()=>game.getState().phase,isModalOpen:()=>ui.isModalOpen(),isPhotoMode:()=>environment.photoMode,act,reelStart,reelEnd});
   window.addEventListener('keydown',event=>{
+    if(event.code==='Space'){
+      const target=event.target;
+      const button=target instanceof Element?target.closest('button'):null;
+      const nativeControl=(target instanceof Element&&target.matches('input,select,textarea'))||
+        (!!button&&button.id!=='action-button');
+      space.keydown(event,nativeControl);
+      return;
+    }
     if(event.target instanceof Element&&event.target.matches('input,select,textarea'))return;
     if(event.code==='Escape'&&environment.photoMode){setPhoto(false);return;}
     if(ui.isModalOpen())return;
@@ -424,17 +434,15 @@ function setupInput(canvas){
     if(!event.repeat&&event.code==='KeyR'&&['idle','escaped'].includes(game.getState().phase)){
       const s=game.getState();if(s.rigUnlocked){event.preventDefault();selectRig(RIGS[(RIGS.findIndex(r=>r.id===s.rig)+1)%RIGS.length].id);}return;
     }
-    if(event.code==='Space'&&event.target instanceof Element&&event.target.closest('button')?.id!=='action-button'&&event.target.closest('button'))return;
     if(!event.repeat&&['KeyJ','KeyF','KeyG','KeyT'].includes(event.code)){ui.openPanel({KeyJ:'journal',KeyF:'fieldwork',KeyG:'gear',KeyT:'environment'}[event.code]);return;}
-    if(event.code==='Space'){event.preventDefault();if(event.repeat)return;const state=game.getState();if(state.phase==='bite'||state.phase==='reeling')reelStart();else act();}
     if(event.code==='KeyP'&&!event.repeat)setPhoto();
     if(event.code==='KeyM'&&!event.repeat){environment.sound=!environment.sound;audio.setEnabled(environment.sound);wakeAudio();saveSettings();}
     if(event.code==='Equal')desiredZoom=Math.max(minZoom(),desiredZoom-.08);
     if(event.code==='Minus')desiredZoom=Math.min(1.3,desiredZoom+.08);
   });
-  window.addEventListener('keyup',event=>{if(event.code==='Space')reelEnd();});
-  window.addEventListener('blur',reelEnd);
-  document.addEventListener('visibilitychange',()=>{reelEnd();audio.setEnabled(environment.sound&&!document.hidden);});
+  window.addEventListener('keyup',space.keyup);
+  window.addEventListener('blur',space.reset);
+  document.addEventListener('visibilitychange',()=>{space.reset();audio.setEnabled(environment.sound&&!document.hidden);});
   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();running=false;ui.toast('The lake is taking a breath. Restoring the sceneâ€¦');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   // Desk, dialog and scenic-mode changes can resize the actual canvas independently of the window.
