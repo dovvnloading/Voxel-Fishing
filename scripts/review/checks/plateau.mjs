@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 
 // WP-1.7: the seed is enabled only in diagnostics mode. Keep this fixture
 // independent of the scenic, keyboard and receipt scenarios.
@@ -47,7 +45,7 @@ export async function checkPlateau(browser,url,report,errors,output){
   const summary={name,seed,quality:'low',viewport:{width:960,height:600},
     warmup,tolerances,samples};
   let context,page;
-  let step='unit tests';
+  let step='load seeded scene';
   const started=Date.now();
   const timeout=(limit=15_000)=>{
     const left=budgetMs-(Date.now()-started);
@@ -55,11 +53,6 @@ export async function checkPlateau(browser,url,report,errors,output){
     return Math.min(left,limit);
   };
   try{
-    // npm test only discovers tests/*.test.mjs. Keep this unit test in
-    // scripts/review and run it in the Environment gate without editing CI.
-    execFileSync(process.execPath,['--test',fileURLToPath(new URL('./plateau.test.mjs',import.meta.url))],
-      {stdio:'inherit',timeout:10_000});
-    step='load seeded scene';
     context=await browser.newContext({viewport:summary.viewport,deviceScaleFactor:1});
     await context.addInitScript(()=>{
       localStorage.setItem('stillwater.settings.v1',JSON.stringify({

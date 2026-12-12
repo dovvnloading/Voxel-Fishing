@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectPlateau } from './plateau.mjs';
+import { detectPlateau } from '../scripts/review/checks/plateau.mjs';
 
 test('warm-up growth is ignored and stable or declining resources pass',()=>{
   assert.equal(detectPlateau([0,4,9,20,20,20,20,20],{warmup:3,tolerance:2}).ok,true);
