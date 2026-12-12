@@ -7,11 +7,21 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
   let volume = Math.max(0, Math.min(1, initialVolume));
   let context = null;
   let master = null, ambientBus = null, interactionBus = null, musicBus, musicDuck;
-  let scorePlayer, bedPlayer, suspendTimer;
+  let scorePlayer, bedPlayer;
   let selection = scoreId(music);
   let balance = Object.hasOwn(SCORE_LEVELS, musicLevel) ? musicLevel : 'standard';
   const foley = createFoley();
-  let preparing, unlocking=false;
+  let preparing;
+  // User intent, document visibility and the browser's audio clock are
+  // independent. Only the running phase is allowed to emit gameplay audio.
+  let activated = false, disposed = false, phase = 'locked';
+  let resumeAttempt, suspendAttempt;
+  let generation = 0, wakeSerial = 0, everRunning = false, resetBird = false;
+  const transients = new Set();
+  const page = typeof document !== 'undefined' ? document : null;
+  const browser = typeof window !== 'undefined' ? window : null;
+  const wantsAudio = () => activated && enabled && !page?.hidden && !disposed;
+  const canPlay = () => phase === 'running' && wantsAudio() && context?.state === 'running';
   let noiseBuffer = null;
   let windGain = null;
   let waterGain = null;
@@ -83,15 +93,186 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       noiseBuffer = makeNoise();
       windGain = continuousNoise(330, 'lowpass', .08, -.24);
       waterGain = continuousNoise(680, 'bandpass', .09, .28);
+      const owner = context;
+      owner.onstatechange = () => {
+        if (context !== owner || disposed) return;
+        // A closed context is terminal; the next wake/foreground creates a
+        // fresh graph. An interrupted context is resumable, not terminal.
+        reconcile({ recover: owner.state !== 'closed' });
+      };
+      preparing = foley.prepare(context);
       return true;
     } catch {
-      context = null;
+      const failed = context;
+      discardGraph();
+      if (failed && failed.state !== 'closed') failed.close().catch(()=>{});
       return false;
     }
   }
 
+  function resetGain(param, value, now) {
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(value, now);
+  }
+
+  function track(source, ...nodes) {
+    const release = () => {
+      transients.delete(stop);
+      source.onended = null;
+      source.disconnect();
+      for (const node of nodes) node.disconnect();
+    };
+    const stop = () => {
+      // Disconnect immediately, even if the audio clock is frozen.
+      try { source.stop(); } catch { /* Already ended. */ }
+      release();
+    };
+    transients.add(stop);
+    source.onended = release;
+  }
+
+  function quiesce() {
+    // Invalidate deferred cue callbacks even on a rapid pause/resume.
+    generation++;
+    resumeAttempt = null;
+    for (const stop of transients) stop();
+    foley.stopAll();
+    if (context && context.state !== 'closed') {
+      const now = context.currentTime;
+      resetGain(master.gain, 0, now);
+      resetGain(ambientBus.gain, 1, now);
+      musicDuck.reset();
+    }
+    scorePlayer?.pause();
+    bedPlayer?.pause();
+    lastReel = -1;
+    resetBird = everRunning;
+  }
+
+  function discardGraph() {
+    if (context) context.onstatechange = null;
+    // Also works when setup failed partway through or the device closed.
+    generation++;
+    resumeAttempt = suspendAttempt = null;
+    for (const stop of transients) stop();
+    foley.stopAll();
+    scorePlayer?.dispose();
+    bedPlayer?.dispose();
+    for (const source of continuous) {
+      try { source.stop(); } catch { /* Already ended. */ }
+      source.disconnect();
+    }
+    continuous.length = 0;
+    context = master = ambientBus = interactionBus = musicBus = musicDuck = null;
+    scorePlayer = bedPlayer = preparing = noiseBuffer = windGain = waterGain = null;
+    lastReel = -1;
+    resetBird = everRunning;
+  }
+
+  function nextPhase() {
+    if (disposed) return 'disposed';
+    if (!activated) return 'locked';
+    if (!enabled) return 'muted';
+    if (page?.hidden) return 'hidden';
+    if (!context || context.state === 'closed') return 'closed';
+    if (context.state === 'running') return 'running';
+    return context.state === 'interrupted' ? 'interrupted' : 'suspended';
+  }
+
+  function transition(next) {
+    if (phase === next) return;
+    const previous = phase;
+    phase = next;
+    if (next === 'running') {
+      resumeAttempt = null;
+      master.gain.setTargetAtTime(volume, context.currentTime, everRunning ? .045 : .035);
+      everRunning = true;
+      scorePlayer.select(selection, true);
+      bedPlayer.select(bedFor(environment.spot,environment.season));
+    } else if (context && (previous === 'running' || next === 'hidden' ||
+      next === 'muted' || next === 'interrupted')) {
+      quiesce();
+    }
+  }
+
+  function suspend() {
+    const owner = context;
+    if (owner?.state !== 'running' || suspendAttempt) return;
+    const attempt = {};
+    suspendAttempt = attempt;
+    const finish = () => {
+      if (disposed || context !== owner || suspendAttempt !== attempt) return;
+      suspendAttempt = null;
+      // A user may have unmuted or returned while suspend was in flight.
+      reconcile({ recover: wantsAudio(), allowSuspend: false });
+    };
+    try { Promise.resolve(owner.suspend()).then(finish, finish); }
+    catch { finish(); }
+  }
+
+  function resume(gesture, retry) {
+    const owner = context;
+    // An autoplay-blocked resume promise can stay pending indefinitely.
+    // A later trusted gesture or foreground event must be able to retry.
+    if (resumeAttempt && !gesture && !retry) return resumeAttempt.promise;
+    const attempt = {gesture, serial: ++wakeSerial, started: performance.now(), castQueued: false};
+    resumeAttempt = attempt;
+    let job;
+    try { job = owner.resume(); }
+    catch { job = false; }
+    // Safari may require media.play() itself within the trusted gesture.
+    // Do not select a recorded bed or allow gameplay cues until running.
+    if (gesture && wantsAudio() && context === owner && !canPlay()) scorePlayer.select(selection, true, true);
+    const finish = () => {
+      if (disposed || context !== owner) return false;
+      if (resumeAttempt === attempt) {
+        resumeAttempt = null;
+        if (owner.state !== 'running') scorePlayer.pause();
+      }
+      // Never restore gain from a stale promise: re-read current intent.
+      reconcile();
+      return canPlay();
+    };
+    attempt.promise = Promise.resolve(job).then(finish, finish);
+    return attempt.promise;
+  }
+
+  function reconcile({recover = false, gesture = false, retry = false, allowSuspend = true} = {}) {
+    if (disposed) return Promise.resolve(false);
+    if (context?.state === 'closed') {
+      discardGraph();
+      phase = 'closed';
+    }
+    if (recover && wantsAudio() && !context) setup();
+    const wasRunning = phase === 'running';
+    transition(nextPhase());
+    if (!wantsAudio()) {
+      if (allowSuspend) suspend();
+      return Promise.resolve(false);
+    }
+    if (!context) return Promise.resolve(false);
+    if (gesture) preparing = foley.prepare(context);
+    if (canPlay()) {
+      // A fresh gesture can retry a rejected media.play or bank download
+      // without replacing an already-playing score/bed.
+      if (wasRunning && (gesture || retry)) {
+        scorePlayer.select(selection, true, gesture);
+        bedPlayer.select(bedFor(environment.spot,environment.season));
+      }
+      return Promise.resolve(true);
+    }
+    if (recover) return resume(gesture, retry);
+    return Promise.resolve(false);
+  }
+
+  const onVisibility = () => { reconcile({recover: !page?.hidden, retry: true}); };
+  const onFocus = () => { reconcile({recover: true, retry: true}); };
+  page?.addEventListener?.('visibilitychange', onVisibility);
+  browser?.addEventListener?.('focus', onFocus);
+  browser?.addEventListener?.('pageshow', onFocus);
+
   function tone(frequency, duration = .5, gain = .05, delay = 0, endFrequency = frequency, type = 'sine', pan = 0, bus = interactionBus) {
-    if (!context || !enabled || context.state !== 'running') return;
+    if (!canPlay()) return;
     const start = context.currentTime + delay;
     const oscillator = context.createOscillator();
     const envelope = context.createGain();
@@ -106,11 +287,11 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     oscillator.connect(envelope).connect(panner).connect(bus);
     oscillator.start(start);
     oscillator.stop(start + duration + .04);
-    oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); panner.disconnect(); };
+    track(oscillator, envelope, panner);
   }
 
   function splash(duration = .25, gain = .16, frequency = 550, delay = 0) {
-    if (!context || !enabled || context.state !== 'running') return;
+    if (!canPlay()) return;
     const source = context.createBufferSource();
     source.buffer = noiseBuffer;
     const filter = context.createBiquadFilter();
@@ -124,11 +305,11 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     source.connect(filter).connect(envelope).connect(interactionBus);
     source.start(start, Math.random() * 4);
     source.stop(start + duration + .03);
-    source.onended = () => { source.disconnect(); filter.disconnect(); envelope.disconnect(); };
+    track(source, filter, envelope);
   }
 
   function playCast() {
-    if (!enabled || !context) return;
+    if (!canPlay()) return;
     if (!foley.play('cast',interactionBus,.97,environment.pan*.44)) {
       splash(.32,.16,2100);
       tone(410,.16,.016,.02,160);
@@ -136,45 +317,30 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
   }
   const api = {
     preload(){ if (enabled && typeof window!=='undefined')foley.preload(); },
-    async unlock() {
-      if (!setup()) return false;
-      try {
-        unlocking=true;
-        preparing=foley.prepare(context);
-        const resuming = context.state === 'suspended' ? context.resume() : null;
-        // Invoke media.play within the same trusted action as AudioContext.resume.
-        scorePlayer.select(selection,enabled);
-        if(enabled)bedPlayer.select(bedFor(environment.spot,environment.season));
-        if(resuming)await resuming;
-        master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, .035);
-        return context.state === 'running';
-      } catch { return false; } finally { unlocking=false; }
+    unlock() {
+      if (disposed) return Promise.resolve(false);
+      activated = true;
+      return reconcile({recover: true, gesture: true});
     },
     setEnabled(value) {
+      const changed = enabled !== Boolean(value);
       enabled = Boolean(value);
-      clearTimeout(suspendTimer);
-      if (context) {
-        if (enabled && context.state === 'suspended') context.resume().catch(()=>{});
-        master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, .045);
-        scorePlayer.select(selection,enabled);
-        if (enabled) bedPlayer.select(bedFor(environment.spot,environment.season));
-        else suspendTimer=setTimeout(()=>{if(!enabled && context?.state==='running')context.suspend().catch(()=>{});},240);
-      }
+      if (changed) reconcile({recover: enabled, retry: enabled});
       return enabled;
     },
     setMusic(value) {
       selection=scoreId(value);
-      scorePlayer?.select(selection,enabled);
+      if (canPlay()) scorePlayer.select(selection,true);
     },
     setMusicLevel(value) {
       if (!Object.hasOwn(SCORE_LEVELS,value)) return;
       balance=value;
-      if (musicBus) musicBus.gain.setTargetAtTime(SCORE_LEVELS[value],context.currentTime,.10);
+      if (musicBus && context.state !== 'closed') musicBus.gain.setTargetAtTime(SCORE_LEVELS[value],context.currentTime,.10);
     },
     setVolume(value) {
       if (!Number.isFinite(value)) return;
       volume = Math.max(0, Math.min(1, value));
-      if (context) master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, .1);
+      if (canPlay()) master.gain.setTargetAtTime(volume, context.currentTime, .1);
     },
     setEnvironment(value = {}) {
       if (typeof value.night === 'number') environment.night = Math.max(0, Math.min(1, value.night));
@@ -182,17 +348,33 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       const shoreChanged=(value.spot && value.spot!==environment.spot) || (value.season && value.season!==environment.season);
       if (['willow','pines','moonfall'].includes(value.spot)) environment.spot=value.spot;
       if (value.season)environment.season=value.season;
-      if (shoreChanged && enabled) bedPlayer?.select(bedFor(environment.spot,environment.season));
+      if (shoreChanged && canPlay()) bedPlayer.select(bedFor(environment.spot,environment.season));
       if (Number.isFinite(value.pan))environment.pan=Math.max(-.80,Math.min(.80,value.pan));
       if (typeof value.wind === 'number') environment.wind = Math.max(0, Math.min(1, value.wind));
     },
     event(name,detail={}) {
-      if (!context || !enabled || (context.state!=='running' && !unlocking)) return;
+      if (!canPlay()) {
+        // Preserve at most the first cast from a successful first gesture,
+        // never accumulate cues during a blocked autoplay or interruption.
+        const attempt = resumeAttempt;
+        if (name === 'cast' && !everRunning && phase === 'suspended' && wantsAudio() &&
+          attempt?.gesture && !attempt.castQueued && performance.now()-attempt.started < 90) {
+          attempt.castQueued = true;
+          const epoch = generation;
+          Promise.race([Promise.all([attempt.promise, preparing]),new Promise(done=>setTimeout(done,90))])
+            .then(()=>{
+              if (generation === epoch && wakeSerial === attempt.serial && canPlay() && performance.now()-attempt.started < 150) playCast();
+            });
+        }
+        return;
+      }
       if(name==='cast'){
         if(foley.play('cast',interactionBus,.97,environment.pan*.44))return;
-        // First gesture may be the first cast. Give the local bank one short
-        // attack window, then play the synthesized swish if loading is slow.
-        Promise.race([preparing,new Promise(done=>setTimeout(done,90))]).then(playCast);
+        const epoch = generation, opened = performance.now();
+        // Give the local bank one short attack window; discard it on pause.
+        Promise.race([preparing,new Promise(done=>setTimeout(done,90))]).then(()=>{
+          if (generation === epoch && canPlay() && performance.now()-opened < 150) playCast();
+        });
         return;
       }
       const pan=environment.pan;
@@ -228,9 +410,9 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
         if (!foley.play(name,interactionBus,level,name==='escape'?pan:0)) {
           if (name==='escape') splash(.25,.075,460);
           else if (name==='journal' || name==='tackle') {
-            const opened=performance.now();
+            const opened=performance.now(), epoch=generation;
             preparing?.then(ready=>{
-              if (ready && enabled && context?.state==='running' && performance.now()-opened<300) foley.play(name,interactionBus,level,0);
+              if (ready && generation === epoch && canPlay() && performance.now()-opened<300) foley.play(name,interactionBus,level,0);
             });
           }
         }
@@ -249,8 +431,9 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       else if (name === 'cancel') tone(330,.18,.022,0,220);
     },
     update(time) {
-      if (!Number.isFinite(time) || !context || context.state !== 'running' || !enabled) return;
-      if (time < lastUpdate) nextBird = time + 8;
+      if (!Number.isFinite(time) || !canPlay()) return;
+      if (resetBird || time < lastUpdate) nextBird = time + 8;
+      resetBird = false;
       lastUpdate = time;
       const now = context.currentTime;
       const night = environment.night;
@@ -271,17 +454,20 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       }
     },
     async dispose() {
-      clearTimeout(suspendTimer);
-      scorePlayer?.dispose();
-      bedPlayer?.dispose();
-      for (const source of continuous) { try { source.stop(); source.disconnect(); } catch { /* Already stopped. */ } }
-      continuous.length = 0;
-      if (context) await context.close();
-      context = null;
+      if (disposed) return;
+      disposed = true;
+      phase = 'disposed';
+      page?.removeEventListener?.('visibilitychange', onVisibility);
+      browser?.removeEventListener?.('focus', onFocus);
+      browser?.removeEventListener?.('pageshow', onFocus);
+      const owner = context;
+      if (owner && owner.state !== 'closed') quiesce();
+      discardGraph();
+      if (owner && owner.state !== 'closed') await owner.close();
     },
     get enabled() { return enabled; },
     get volume() { return volume; },
-    get unlocked() { return Boolean(context && context.state === 'running'); },
+    get unlocked() { return canPlay(); },
   };
   return api;
 }
