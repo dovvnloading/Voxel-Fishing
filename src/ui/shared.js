@@ -1,5 +1,5 @@
-const artRoot = (import.meta.env?.BASE_URL ?? './') + 'art/';
-export const artUrl = (group, name) => artRoot + group + '/' + encodeURIComponent(name) + '.webp';
+import { publicAssetUrl } from '../asset-url.js';
+export const artUrl = (group, name) => publicAssetUrl('webp','art',group,encodeURIComponent(name));
 export const icon = (name, cls = '') => `<img class="desk-icon ${cls}" src="${artUrl('icons',name)}" alt="" draggable="false">`;
 export const gearArt = (kind, level) => `<img class="gear-art" src="${artUrl('tackle',kind+'-'+level)}" alt="" draggable="false">`;
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

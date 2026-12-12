@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { publicAssetUrl } from './asset-url.js';
 
 export async function loadWorldSurfaces(renderer) {
   const loader = new THREE.TextureLoader();
@@ -6,7 +7,7 @@ export async function loadWorldSurfaces(renderer) {
   const names = ['cedar', 'cedar-normal', 'schist', 'schist-normal', 'meadow', 'spruce', 'snow'];
   const entries = await Promise.all(names.map(async name => {
     try {
-      const texture = await loader.loadAsync(import.meta.env.BASE_URL + 'art/world/' + name + '.webp');
+      const texture = await loader.loadAsync(publicAssetUrl('webp','art','world',name));
       texture.name = name;
       texture.colorSpace = name.endsWith('-normal') ? THREE.NoColorSpace : THREE.SRGBColorSpace;
       texture.anisotropy = anisotropy;

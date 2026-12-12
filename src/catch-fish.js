@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { fishModelScale } from './water-detail.js';
 import { mouthFromMask } from './tackle-motion.js';
 
-const platesRoot = import.meta.env?.BASE_URL || './';
+import { publicAssetUrl } from './asset-url.js';
 
 // Inflate the illustrated silhouette into a closed body. Distance from the
 // outline gives the flank depth. The thin caudal web and fins stay connected.
@@ -128,7 +128,7 @@ export function createCatchFish(scene) {
     actor.geometry=fallback;material.map=null;material.color.set(fish.color);material.needsUpdate=true;
     length=fishModelScale(fish.length[1]);
     if (!plates.has(current)) {
-      plates.set(current,loader.loadAsync(platesRoot+'art/fish/'+current+'.webp').then(texture=>{
+      plates.set(current,loader.loadAsync(publicAssetUrl('webp','art','fish',current)).then(texture=>{
         texture.colorSpace=THREE.SRGBColorSpace;
         return {texture,geometry:meshFromPlate(texture.image)};
       }).catch(()=>null));
