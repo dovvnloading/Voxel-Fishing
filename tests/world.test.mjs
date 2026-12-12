@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { buildWorld, prepareWorldGeometry } from '../src/world.js';
-import { framingForPlay, SCENE_SPOTS } from '../src/composition.js';
+import { framingForPlay, framingForSpot, SCENE_SPOTS } from '../src/composition.js';
 import { planCastTargets } from '../src/angling.js';
 import { buildTerrain, rand } from '../src/world/terrain.js';
 import { buildDocks } from '../src/world/docks.js';
@@ -16,6 +16,8 @@ import { buildPinehavenRootSites, buildPinehavenRootParts, buildPinehavenRockSit
 import { CONIFER_VARIANTS } from '../src/forest.js';
 import { treeCrownVariation } from '../src/broadleaf.js';
 import { selectFoliageLOD } from '../src/landscape.js';
+import { buildMoonfallLayout, MOONFALL_CLEARANCE, MOONFALL_AMBER_BATCH,
+  MOONFALL_LIGHT, MOONFALL_AMBER_RGB, MOONFALL_ISLET } from '../src/world/moonfall.js';
 
 // WP-3.8 adds precisely eight weathered cedar ends and two repair nails to the
 // existing material batches. No other dock counts or bounds are exempted.
@@ -30,10 +32,46 @@ const pinehavenAdditions=new Map([
   ['Landscape / stoneDark',{count:6,triangles:120}]
 ]);
 
-function originalBatch(b){
+// WP-3.10: eight chipped rock instances, seven metal pieces and one
+// amber box. The existing five dock/cabin lanterns are unchanged.
+const moonfallAdditions=new Map([
+  ['Landscape / stone',{count:5,triangles:100}],
+  ['Landscape / stoneDark',{count:3,triangles:60}],
+  ['Landscape / metal',{count:7,triangles:84}]
+]);
+
+function partMatrix(part){
+  const dummy=new THREE.Object3D();
+  dummy.position.set(part.x,part.y,part.z);dummy.scale.set(part.sx,part.sy,part.sz);
+  dummy.rotation.set(0,part.yaw,part.tilt,'YXZ');dummy.updateMatrix();
+  return dummy.matrix;
+}
+function matchesMatrix(actual,wanted){
+  return actual.elements.every((v,i)=>Math.abs(v-wanted.elements[i])<1e-5);
+}
+
+function originalMetalBounds(world){
+  // Only the seven known distant housing rows can change the bounds of
+  // the shared metal batch. Recompute the original geometry's real bounds.
+  const mesh=world.group.getObjectByName('Landscape / metal');
+  const removed=buildMoonfallLayout().housing.map(partMatrix);
+  const seen=new Set(),matrix=new THREE.Matrix4(),box=new THREE.Box3();
+  mesh.geometry.computeBoundingBox();
+  for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,matrix);
+    const j=removed.findIndex(m=>matchesMatrix(matrix,m));
+    if(j>=0){assert.ok(!seen.has(j),'unique Moonfall housing row');seen.add(j);continue;}
+    box.union(mesh.geometry.boundingBox.clone().applyMatrix4(matrix));
+  }
+  assert.equal(seen.size,7);
+  return bounds(box.applyMatrix4(mesh.matrixWorld));
+}
+function originalBatch(b,world){
   const extra=dockAdditions.get(b.key)||0;
-  const pine=pinehavenAdditions.get(b.key);
-  return {...b,count:b.count-extra-(pine?.count||0),triangles:b.triangles-12*extra-(pine?.triangles||0)};
+  const pine=pinehavenAdditions.get(b.key),moon=moonfallAdditions.get(b.key);
+  return {...b,bounds:b.key==='Landscape / metal'?originalMetalBounds(world):b.bounds,
+    count:b.count-extra-(pine?.count||0)-(moon?.count||0),
+    triangles:b.triangles-12*extra-(pine?.triangles||0)-(moon?.triangles||0)};
 }
 function willowTriangles(mesh){
   if(!mesh.isInstancedMesh)return 0;
@@ -42,6 +80,10 @@ function willowTriangles(mesh){
 
 function pinehavenTriangles(mesh){
   return mesh.isInstancedMesh?(pinehavenAdditions.get(mesh.name)?.triangles||0):0;
+}
+function moonfallTriangles(mesh){
+  if(!mesh.isInstancedMesh)return 0;
+  return mesh.name===MOONFALL_AMBER_BATCH?meshTriangles(mesh):(moonfallAdditions.get(mesh.name)?.triangles||0);
 }
 
 // Capture geometry at the authored play framing, without WebGL or shadow passes.
@@ -118,12 +160,12 @@ function captureWorldGeometry(){
       const frustum=new THREE.Frustum().setFromProjectionMatrix(
         new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       const viewBounds=new THREE.Box3(),worldBounds=new THREE.Box3(),batchKeys=[];
-      let triangles=0,worldTriangles=0,willowTotal=0,willowVisible=0,pinehavenTotal=0,pinehavenVisible=0;
+      let triangles=0,worldTriangles=0,willowTotal=0,willowVisible=0,pinehavenTotal=0,pinehavenVisible=0,moonfallTotal=0;
       world.group.traverseVisible(mesh=>{
         if(!mesh.isMesh)return;
         const box=meshBounds(mesh),count=meshTriangles(mesh);
         worldBounds.union(box);
-        worldTriangles+=count;willowTotal+=willowTriangles(mesh);pinehavenTotal+=pinehavenTriangles(mesh);
+        worldTriangles+=count;willowTotal+=willowTriangles(mesh);pinehavenTotal+=pinehavenTriangles(mesh);moonfallTotal+=moonfallTriangles(mesh);
         if(mesh.frustumCulled){
           if(mesh.isInstancedMesh)mesh.computeBoundingSphere();
           else mesh.geometry.computeBoundingSphere();
@@ -134,12 +176,12 @@ function captureWorldGeometry(){
         if(mesh.isInstancedMesh&&mesh.name)batchKeys.push(mesh.name);
       });
       spots[season+'/'+spot.id]={
-        triangles,worldTriangles,willowTotal,willowVisible,pinehavenTotal,pinehavenVisible,batchKeys,activeCrowns,expectedFar,viewBounds:bounds(viewBounds),worldBounds:bounds(worldBounds),
+        triangles,worldTriangles,willowTotal,willowVisible,pinehavenTotal,pinehavenVisible,moonfallTotal,batchKeys,activeCrowns,expectedFar,viewBounds:bounds(viewBounds),worldBounds:bounds(worldBounds),
         playerBounds:bounds(new THREE.Box3().setFromObject(world.player))
       };
     }
   }
-  return {batches,structures,spots};
+  return {batches,structures,spots,world};
 }
 
 // Recorded on main at 975dbdd77dd68106d5d302a1799617aa3cdda4ac, after PR #15 and before WP-1.3.
@@ -162,17 +204,21 @@ function crownCounts(batches){
   return [...totals.entries()].sort(([a],[b])=>a.localeCompare(b));
 }
 
-test('world geometry retains the baseline outside crowns and the explicit Willow and Pinehaven additions',()=>{
+test('world geometry retains the baseline outside crowns and the explicit local identity additions',()=>{
   const actual=captureWorldGeometry();
   assert.deepEqual(actual.structures,expected.structures);
   const reeds=actual.batches.filter(b=>b.key===WILLOW_REED_BATCH);
   assert.equal(reeds.length,1);
   assert.equal(reeds[0].count,willowSiteCount*willowPartsPerSite.summer);
   assert.equal(reeds[0].triangles,12*reeds[0].count);
-  // Leave the PR #15 fixture intact. Subtract only the known Willow dock
-  // and Pinehaven root/stone additions, retaining original bounds exactly.
-  assert.deepEqual(actual.batches.filter(b=>!isCrown(b.key)&&b.key!==WILLOW_REED_BATCH).map(originalBatch),
-    expected.batches.filter(b=>!isCrown(b.key)));
+  const amber=actual.batches.filter(b=>b.key===MOONFALL_AMBER_BATCH);
+  assert.equal(amber.length,1);
+  assert.equal(amber[0].count,1);
+  assert.equal(amber[0].triangles,12);
+  // Leave the fixture intact. Subtract only the exact additions; the
+  // original lantern batch and every unaffected bound/count stay strict.
+  assert.deepEqual(actual.batches.filter(b=>!isCrown(b.key)&&b.key!==WILLOW_REED_BATCH&&b.key!==MOONFALL_AMBER_BATCH)
+    .map(b=>originalBatch(b,actual.world)),expected.batches.filter(b=>!isCrown(b.key)));
   assert.deepEqual(crownCounts(actual.batches),crownCounts(expected.batches));
   assert.deepEqual(Object.keys(actual.spots),Object.keys(expected.spots));
   for(const [key,view] of Object.entries(actual.spots)){
@@ -192,14 +238,18 @@ test('world geometry retains the baseline outside crowns and the explicit Willow
     assert.ok(view.willowVisible<=view.willowTotal,key);
     assert.equal(view.pinehavenTotal,576,key);
     assert.ok(view.pinehavenVisible<=view.pinehavenTotal,key);
-    assert.equal(view.worldTriangles-view.willowTotal-view.pinehavenTotal,baseline.worldTriangles-merged*(64-36),key);
+    assert.equal(view.moonfallTotal,256,key);
+    assert.ok(view.moonfallTotal<=576,'same local triangle allowance as Pinehaven');
+    assert.equal(view.worldTriangles-view.willowTotal-view.pinehavenTotal-view.moonfallTotal,
+      baseline.worldTriangles-merged*(64-36),key);
     assert.ok(view.triangles<=baseline.triangles,key);
-    assert.deepEqual(view.batchKeys.filter(k=>!isCrown(k)&&k!==WILLOW_REED_BATCH),
+    assert.deepEqual(view.batchKeys.filter(k=>!isCrown(k)&&k!==WILLOW_REED_BATCH&&k!==MOONFALL_AMBER_BATCH),
       baseline.batchKeys.filter(k=>!isCrown(k)),key);
     assert.deepEqual(view.playerBounds,baseline.playerBounds,key);
     assert.deepEqual(view.worldBounds,baseline.worldBounds,key);
     assert.deepEqual(view.viewBounds,baseline.viewBounds,key);
   }
+  assertMoonfallWorld(actual.world);
 });
 
 function segmentDistance(x,z,a,b){
@@ -595,3 +645,193 @@ test('Pinehaven root fans attach to planted conifers and fractured rocks hug exp
     }
   }
 });
+
+
+test('Moonfall ledges are deterministic, attached to the offshore islet and outside all cast envelopes',()=>{
+  const group=new THREE.Group(),entries=[];
+  const {groundHeight}=buildTerrain(group,(...args)=>entries.push(args),{},'summer');
+  const layout=buildMoonfallLayout(),{rocks,housing,amber}=layout;
+  assert.deepEqual(layout,buildMoonfallLayout());
+  assert.equal(rocks.length,8);assert.equal(housing.length,7);
+  assert.equal(rocks.filter(p=>p.key==='stone').length,5);
+  assert.equal(rocks.filter(p=>p.key==='stoneDark').length,3);
+  const args=p=>[p.key,p.x,p.y,p.z,p.sx,p.sy,p.sz,p.tone,p.yaw,p.tilt];
+  assert.deepEqual(entries.slice(-18-15,-18),[...rocks,...housing].map(args));
+  const [footing,middle,crown]=rocks,tie=rocks.find(p=>p.role==='bank tie');
+  const spot=SCENE_SPOTS.find(s=>s.id==='moonfall'),targets=planCastTargets(spot,groundHeight);
+  assert.ok(targets.near&&targets.mid&&targets.far);
+  const frame=framingForPlay(spot,reviewWidth,reviewHeight);
+  const toward=new THREE.Vector2(frame.position[0]-MOONFALL_ISLET.x,frame.position[2]-MOONFALL_ISLET.z).normalize();
+  const outward=p=>new THREE.Vector2(p.x-MOONFALL_ISLET.x,p.z-MOONFALL_ISLET.z).dot(toward);
+  assert.ok(groundHeight(MOONFALL_ISLET.x,MOONFALL_ISLET.z)>0);
+  assert.ok(groundHeight(tie.x,tie.z)>0,'formation ties into actual land');
+  assert.ok(groundHeight(footing.x,footing.z)<0,'outer footing in the shallows');
+  assert.ok(footing.y-footing.sy/2<0,'footing partly submerged');
+  assert.ok(Math.hypot(footing.x-tie.x,footing.z-tie.z)<.58*(footing.sz+tie.sz),'continuous attachment');
+  assert.ok(footing.sx>=14&&middle.sx>=10&&crown.sx>=7);
+  assert.ok(footing.sx>middle.sx&&middle.sx>crown.sx);
+  assert.ok(footing.sz>middle.sz&&middle.sz>crown.sz);
+  assert.ok(middle.y-footing.y>=1.8&&crown.y-middle.y>=1.8);
+  assert.ok(outward(footing)>outward(middle)&&outward(middle)>outward(crown)&&outward(crown)>outward(tie));
+  assert.ok(footing.y+footing.sy/2>middle.y-middle.sy/2);
+  assert.ok(middle.y+middle.sy/2>crown.y-crown.sy/2);
+  assert.ok(middle.tone-footing.tone>.4&&crown.tone-footing.tone>.5);
+  assert.ok(outward(amber)>outward(crown)&&outward(amber)-outward(crown)<crown.sz*.4);
+  assert.ok(amber.y>crown.y+crown.sy/2);
+  assert.ok(Math.hypot(amber.x-spot.position.x,amber.z-spot.position.z)>50,'across the lake, not behind the dock');
+
+  const sightlines=SCENE_SPOTS.flatMap(s=>Object.values(planCastTargets(s,groundHeight)).flatMap(target=>{
+    const f=framingForPlay(s,reviewWidth,reviewHeight,target),[x,,z]=f.position;
+    return [[{x,z},s.position],[{x,z},target]];
+  }));
+  const corridors=[...castCorridors(groundHeight),...sightlines],corner=new THREE.Vector3();
+  for(const p of [...rocks,...housing,amber]){
+    const matrix=partMatrix(p),extent=p.key.startsWith('stone')?.75:.5;
+    // A conservative enclosing horizontal circle clears even manual casts.
+    const radius=extent*Math.hypot(p.sx,p.sz);
+    for(const s of SCENE_SPOTS)
+      assert.ok(Math.hypot(p.x-s.position.x,p.z-s.position.z)-radius>26,p.role+' manual cast reach');
+    for(const x of [-extent,extent])for(const y of [-extent,extent])for(const z of [-extent,extent]){
+      corner.set(x,y,z).applyMatrix4(matrix);
+      for(const [a,b] of corridors)
+        assert.ok(segmentDistance(corner.x,corner.z,a,b)>MOONFALL_CLEARANCE,p.role);
+      assert.ok(corner.x<34.3-MOONFALL_CLEARANCE||corner.x>45.7+MOONFALL_CLEARANCE||
+        Math.abs(corner.z+40)>1.55+MOONFALL_CLEARANCE,'clear dock and access: '+p.role);
+    }
+  }
+});
+
+// Use the actual uploaded geometry and first-hit rays, not just the
+// bounding box of a batch that might be behind the dock or a tree.
+// Test both review captures: the default play canvas with the right desk,
+// and the full-screen scenic camera used for the un-suffixed PNG.
+function assertMoonfallWorld(world){
+  const {rocks,housing,amber}=buildMoonfallLayout();
+  const spot=SCENE_SPOTS.find(s=>s.id==='moonfall'),targets=planCastTargets(spot,world.groundHeight);
+  assert.ok(targets.near&&targets.mid&&targets.far);
+  const matrix=new THREE.Matrix4(),corner=new THREE.Vector3(),color=new THREE.Color();
+  function instance(p,mesh){
+    const wanted=partMatrix(p),indices=[];
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,matrix);
+      if(matchesMatrix(matrix,wanted))indices.push(i);
+    }
+    assert.equal(indices.length,1,'exact authored instance: '+p.role);
+    mesh.getMatrixAt(indices[0],matrix);
+    if(mesh.instanceColor){
+      mesh.getColorAt(indices[0],color);
+      assert.deepEqual(color.toArray(),[p.tone,p.tone,p.tone].map(Math.fround));
+    }
+    return {mesh,index:indices[0],matrix:matrix.clone(),role:p.role};
+  }
+  const parts=rocks.map(p=>instance(p,world.group.getObjectByName('Landscape / '+p.key)));
+  const frames=housing.map(p=>instance(p,world.group.getObjectByName('Landscape / metal')));
+  const cores=[],lights=[];
+  world.group.traverse(o=>{
+    if(o.name===MOONFALL_AMBER_BATCH)cores.push(o);
+    if(o.isLight&&Math.hypot(o.position.x-MOONFALL_ISLET.x,o.position.z-MOONFALL_ISLET.z)<20)lights.push(o);
+  });
+  assert.equal(cores.length,1);assert.equal(lights.length,1);
+  const [core]=cores,[light]=lights;
+  assert.equal(core.count,1);assert.equal(meshTriangles(core),12);
+  const luminous=instance(amber,core);
+
+  // The original nearby glass must still be present, at its original
+  // transform and in the original material (no extra point light there).
+  const old=world.group.getObjectByName('Landscape / lantern');
+  assert.equal(old.count,5);
+  instance({role:'original Moonfall dock glass',x:34.3,y:2.6,z:-38.5,
+    sx:.31,sy:.53,sz:.31,tone:1,yaw:0,tilt:0},old);
+  assert.equal(world.lanternPositions.length,5);
+  assert.ok(world.lanternPositions.some(p=>p.distanceTo(new THREE.Vector3(34.3,2.6,-38.5))<1e-5));
+  assert.equal(world.lanterns.length,2);
+
+  for(const [season,hour] of [['autumn',12],['spring',23]]){
+    world.movePlayer('moonfall');
+    world.update(0,0,lightingAt(hour,season));
+    world.group.updateMatrixWorld(true);
+    const visibleMeshes=[];
+    world.group.traverseVisible(o=>{if(o.isMesh&&(!o.isInstancedMesh||o.count))visibleMeshes.push(o);});
+    for(const scenic of [false,true]){
+      const width=scenic?1440:reviewWidth,height=reviewHeight;
+      const frame=scenic?framingForSpot(spot,width,height):framingForPlay(spot,width,height,targets.mid);
+      const camera=new THREE.PerspectiveCamera(frame.fov,width/height,1,1000);
+      camera.position.fromArray(frame.position);camera.lookAt(...frame.target);camera.updateMatrixWorld(true);
+      const label=season+'/'+(scenic?'scenic':'play');
+      function footprint(part){
+        const {mesh,matrix}=part,screen=new THREE.Box2(),positions=mesh.geometry.attributes.position;
+        for(let i=0;i<positions.count;i++)
+          expandScreenBounds(screen,corner.fromBufferAttribute(positions,i).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld),camera);
+        return screen;
+      }
+      function assertHudSafe(screen,minWidth,minHeight){
+        const left=(screen.min.x+1)*width/2,right=(screen.max.x+1)*width/2;
+        const top=(1-screen.max.y)*height/2,bottom=(1-screen.min.y)*height/2;
+        // Pixel coordinates on the real 1440x810 page: desk starts at
+        // x=1152 in play, not x=1440. Demand a generous interior margin.
+        assert.ok(left>=24&&right<=width-24&&top>=20&&bottom<=height-20,label+' clipped or in HUD');
+        assert.ok(right-left>=minWidth&&bottom-top>=minHeight,label+' insufficient footprint');
+        if(!scenic)assert.ok(right<1152-24,label+' overlaps right HUD');
+      }
+      const ledges=new THREE.Box2(),tiers=[];
+      for(const [i,p] of parts.entries()){
+        const screen=footprint(p);ledges.union(screen);
+        if(i<3)tiers.push(screen);
+      }
+      assertHudSafe(ledges,scenic?75:105,scenic?40:60);
+      assert.ok(ledges.max.x<-.20,label+' across-water left composition');
+      for(let i=0;i<tiers.length;i++){
+        assertHudSafe(tiers[i],scenic?30:45,scenic?13:20);
+        if(i)assert.ok((tiers[i].max.y-tiers[i-1].max.y)*height/2>=(scenic?9:14),label+' separated tread heights');
+      }
+      for(const p of frames)assertHudSafe(footprint(p),0,0);
+      const screen=footprint(luminous);
+      assertHudSafe(screen,scenic?6:10,scenic?6:9);
+      assert.ok(screen.min.y>tiers[2].max.y-.035,label+' visible above crown');
+      const player=new THREE.Vector3(spot.position.x,2.2,spot.position.z).project(camera);
+      const target=new THREE.Vector3(targets.mid.x,.3,targets.mid.z).project(camera);
+      if(!scenic)assert.ok(screen.max.x<Math.min(player.x,target.x)-.12,'amber clear of angler and float');
+
+      const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+      function visibleSamples(part,box,columns,rows){
+        let count=0;
+        for(let i=0;i<columns;i++)for(let j=0;j<rows;j++){
+          ndc.set(box.min.x+(box.max.x-box.min.x)*(i+.5)/columns,
+            box.min.y+(box.max.y-box.min.y)*(j+.5)/rows);
+          ray.setFromCamera(ndc,camera);
+          const hit=ray.intersectObjects(visibleMeshes,false)[0];
+          if(hit?.object===part.mesh&&hit.instanceId===part.index&&hit.point.y>.04)count++;
+        }
+        return count;
+      }
+      // Each main shelf has exposed above-water pixels; the light centre
+      // must actually be the first surface hit (not hidden by a crown).
+      for(let i=0;i<3;i++)
+        assert.ok(visibleSamples(parts[i],tiers[i],5,5)>=3,label+' occluded tier '+parts[i].role);
+      assert.equal(visibleSamples(luminous,screen,1,1),1,label+' occluded beacon centre');
+      assert.ok(visibleSamples(luminous,screen,3,3)>=4,label+' occluded glass face');
+    }
+  }
+
+  assert.equal(light.name,MOONFALL_LIGHT);assert.ok(light.isPointLight&&!light.castShadow);
+  assert.deepEqual(light.position.toArray(),[amber.x,amber.y,amber.z]);
+  assert.equal(light.distance,3.5);assert.equal(light.decay,2);
+  assert.ok(light.position.y-light.distance>1,'light cutoff never reaches water');
+  assert.ok(!world.lanterns.includes(light),'no shared night boost');
+  const material=core.material;
+  assert.ok(material.isMeshBasicMaterial&&material.toneMapped&&!material.transparent);
+  assert.equal(material.opacity,1);assert.equal(material.blending,THREE.NormalBlending);
+  assert.ok(!core.castShadow&&!core.receiveShadow);
+  for(const season of ['spring','summer','autumn','winter']){
+    for(const hour of [12,17.5,19.5,23,0]){
+      world.update(7,.016,lightingAt(hour,season));
+      assert.equal(core.material,material);
+      assert.deepEqual(material.color.toArray(),MOONFALL_AMBER_RGB);
+      const [r,g,b]=material.color.toArray(),luma=.2126*r+.7152*g+.0722*b;
+      assert.ok(r>=.28&&r<=.30&&r>4*g&&g>4*b);
+      assert.ok(luma>=.10&&luma<.11,'readable but capped linear radiance');
+      assert.equal(light.intensity,1.4,'no night boost or flicker');
+      if(hour===23)assert.equal(old.material.emissiveIntensity,3.8,'dock glow unchanged');
+    }
+  }
+}

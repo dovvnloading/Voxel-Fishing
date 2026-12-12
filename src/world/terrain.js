@@ -3,6 +3,7 @@ import { createBankMesh } from '../bank.js';
 import { registerShadowBoxes, tagShadowBoxes } from './shadow-casters.js';
 import { createWillowReeds } from './willow-reeds.js';
 import { buildPinehavenRockSites, buildPinehavenRockParts, emitPinehavenParts } from './pinehaven.js';
+import { buildMoonfallLayout, emitMoonfallParts, createMoonfallBeacon } from './moonfall.js';
 
 export const rand = (x, z = 0, salt = 0) => {
   const n = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453123;
@@ -102,6 +103,9 @@ export function buildTerrain(group,box,surfaces,initialSeason,waterline) {
         .90+rand(x+i,z,426)*.32,rand(x,z+i,425)*2.2);
     }
   }
+  const moonfall=buildMoonfallLayout();
+  emitMoonfallParts(box,moonfall);
+  createMoonfallBeacon(group,moonfall);
   const pinehaven=buildPinehavenRockSites(bankCells,bankStep);
   emitPinehavenParts(box,buildPinehavenRockParts(pinehaven,groundHeight));
   const bank=createBankMesh(group,bankCells,bankStep,-124,-112,surfaces,initialSeason,waterline);
