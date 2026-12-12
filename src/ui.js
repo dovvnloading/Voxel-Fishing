@@ -78,7 +78,7 @@ export function createUI(callbacks = {}) {
           <div class="progress-track stamina-track" role="meter" aria-label="Fish stamina remaining" aria-valuemin="0" aria-valuemax="100" id="stamina-meter"><div class="progress-fill" id="stamina-fill"></div></div>
           <div class="fight-footer"><span id="hook-status">Hook secure</span><span id="strain-status">Line stable</span></div>
         </div>
-        <button class="action-button" id="action-button" aria-label="Cast line">${icon('cast')}<span id="action-label">Cast line</span><span class="key-hint" aria-hidden="true">SPACE</span></button>
+        <button type="button" class="action-button" id="action-button" aria-label="Cast line">${icon('cast')}<span id="action-label">Cast line</span><span class="key-hint" aria-hidden="true">SPACE</span></button>
         <button type="button" class="cancel-cast" id="cancel-cast" data-action="cancel-cast" hidden>Retrieve line · Esc</button>
       </section>
       <section class="catch-card" id="catch-card" aria-label="Your catch"></section>
