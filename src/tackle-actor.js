@@ -1,5 +1,36 @@
 import * as THREE from 'three';
 
+const castEase=p=>p*p*(3-2*p);
+
+/** Cast-only pitch (radians) and rod flex, relative to the rest pose.
+ * Progress is elapsed cast time / CAST_DURATION (from fishing.js), not visual
+ * time or a frame accumulator. Smoothstep joins keep both offsets continuous.
+ * The forward swing crosses the existing release at .23s. */
+export function castPoseEnvelope(progress,reducedMotion=false){
+  if(!Number.isFinite(progress)||progress<=0||progress>=1)return {pitch:0,bend:0};
+  if(reducedMotion){
+    // A short, gentle forward nod around release instead of a full swing.
+    if(progress<=.16||progress>=.36)return {pitch:0,bend:0};
+    const f=progress<.23?castEase((progress-.16)/.07):1-castEase((progress-.23)/.13);
+    return {pitch:-.07*f,bend:.025*f};
+  }
+  if(progress<.12){
+    // Anticipation: raise the rod back before the float leaves the tip.
+    return {pitch:.90*castEase(progress/.12),bend:0};
+  }
+  if(progress<.28){
+    // Release: swing forward and load the rod.
+    const f=castEase((progress-.12)/.16);
+    return {pitch:.90*(1-f)-.48*f,bend:.38*f};
+  }
+  if(progress<.90){
+    // Follow-through and recovery, complete before the landing transition.
+    const f=1-castEase((progress-.28)/.62);
+    return {pitch:-.48*f,bend:.38*f};
+  }
+  return {pitch:0,bend:0};
+}
+
 /** A single reusable leader and lure assembly. The opaque lake naturally
  * occludes submerged hardware; nothing is painted through the shoreline. */
 export function createTackleActor(scene){

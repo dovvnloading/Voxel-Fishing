@@ -1,4 +1,6 @@
 /** Pure presentation math for anatomy, rig leaders and float cues. */
+import { CAST_DURATION } from './fishing.js';
+
 const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
 /** Anatomical visual styles, independent of combat archetypes. */
 const style=(cadence,sweep,lift,roll,pitch)=>Object.freeze({cadence,sweep,lift,roll,pitch});
@@ -44,7 +46,7 @@ const rigLeaders=Object.freeze({
  * wait. The leader always attaches to the actual float, not a second target. */
 export function looseLeader(rig,phase,phaseTime,t,reducedMotion=false){
   const spec=rigLeaders[rig]??rigLeaders.float,motion=reducedMotion?.35:1;
-  const flight=clamp(phaseTime/1.05);
+  const flight=clamp(phaseTime/CAST_DURATION);
   // The leader sweeps back on the cast and folds into the float at splashdown,
   // then settles from that same length: no frame jump at the phase boundary.
   const settling=phase==='casting'?1-flight**3:phase==='waiting'?clamp(phaseTime/spec.settle):1;
