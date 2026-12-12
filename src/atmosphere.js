@@ -21,7 +21,7 @@ export const AERIAL_PERSPECTIVE = `
 const palette = {
   dawn: { zenith: '#3f679d', horizon: '#f6b49c', fog: '#718da8', sun: '#ffbd89', water: '#215d65' },
   day: { zenith: '#337caf', horizon: '#c1e2e4', fog: '#789eac', sun: '#fff1ce', water: '#176d78' },
-  golden: { zenith: '#286b9d', horizon: '#f5ad6e', fog: '#66869c', sun: '#ffc17b', water: '#205f6b' },
+  golden: { zenith: '#275796', horizon: '#ff9578', fog: '#797095', sun: '#ffb467', water: '#087e82' },
   night: { zenith: '#09192f', horizon: '#294b69', fog: '#213f59', sun: '#a9c7ff', water: '#102e47' },
 };
 
@@ -39,7 +39,13 @@ export function lightingAt(hour, season = 'summer') {
   const p = {};
   for (const key of Object.keys(palette.day)) p[key] = color(palette[a][key]).lerp(color(palette[b][key]), f);
   const angle = ((hour - 6) / 12) * Math.PI;
-  const solarDirection = new THREE.Vector3(-Math.cos(angle) * 0.6 - 0.8, Math.max(0.12, Math.sin(angle)), -0.7).normalize();
+  // The sun sets over the saddle between Slate and the Glacial Divide.
+  const bearing=-.835-.56*Math.cos(angle);
+  // Slow the descent over the pass, then continue below the horizon.
+  // This lets a whole cast play out before the disc slips behind the ridge.
+  const sunset=smooth(15.5,17.45,hour)*(1-smooth(18.35,19.65,hour));
+  const elevation=THREE.MathUtils.lerp(Math.max(-.2,.104+.75*Math.sin(angle)),.206+.026*(17.5-hour),sunset);
+  const solarDirection=new THREE.Vector3(Math.sin(bearing),elevation,-Math.cos(bearing)).normalize();
   const moonDirection = new THREE.Vector3(-.48, .30, -.94).normalize();
   const sunDirection = solarDirection.clone().lerp(moonDirection, smooth(.15, .88, night)).normalize();
   const twilight = Math.max(
@@ -98,7 +104,7 @@ export function createAtmosphere(scene) {
   sun.target.position.set(0, 0, -20);
   scene.add(sun, sun.target);
   const fill = new THREE.DirectionalLight('#ffd7a1', 1.0);
-  fill.position.set(-65, 75, 65);
+  fill.position.set(78, 48, 30);
   scene.add(fill);
 
   const fireflyCount = 90;
@@ -180,15 +186,18 @@ export function createAtmosphere(scene) {
       uniforms.uSolarDirection.value.copy(env.solarDirection);
       uniforms.uMoonDirection.value.copy(env.moonDirection);
       uniforms.uTwilight.value=env.twilight;
-      sun.color.copy(env.sun); sun.intensity=.28+env.daylight*2.2;
-      sun.position.copy(env.sunDirection).multiplyScalar(130).add(sun.target.position);
+      sun.color.copy(env.sun); sun.intensity=.28+env.daylight*(3.6+env.twilight*5.7);
+      // Lift the grazing key above the surrounding bank to light the pier.
+      sun.position.copy(env.sunDirection);
+      sun.position.y=Math.max(.34,sun.position.y);
+      sun.position.normalize().multiplyScalar(130).add(sun.target.position);
       ambient.color.copy(env.zenith).lerp(color('#c8e4f5'),.63);
-      ambient.groundColor.set(env.season==='winter'?(env.night>.5?'#576f88':'#b9c8d7'):(env.night>.5?'#263b4a':'#3c5244')); ambient.intensity=.86+env.daylight*.82;
-      fill.color.copy(env.sun).lerp(color('#d5e7ff'),.42);fill.intensity=.46+env.daylight*(1.32+env.twilight*.48);
+      ambient.groundColor.set(env.season==='winter'?(env.night>.5?'#576f88':'#b9c8d7'):(env.night>.5?'#263b4a':'#3c5244')); ambient.intensity=.86+env.daylight*.72;
+      fill.color.copy(env.sun).lerp(color('#d5e7ff'),.42);fill.intensity=.46+env.daylight*(1.44-env.twilight*.47);
       scene.fog.color.copy(env.fog);
       scene.fog.density = env.airDensity;
       uniforms.uAirColor.value.copy(env.fog);
-      const fireflyOpacity=env.night*(env.season==='winter'?0:.92);
+      const fireflyOpacity=Math.max(env.night,env.twilight*.63)*(env.season==='winter'?0:.92);
       fireflies.material.uniforms.uOpacity.value=fireflyOpacity;
       fireflies.visible=fireflyOpacity>.01;
       for(let i=0;i<fireflyCount;i++){

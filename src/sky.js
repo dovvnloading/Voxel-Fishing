@@ -59,7 +59,7 @@ export const SKY_FRAGMENT = `
   vec3 auroraRibbon(float az,float y,float offset){
     float phase=az*2.5+offset*7.;
     // A low, shallow curtain above the northern ridge, not a zenith wash.
-    float base=.265+offset+sin(phase+uTime*.014)*.018
+    float base=.294+offset+sin(phase+uTime*.014)*.018
               +sin(az*6.8+offset*18.-uTime*.012)*.009;
     float h=y-base;
     float edge=smoothstep(-.014,.006,h);
@@ -70,7 +70,7 @@ export const SKY_FRAGMENT = `
     float striation=pow(fold,1.5);
     if(uQuality>.5)striation=mix(striation,pow(valueNoise(vec2(flow*148.,offset*46.+uTime*.022)),2.),.21);
     // Both ribbons share a finite azimuth envelope, including on low quality.
-    float arcs=1.-smoothstep(uAuroraHalfWidth*.5,uAuroraHalfWidth,abs(az+.74));
+    float arcs=1.-smoothstep(uAuroraHalfWidth*.5,uAuroraHalfWidth,abs(az+.7));
     float top=1.-smoothstep(uAuroraHeight*.30,uAuroraHeight,h);
     float hem=exp(-abs(h)*100.)*.14;
     vec3 tint=mix(vec3(.025,.54,.26),vec3(.26,.16,.48),smoothstep(.012,uAuroraHeight*.8,h));
@@ -79,11 +79,15 @@ export const SKY_FRAGMENT = `
   void main(){
     vec3 d=normalize(vSkyWorld-cameraPosition);
     float y=d.y;
-    float altitude=pow(smoothstep(-.065,.30,y),.66);
+    float altitude=pow(smoothstep(-.02,.375,y),.86);
     float solar=max(dot(d,uSolarDirection),0.);
     float lunar=max(dot(d,uMoonDirection),0.);
     float night=uNight*uNight;
     vec3 col=mix(uHorizon,uZenith,altitude);
+    float sunset=uTwilight*(1.-night);
+    vec3 dusk=mix(vec3(1.48,.435,.19),vec3(.32,.208,.338),smoothstep(.06,.248,y));
+    dusk=mix(dusk,vec3(.026,.096,.31),smoothstep(.192,.323,y));
+    col=mix(col,dusk,sunset);
     // Deep zenith, luminous horizon, no global saturation filter.
     col*=1.-smoothstep(.08,.62,y)*(.13+.09*night);
 
@@ -94,7 +98,9 @@ export const SKY_FRAGMENT = `
     col+=vec3(.34,.115,.026)*warm*.66;
     col=mix(col,col+vec3(.095,.036,.065)*horizon,uTwilight*(1.-solar)*.52);
     float solarDisc=smoothstep(.99978,.99986,solar);
-    col+=uSun*solarDisc*2.8*uDaylight;
+    float aureole=pow(solar,24.)*.25+pow(solar,140.)*.53+pow(solar,840.)*.98+pow(solar,3300.)*.85;
+    col+=vec3(1.81,.32,.017)*aureole*sunset;
+    col+=vec3(6.,5.,2.1)*solarDisc*uDaylight;
 
     // Stable, antialiased stars and a restrained diffuse galactic band.
     if(uNight>.015 && y>-.025){
@@ -110,7 +116,7 @@ export const SKY_FRAGMENT = `
         vec3 aurora=auroraRibbon(az,y,0.);
         if(uQuality>.1)aurora=mix(aurora,auroraRibbon(az,y,.027),.28);
         float curtainGap=smoothstep(.22,.71,valueNoise(vec2(az*3.7+4.,.6)));
-        col+=aurora*uAuroraIntensity*(.55+.45*curtainGap);
+        col+=aurora*uAuroraIntensity*4.7*(.21+.79*curtainGap);
       }
 
       // The visible moon uses exactly the same direction as the night light.
@@ -143,11 +149,12 @@ export const SKY_FRAGMENT = `
         ice=mix(ice,vec3(.065,.11,.17),night);
         col=mix(col,ice,veil*.34*(1.-night*.69));
       }
-      vec2 q=d.xz/(max(y,0.)+.155)*vec2(2.6,4.65);
+      vec2 cloudPlane=d.xz/(max(y,0.)+.155);
+      vec2 q=vec2(dot(cloudPlane,vec2(3.55,-1.45)),dot(cloudPlane,vec2(3.1,8.9)));
       q+=vec2(uTime*.0030,uTime*.0011);
       float density=cloudDensity(q);
       // Convert density to optical depth instead of painting a flat mask.
-      float coverage=smoothstep(.53,.76,density);
+      float coverage=smoothstep(.565,.669,density);
       float optical=1.-exp(-coverage*1.27);
       float cloud=optical*cloudHorizon*(1.-smoothstep(.68,.97,y));
       if(cloud>.002){
@@ -162,7 +169,9 @@ export const SKY_FRAGMENT = `
         vec3 cloudColor=mix(shade,bright,silver);
         cloudColor+=uSun*(pow(solar,28.)*silver*.22+rim*.16)*uDaylight;
         cloudColor+=vec3(.17,.25,.40)*pow(lunar,18.)*silver*night*.27;
-        col=mix(col,cloudColor,cloud*(.68-night*.47));
+        vec3 rose=mix(vec3(.54,.182,.17),vec3(2.35,.633,.151),silver);
+        cloudColor=mix(cloudColor,rose*(.66+.7*pow(solar,9.)),sunset);
+        col=mix(col,cloudColor,cloud*(.87-night*.58)*(1.-smoothstep(.998,.99978,solar)));
       }
     }
     // Distant clouds and the sky just above the valley scatter through

@@ -20,19 +20,31 @@ export function framingForSpot(spot,width,height){
   return {target,position,fov:58};
 }
 
-// Gameplay framing prioritizes the angler and float; scenic mode uses the
-// original wide landscape camera. Adapt to the actual scene, not the window.
+const playViews={
+  willow:{yaw:.68,pitch:.125,fov:58,offsetLimit:2.52,pan:.46,backstop:13.4},
+  pines:{yaw:.675,pitch:.20,fov:59,offsetLimit:6.35,pan:.54,backstop:31.75},
+  moonfall:{yaw:.39,pitch:.145,fov:58,offsetLimit:3.9,pan:.46,backstop:17},
+};
+
+// Compose from the angler's feet. A low, slightly tilted camera keeps the
+// summits, water and handrail in separate bands. Fit off-axis casts in camera
+// space before applying the player's zoom (the closest stop is 0.88).
 export function framingForPlay(spot,width,height,cast=spot.cast){
   const aspect=Math.max(.2,width/Math.max(1,height));
   const p=spot.position,dx=cast.x-p.x,dz=cast.z-p.z;
-  const vx=spot.camera.position[0]-p.x,vz=spot.camera.position[2]-p.z;
-  const length=Math.hypot(vx,vz),ux=vx/length,uz=vz/length;
-  const span=Math.abs(dx*uz-dz*ux),depth=Math.abs(dx*ux+dz*uz);
-  const distance=Math.max(29,20/aspect,span/(.70*aspect)+depth*.55);
-  // Keep the camera on its established perch but leave some sky above the
-  // ridge. Back off the tilt on steep, long casts toward the near edge.
-  const headroom=Math.max(0,Math.min(1,(distance-depth*.5-12)/9));
-  const tilt=.10*Math.max(0,Math.min(1,(1.45-aspect)/.6));
-  const target=[p.x+dx*.5,6+distance*tilt*headroom,p.z+dz*.5];
-  return {target,position:[target[0]+ux*distance,6+distance*.37,target[2]+uz*distance],fov:59};
+  const {yaw,pitch,fov,offsetLimit,pan,backstop}=playViews[spot.id]??playViews.willow;
+  const ux=Math.sin(yaw),uz=Math.cos(yaw);
+  const span=dx*uz-dz*ux,depth=-dx*ux-dz*uz;
+  const tan=Math.tan(Math.PI*fov/360);
+  const sideLimit=tan*aspect*.83;
+  const offset=Math.sign(span)*Math.min(offsetLimit,Math.abs(span)*pan);
+  const sideFit=Math.abs(span-offset)/sideLimit-depth;
+  const verticalFit=(p.y+1-.61*depth)/.21;
+  const back=Math.max(backstop,sideFit/.88,Math.abs(offset)/sideLimit/.88,verticalFit);
+  const rise=back*Math.tan(pitch+Math.atan(tan*.42));
+  const position=[p.x+uz*offset+ux*back,p.y+rise,p.z-ux*offset+uz*back];
+  // Zoom around the depth of the float when looking out over the water.
+  const pivot=back+Math.max(0,depth);
+  const target=[position[0]-ux*pivot,position[1]-pivot*Math.tan(pitch),position[2]-uz*pivot];
+  return {target,position,fov};
 }

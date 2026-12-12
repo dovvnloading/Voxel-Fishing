@@ -49,7 +49,7 @@ function createRoofSnow(material) {
 export function buildCabin(group,box,groundHeight,surfaces,lantern) {
   box=tagShadowBoxes(box,'cabin');
   // The cabin shares the same timber and palette as the docks.
-  const cabinX = -20, cabinZ = 22, cabinY = groundHeight(cabinX, cabinZ) + .3;
+  const cabinX = -34, cabinZ = -1, cabinY = groundHeight(cabinX, cabinZ) + .3;
   box('stoneDark', cabinX, cabinY + .15, cabinZ, 9.8, .7, 8.4);
   box('woodDark', cabinX, cabinY + 2.9, cabinZ, 8.6, 5.4, 7.5);
   for (let i = 0; i < 10; i++) {
@@ -61,6 +61,40 @@ export function buildCabin(group,box,groundHeight,surfaces,lantern) {
   }
   for (let i = 0; i < 6; i++) {
     box('roof', cabinX, cabinY + 5.25 + i * .52, cabinZ, 11.3 - i * 1.65, .57, 9.7, .94 + i * .015);
+  }
+  // Stagger slate tiles up both pitches, with a little daylight beneath
+  // each course. Exposed end grain and a ridge cap anchor the gable.
+  for(let row=0;row<6;row++){
+    const y=cabinY+5.26+row*.52, half=5.65-row*.825;
+    for(const sign of [-1,1]){
+      for(let k=0;k<10;k++){
+        const z=cabinZ-4.48+k*.985+.09*(row%2);
+        box('roof',cabinX+sign*half,y+.18,z,.77,.28,.966,.9+((row*11+k*7)%9)*.115,0,-sign*.31);
+      }
+      box('woodLight',cabinX+sign*half,y-.063,cabinZ+4.94,1.04,.28,.25,1,0,-sign*.46);
+    }
+    box('wood',cabinX,y,cabinZ+4.86,half*2-.54,.48,.18,.94);
+  }
+  box('window',cabinX,cabinY+6.41,cabinZ+5,1.1,1.48,.1);
+  box('woodDark',cabinX,cabinY+6.41,cabinZ+5.1,.105,1.53,.12);
+  box('woodDark',cabinX,cabinY+6.41,cabinZ+5.1,1.22,.107,.12);
+  box('woodLight',cabinX,cabinY+5.62,cabinZ+5.08,1.49,.17,.31);
+  // The lake-facing porch looks over the skiff.
+  const porch=cabinX+4.65;
+  box('woodDark',porch,cabinY+2,cabinZ, .25,3.65,1.78);
+  box('woodLight',porch+.14,cabinY+1.98,cabinZ,.12,3.3,1.48);
+  box('window',porch+.22,cabinY+2.71,cabinZ,.13,1.14,.91);
+  box('brass',porch+.27,cabinY+1.8,cabinZ+.55,.19,.15,.14);
+  for(let i=0;i<4;i++){
+    box('wood',porch+.35+i*.54,cabinY+.49,cabinZ,.53,.28,8.3,1+i*.065);
+    box('roof',porch+.26+i*.6,cabinY+4.68-i*.23,cabinZ,.68,.28,8.46,1.3,0,-.18);
+  }
+  for(let i=0;i<6;i++)box('woodLight',porch+2.58+i*.34,cabinY+.34-i*.32,cabinZ,.42,.31,2.26);
+  for(const side of [-1,1]){
+    box('woodDark',porch+2.02,cabinY+2.2,cabinZ+side*3.76,.31,4.1,.31);
+    box('wood',porch+2.02,cabinY+1.33,cabinZ+side*2.57,.14,.16,2.3);
+    box('stone',porch+2.02,cabinY-1.22,cabinZ+side*3.76,1.17,3.27,1.17);
+    lantern(porch+2.32,cabinY+2.11,cabinZ+side*3.76,false);
   }
   const roofSnow = createRoofSnow(new THREE.MeshLambertMaterial({
     color: surfaces.snow ? '#ffffff' : '#e4eaf0', map: surfaces.snow || null
@@ -100,12 +134,12 @@ export function buildCabin(group,box,groundHeight,surfaces,lantern) {
     box('woodLight', wx + .14, cabinY + 1.66, wz, .43, .18, 1.98);
   }
   const cabinGlow = new THREE.PointLight('#ffbd73', 5, 13, 2);
-  cabinGlow.position.set(cabinX + 3.5, cabinY + 2.8, cabinZ + 4.6);
+  cabinGlow.position.set(cabinX + 6.2, cabinY + 2.85, cabinZ + 1.1);
   group.add(cabinGlow);
   for (let i = 0; i < 7; i++) box('woodLight', cabinX - 4.4 + i * 1.46, cabinY + .55, front - 1.05, 1.39, .25, 2.3, .93 + i * .015);
   for (let i = 0; i < 3; i++) box('wood', cabinX, cabinY + .25 - i * .22, front - 2.35 - i * .4, 2.2, .25, .7);
-  box('stoneDark', cabinX + 2.7, cabinY + 8.4, cabinZ + 1.9, 1.22, 3.1, 1.15);
-  box('stone', cabinX + 2.7, cabinY + 10.02, cabinZ + 1.9, 1.5, .25, 1.4);
+  box('stoneDark', cabinX - 1.9, cabinY + 8.4, cabinZ - .9, 1.22, 3.1, 1.15);
+  box('stone', cabinX - 1.9, cabinY + 10.02, cabinZ - .9, 1.5, .25, 1.4);
   lantern(cabinX - 1.2, cabinY + 2.9, front - .4, false);
   return { cabinX, cabinY, cabinZ, roofSnow, cabinGlow };
 }

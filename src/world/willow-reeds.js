@@ -75,8 +75,8 @@ export function buildWillowReedSites(cells,step,originX,originZ,groundHeight){
     const cellX=originX+i*step,cellZ=originZ+j*step;
     // Two connected pockets on the *visible* cabin-facing side of the
     // dock, not the east bank behind the default gameplay camera.
-    const side=cellX>=-25&&cellX<=-17?'cabin':cellX>-17&&cellX<=-11?'pier':null;
-    if(!side||cellZ<14||cellZ>21.5||c.h<0||c.h>2.3)continue;
+    const side=cellX>=-27&&cellX<=-21.4?'cabin':cellX>-21.4&&cellX<=-11?'pier':null;
+    if(!side||cellZ< -5||cellZ>11.7||c.h<0||c.h>2.3)continue;
     for(let direction=0;direction<DIRECTIONS.length;direction++){
       const [dx,dz]=DIRECTIONS[direction];
       if(grid.has(key(i+dx,j+dz)))continue;
@@ -84,12 +84,12 @@ export function buildWillowReedSites(cells,step,originX,originZ,groundHeight){
         // The dry roots and the emergent roots each fit inside one cell.
         const offset=step*(kind==='bank'?1/15:.9);
         const x=cellX+dx*offset,z=cellZ+dz*offset;
-        if(Math.abs(x+8)<2.8||Math.hypot(x+11.5,z-16)<2.65||
-          (Math.abs(x+20)<6.2&&Math.abs(z-22)<5.4))continue;
+        if(Math.abs(x+8)<2.8||Math.hypot(x+19.83,z-3.43)<2.65||
+          (Math.abs(x+34)<6.2&&Math.abs(z+1)<5.4))continue;
         if(corridors.some(([a,b])=>segmentDistance(x,z,a,b)<=REED_RADIUS+CAST_CLEARANCE))continue;
         if(kind==='water'&&groundHeight(x,z)>=0)continue;
         if(SCENE_SPOTS.some(spot=>!manualOpenWaterClear(x,z,spot,isOpenWater)))continue;
-        const anchor=side==='cabin'?-20.8:-13.8;
+        const anchor=side==='cabin'?-24.5:-18;
         const score=.22*hash(i,j,31+direction+(kind==='water'?10:0))-
           Math.abs(x-anchor)/5;
         const bucket=side+'/'+kind;
@@ -124,7 +124,9 @@ export function buildWillowReedParts(sites,season='summer'){
   for(const site of sites){
     const {x,y,z,i,j,direction,kind}=site;
     const r=s=>hash(i,j,s+direction*100+(kind==='water'?500:0));
-    const spin=r(1)*Math.PI*2;
+    // Keep the two surviving winter stalks separated in projection
+    // against the darker cabin bank, even at the far end of the pool.
+    const spin=site.side==='cabin' ? -.76+r(1)*.25 : r(1)*Math.PI*2;
     const stature=(winter?.65:autumn?.85:1)*(kind==='bank'?.84:1);
     const stalks=winter?2:autumn?3:5;
     function blade(role,ax,ay,az,bx,by,bz,width,tone){
@@ -138,7 +140,7 @@ export function buildWillowReedParts(sites,season='summer'){
     }
     for(let k=0;k<stalks;k++){
       const a=spin+k*2.39996,ux=Math.cos(a),uz=Math.sin(a);
-      const base=.07+r(10+k)*.07,reach=.17+r(20+k)*.08;
+      const base=.07+r(10+k)*.07,reach=site.side==='cabin'?.242+r(20+k)*.022:.17+r(20+k)*.08;
       const height=(1.35+r(30+k)*.70)*stature;
       const tone=.88+r(40+k)*.20;
       blade('stem',ux*base,0,uz*base,ux*reach,height,uz*reach,

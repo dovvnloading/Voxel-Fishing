@@ -14,11 +14,13 @@ export function placeForest(group,surfaces,box,farKeys,groundHeight,land,bankSte
   const groundBox=tagShadowBoxes(box,'ground');
   for (const { x, z, h, nearWater } of land) {
     const r = rand(x, z, 122);
-    const cabinClearing = Math.abs(x + 20) < 9 && Math.abs(z - 22) < 9;
+    const cabinClearing = Math.abs(x+34)<9 && Math.abs(z+1)<10 ||
+      (x>-34&&x<5&&z>-10&&z<26);
     const dockClearing = Math.abs(x + 8) < 7 && z < 38 && z > 16;
     const viewClearing = z > 27 && x > -12 && x < 50;
     const cameraClearing = Math.hypot(x - 71, z - 12) < 11 || Math.hypot(x + 7, z - 26) < 8;
-    if (cabinClearing || dockClearing || viewClearing || cameraClearing || h > 27 || z > 57) continue;
+    const coveClearing=x<45&&x>35&&z>-40&&z<-28;
+    if (coveClearing || cabinClearing || dockClearing || viewClearing || cameraClearing || h > 27 || z > 57) continue;
     const distant = z < -82 || Math.abs(x) > 96;
     const grove = noise(x * .039 + 8, z * .039 - 11);
     const stand = THREE.MathUtils.smoothstep(grove,.27,.73);

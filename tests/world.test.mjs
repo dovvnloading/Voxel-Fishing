@@ -17,24 +17,18 @@ import { CONIFER_VARIANTS } from '../src/forest.js';
 import { treeCrownVariation } from '../src/broadleaf.js';
 import { selectFoliageLOD } from '../src/landscape.js';
 
-// WP-3.8 adds precisely eight weathered cedar ends and two repair nails to the
-// existing material batches. No other dock counts or bounds are exempted.
+// Eight weathered cedar ends and two repair nails share the original
+// batches. Keep their cost visible even when the camera moves.
 const dockAdditions=new Map([['Landscape / woodDark',8],['Landscape / metal',2]]);
 const willowSiteCount=14;
 const willowPartsPerSite={spring:10,summer:10,autumn:6,winter:4};
-// WP-3.9: two nine-part root fans and five rock pockets (18 pieces).
-// Subtract only their known material counts/triangle costs; retain bounds.
+// Ongoing per-feature triangle accounting for the shared batches.
 const pinehavenAdditions=new Map([
   ['Landscape / bark',{count:18,triangles:216}],
   ['Landscape / stone',{count:12,triangles:240}],
   ['Landscape / stoneDark',{count:6,triangles:120}]
 ]);
 
-function originalBatch(b){
-  const extra=dockAdditions.get(b.key)||0;
-  const pine=pinehavenAdditions.get(b.key);
-  return {...b,count:b.count-extra-(pine?.count||0),triangles:b.triangles-12*extra-(pine?.triangles||0)};
-}
 function willowTriangles(mesh){
   if(!mesh.isInstancedMesh)return 0;
   return mesh.name===WILLOW_REED_BATCH?meshTriangles(mesh):12*(dockAdditions.get(mesh.name)||0);
@@ -142,13 +136,11 @@ function captureWorldGeometry(){
   return {batches,structures,spots};
 }
 
-// Recorded on main at 975dbdd77dd68106d5d302a1799617aa3cdda4ac, after PR #15 and before WP-1.3.
-// Captured using the project's Node 24 CI runtime.
+// Measured at the production camera, before the first render. The checked-in
+// fixture includes every batch, including detail that shares materials.
 const expected=JSON.parse(readFileSync(new URL('./fixtures/world-geometry.json',import.meta.url),'utf8'));
 
-// WP-3.6 intentionally changes crown bounds and conifer variant batching.
-// Retain the original fixture for every unaffected mesh and the total
-// budget; compare crown counts by species/LOD rather than by variant batch.
+// Active far crowns are partitioned independently by distance at render time.
 const isCrown=key=>key.startsWith('Voxel canopy / ')||
   /^Landscape \/ (far_)?(leaf|leafLight|twig)$/.test(key);
 
@@ -162,18 +154,14 @@ function crownCounts(batches){
   return [...totals.entries()].sort(([a],[b])=>a.localeCompare(b));
 }
 
-test('world geometry retains the baseline outside crowns and the explicit Willow and Pinehaven additions',()=>{
+test('the alpine scene retains exact instancing, geometry, bounds and view budgets across all shores',()=>{
   const actual=captureWorldGeometry();
   assert.deepEqual(actual.structures,expected.structures);
   const reeds=actual.batches.filter(b=>b.key===WILLOW_REED_BATCH);
   assert.equal(reeds.length,1);
   assert.equal(reeds[0].count,willowSiteCount*willowPartsPerSite.summer);
   assert.equal(reeds[0].triangles,12*reeds[0].count);
-  // Leave the PR #15 fixture intact. Subtract only the known Willow dock
-  // and Pinehaven root/stone additions, retaining original bounds exactly.
-  assert.deepEqual(actual.batches.filter(b=>!isCrown(b.key)&&b.key!==WILLOW_REED_BATCH).map(originalBatch),
-    expected.batches.filter(b=>!isCrown(b.key)));
-  assert.deepEqual(crownCounts(actual.batches),crownCounts(expected.batches));
+  assert.deepEqual(actual.batches,expected.batches);
   assert.deepEqual(Object.keys(actual.spots),Object.keys(expected.spots));
   for(const [key,view] of Object.entries(actual.spots)){
     const baseline=expected.spots[key];
@@ -192,10 +180,11 @@ test('world geometry retains the baseline outside crowns and the explicit Willow
     assert.ok(view.willowVisible<=view.willowTotal,key);
     assert.equal(view.pinehavenTotal,576,key);
     assert.ok(view.pinehavenVisible<=view.pinehavenTotal,key);
-    assert.equal(view.worldTriangles-view.willowTotal-view.pinehavenTotal,baseline.worldTriangles-merged*(64-36),key);
+    assert.equal(view.worldTriangles,baseline.worldTriangles,key);
+    assert.equal(view.willowVisible,baseline.willowVisible,key);
+    assert.equal(view.pinehavenVisible,baseline.pinehavenVisible,key);
     assert.ok(view.triangles<=baseline.triangles,key);
-    assert.deepEqual(view.batchKeys.filter(k=>!isCrown(k)&&k!==WILLOW_REED_BATCH),
-      baseline.batchKeys.filter(k=>!isCrown(k)),key);
+    assert.deepEqual(view.batchKeys,baseline.batchKeys,key);
     assert.deepEqual(view.playerBounds,baseline.playerBounds,key);
     assert.deepEqual(view.worldBounds,baseline.worldBounds,key);
     assert.deepEqual(view.viewBounds,baseline.viewBounds,key);
@@ -265,11 +254,11 @@ test('Willow reeds hug the visible bank and clear preset and open-water manual c
     assert.ok(!cells.has(cellKey(site.i+dx,site.j+dz)),'exposed water-facing bank cell');
     // Prevent the former out-of-frame solution: all clumps are in the
     // local bank between the cabin and pier, well inside manual reach.
-    assert.ok(Math.hypot(site.x+8,site.z-8)<19);
-    assert.ok(site.x>=-25&&site.x<=-10.8&&site.z>=13.8&&site.z<=21.5);
+    assert.ok(Math.hypot(site.x+8,site.z-8)<24);
+    assert.ok(site.x>=-28.1&&site.x<=-10.8&&site.z>=-6.1&&site.z<=12.8);
     assert.ok(Math.abs(site.x+8)>=2.8);
-    assert.ok(Math.hypot(site.x+11.5,site.z-16)>=2.65);
-    assert.ok(Math.abs(site.x+20)>=6.2||Math.abs(site.z-22)>=5.4);
+    assert.ok(Math.hypot(site.x+19.83,site.z-3.43)>=2.65);
+    assert.ok(Math.abs(site.x+34)>=6.2||Math.abs(site.z+1)>=5.4);
     for(const [a,b] of corridors)
       assert.ok(segmentDistance(site.x,site.z,a,b)>REED_RADIUS+CAST_CLEARANCE);
     const wet=site.kind==='water';

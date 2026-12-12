@@ -191,7 +191,7 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
       uAirColor:{value:new THREE.Color('#90a8bd')},uAirDensity:{value:CLEAR_AIR_DENSITY},
       uSun:{value:new THREE.Color('#ffb86f')},
       uSunDirection:{value:new THREE.Vector3(-.4,.5,-.7).normalize()},
-      uDaylight:{value:1},uWinter:{value:0},
+      uLowSun:{value:0},uDaylight:{value:1},uWinter:{value:0},
     };
     const material=new THREE.ShaderMaterial({vertexColors:true,uniforms,fog:false,
       defines:{...(uniforms.uSurface.value?{RIDGE_TEXTURE:1}:{}),...(ridge.spurs?{ALPINE_ROCK:1}:{})},
@@ -211,7 +211,7 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
       fragmentShader:`
         uniform sampler2D uSurface;
         uniform vec3 uSun,uSunDirection;
-        uniform float uDaylight,uWinter;
+        uniform float uDaylight,uWinter,uLowSun;
         ${AERIAL_PERSPECTIVE}
         varying float vAirDepth;
         varying vec3 vTint,vNormal,vWorld;
@@ -221,7 +221,7 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
           #ifdef ALPINE_ROCK
             vec3 plane=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
             float crease=.14+.5*(1.-smoothstep(.68,.98,dot(plane,n)));
-            n=normalize(n+crease*plane);
+            n=normalize(n+(.72+crease)*plane);
           #endif
           float groundPack=smoothstep(.42,.86,n.y)*.89;
           float snow=max(vSnow.x,max(vSnow.y,groundPack)*uWinter);
@@ -254,13 +254,29 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
             snow*=mix(1.,retention,scree);
             rock*=.83+.22*shelf;
           #endif
+          // Broken light above the tree line. Lower shelves gather mist,
+          // while facets facing the saddle catch the last warm sunlight.
+          vec3 ray=normalize(vWorld-cameraPosition);
+          float along=max(0.,dot(ray,uSunDirection));
+          float haze=pow(along,18.)*uLowSun;
+          float h=vWorld.y;
+          vec3 key=normalize(mix(uSunDirection,vec3(.94,.32,-.34),uLowSun));
+          float direct=smoothstep(.11,.53,dot(n,key));
+          float headwall=smoothstep(28.,86.,h);
+          #ifdef ALPINE_ROCK
+            snow=max(snow,smoothstep(.21,.87,headwall+.41*(n.y-.64)-.24*n.x+sin(vWorld.x*.47+vWorld.z*.23-h*.13)*.129));
+          #endif
           vec3 base=mix(rock,snowColor,snow);
-          vec3 key=normalize(mix(vec3(-.86,.59,.22),uSunDirection,.48));
-          float direct=max(0.,dot(n,key));
-          float skyFill=.56+.44*max(n.y,0.);
-          vec3 ambient=mix(vec3(.10,.15,.24),vec3(.65,.74,.86),uDaylight);
-          vec3 c=base*(ambient*skyFill+uSun*direct*(.23+1.28*uDaylight));
-          gl_FragColor=vec4(throughLakeAir(c,vAirDepth,vWorld.y),1.);
+          vec3 ambient=mix(vec3(.052,.093,.21),vec3(.55,.73,.96),uDaylight);
+          ambient*=mix(vec3(1.),vec3(.64,.63,1.06),uLowSun);
+          vec3 c=base*ambient*(.39+.61*max(n.y,0.));
+          c+=base*mix(uSun,vec3(1.52,.511,.132),uLowSun)*direct*(.29+uDaylight*2.6)*(.29+.71*headwall);
+          c=throughLakeAir(c,vAirDepth*(1.-.42*headwall),h);
+          float vapor=exp(-abs(h-21.-4.*sin(vWorld.x*.072)-2.*cos(vWorld.z*.16))*.074);
+          vec3 mist=mix(uAirColor,vec3(.61,.262,.212),uLowSun);
+          c=mix(c,mist,(.15+.39*vapor)*(1.-headwall));
+          c+=vec3(.122,.033,.012)*haze*(.51+vapor)+vec3(1.,.28,.035)*pow(along,262.)*uLowSun*.76;
+          gl_FragColor=vec4(c,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -278,6 +294,7 @@ export function createMountainBackdrop(group,surfaces={},ridgeData=RIDGES.map(bu
         if(env.sun)u.uSun.value.copy(env.sun);
         if(env.sunDirection)u.uSunDirection.value.copy(env.sunDirection);
         u.uDaylight.value=env.daylight??1;
+        u.uLowSun.value=(env.twilight??0)*u.uDaylight.value;
         u.uWinter.value=env.season==='winter'?1:0;
       }
     },

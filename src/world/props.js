@@ -3,7 +3,7 @@ import { tagShadowBoxes, tagShadowProp } from './shadow-casters.js';
 
 export function createStructureProps(group,box) {
   box=tagShadowBoxes(box,'structure');
-  const ropeMat = new THREE.MeshStandardMaterial({ color: '#b8a586', roughness: 1 });
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#dfab6e', roughness: 1 });
   function rope(points, radius = .035) {
     const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
     const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, radius, 4, false), ropeMat);
@@ -20,8 +20,11 @@ export function createStructureProps(group,box) {
     box('metal', x, y + .95, z, .29, .14, .29);
     box('lantern', x, y + .5, z, .31, .53, .31);
     for (const ox of [-.19, .19]) for (const oz of [-.19, .19]) box('metal', x + ox, y + .52, z + oz, .045, .61, .045);
+    for(const dy of [.242,.752])box('brass',x,y+dy,z,.428,.043,.428,1.1);
+    for(const dx of [-.12,.12])box('brass',x+dx,y+1.115,z,.042,.22,.046);
+    box('brass',x,y+1.224,z,.274,.04,.04);
     if (light) {
-      const lamp = new THREE.PointLight('#ffc27b', 18, 19, 2);
+      const lamp = new THREE.PointLight('#ff942d', 18, 19, 2);
       lamp.position.set(x, y + .55, z);
       group.add(lamp);
       lanterns.push(lamp);
@@ -33,7 +36,17 @@ export function createStructureProps(group,box) {
 
 export function buildPierProps(box,rope) {
   box=tagShadowBoxes(box,'prop');
-  // A stool, tackle box, thermos, and hand-built little landing net.
+  // Slatted travelling chest, mug, tackle box, flask and landing net.
+  for(const x of [-9.06,-8.34]){
+    box('metal',x,1.27,10.7,.085,.57,.871);
+    box('brass',x,1.586,10.7,.064,.055,.98);
+  }
+  box('brass',-8.69,1.41,11.13,.125,.209,.071);
+  box('metal',-8.69,1.38,11.17,.037,.076,.024);
+  box('enamel',-8.48,1.738,10.82,.21,.27,.215);
+  box('metal',-8.48,1.88,10.82,.221,.027,.22);
+  box('woodDark',-8.48,1.898,10.82,.176,.011,.174);
+  box('enamel',-8.32,1.752,10.82,.128,.136,.066);
   box('woodDark', -8.7, 1.2, 10.7, .8, .5, .8);
   box('woodLight', -8.7, 1.52, 10.7, 1.05, .16, 1.05);
   box('roof', -6.85, 1.23, 10, .6, .51, .88);
@@ -48,7 +61,7 @@ export function buildPierProps(box,rope) {
 export function buildBoat(box,rope) {
   box=tagShadowBoxes(box,'structure');
   // A little clinker-built rowboat sits just clear of the cottage bank.
-  const boatX = -11.5, boatZ = 16;
+  const boatX = -19.83, boatZ = 3.43;
   const hullWidths = [.43, .92, 1.43, 1.74, 1.81, 1.78, 1.58, 1.26];
   for (let i = 0; i < hullWidths.length; i++) {
     const z = boatZ - 2.15 + i * .57;
@@ -73,5 +86,6 @@ export function buildBoat(box,rope) {
   box('woodDark', boatX - .1, .8, boatZ + .2, .085, .08, 3.5, 1, .55);
   box('woodLight', boatX - .92, .8, boatZ - 1.15, .36, .065, .92, 1.06, .55);
   box('woodLight', boatX + .76, .8, boatZ + 1.62, .24, .1, .11, 1, .55);
-  rope([[boatX + .68, .64, boatZ - .9], [-10.2, .35, 15.45], [-9.9, 1.48, 15.7]], .028);
+  rope([[boatX + .68, .64, boatZ - .9], [boatX-1.7, .37, boatZ-.42], [-26.9, 1.46, 4.1]], .048);
+  box('woodDark',-26.9,.4,4.1,.26,2.66,.26);
 }

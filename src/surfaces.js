@@ -97,6 +97,29 @@ export function cladTimber(material, surfaces, tint) {
   };
 }
 
+// Warm light transmits through leaves and catches raised edges. Preserve
+// the timber UVs and other material hooks, including their cache identity.
+export function applyRakingSun(mat,rakingSun,foliage,gain){
+  const previous=mat.onBeforeCompile,cacheKey=mat.customProgramCacheKey();
+  mat.onBeforeCompile=function(shader,renderer){
+    previous.call(this,shader,renderer);
+    shader.uniforms.rakingSun=rakingSun;
+    shader.vertexShader='varying vec3 blockPoint;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n blockPoint=position;');
+    shader.fragmentShader='varying vec3 blockPoint; uniform float rakingSun;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        vec3 unit=abs(blockPoint);
+        float bevel=max(min(unit.x,unit.y),max(min(unit.z,unit.y),min(unit.x,unit.z)));
+        float fade=smoothstep(.397,.501,bevel);
+        vec3 nw=transformDirectionByInverseViewMatrix(normal,viewMatrix);
+        float edge=clamp(.1+dot(nw,vec3(.71,.39,-.58)),0.,1.);
+        float rim=${foliage?'(.09+.77*fade+.14*unit.y)':'fade*.86'};
+        outgoingLight+=vec3(1.,.382,.038)*rim*edge*rakingSun*${gain.toFixed(2)};
+        #include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey=()=>cacheKey+'|sun-edge-'+gain;
+}
+
 // The lake is a horizontal plane; its animated waves perturb shading, not
 // geometry. Work in world units so tall faces and scaled/rotated instances
 // all have the same waterline, independent of their vertex spacing.

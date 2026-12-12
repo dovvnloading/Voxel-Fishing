@@ -6,9 +6,9 @@ A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate 
 
 **[Play Stillwater](https://dovvnloading.github.io/Voxel-Fishing/)**
 
-![Stillwater at golden hour, showing the reflective lake, voxel forest, cabin, and fishing pier.](docs/screenshots/stillwater-golden-hour.jpg)
+![Willow Pier at golden hour. A lantern lights the cedar dock and the sun glitters on open water.](docs/screenshots/alpine-willow.jpg)
 
-![Stillwater after dark, with northern lights, stars, moonlit water, and warm cabin windows.](docs/screenshots/stillwater-night.jpg)
+[Pinehaven in autumn](docs/screenshots/alpine-pinehaven.jpg) · [Moonfall Cove in winter](docs/screenshots/alpine-moonfall.jpg) · [Phone layout](docs/screenshots/alpine-phone.jpg) · [From concept to gameplay](docs/production/alpine-lake.md)
 
 ## At the lake
 

@@ -31,6 +31,8 @@ export function createLake(scene, mobile = false, groundHeight) {
   mask.minFilter=mask.magFilter=THREE.LinearFilter;mask.needsUpdate=true;
   const extent=shoreMap.side*shoreMap.cell;
   water.material.uniforms.uDaylight={value:1};
+  const floatContact=new THREE.Vector3();
+  water.material.uniforms.floatContact={value:floatContact};
   const contact=new THREE.Vector4();
   water.material.uniforms.fishContact={value:contact};
   water.material.uniforms.bankDepth={value:mask};
@@ -328,6 +330,8 @@ export function createLake(scene, mobile = false, groundHeight) {
           lastBobber=fishingTime;
         }
       }
+      // Protect the live bite cue when it crosses the sun or moon track.
+      floatContact.set(bobber.position.x,bobber.position.z,active&&state.phase!=='casting'?1:0);
       if(!paused||state.phase!=='reeling'||reducedMotion)retrieveWake.update(bobber.position.x,bobber.position.z,fishingTime,state.phase==='reeling'&&!reducedMotion);
       wakeVerticesUsed=writeRetrieveWake(wakeVertices,wakeColors,retrieveWake.points,fishingTime,clearance,env.daylight);
       retrieveGeometry.setDrawRange(0,wakeVerticesUsed);retrieveMesh.visible=wakeVerticesUsed>0;

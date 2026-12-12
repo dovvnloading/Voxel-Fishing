@@ -37,6 +37,16 @@ export function buildTerrain(group,box,surfaces,initialSeason,waterline) {
     const cottageBank = Math.sqrt(((x + 22) / 13) ** 2 + ((z - 27) / 12) ** 2);
     if (cottageBank < 1) h = Math.max(h, 1.1 + (1 - cottageBank) * 1.8);
     if (Math.abs(x + 20) < 6 && Math.abs(z - 22) < 5) h = Math.max(h, 2.1);
+    // A wooded spit running from the home shore to the log cabin. Include
+    // the two near rock ledges in the same height field used to validate aim.
+    const spit=Math.hypot((x+35-(z+1)*.66)/10.4,(z+1)/13);
+    const wooded=Math.hypot((x+24-(z-13)*.73)/9,(z-13)/11);
+    const margin=Math.min(spit,wooded)+(outcrop-.48)*.19;
+    if(margin<1)h=Math.max(h,.28+(1-margin)*2.73+outcrop*.6);
+    if(Math.abs(x+34)<5.45&&Math.abs(z+1)<4.94)h=2.12;
+    const ledge=Math.min(Math.hypot((x-.7-(z-7)*.28)/1.62,(z-7)/2.93),
+      Math.hypot((x+5.04)/1.28,(z-14)/1.94));
+    if(ledge<1)h=Math.max(h,.18+(1-ledge)*.74);
     const inlet=(outcrop-.5)*.31+(noise(x*.24+3,z*.27)-.5)*.105;
     const headland = Math.hypot((x+67)/18,(z+23)/13) + inlet;
     if (headland < 1) h = Math.max(h, .48+(1-headland)*3.7+outcrop*1.36);

@@ -35,19 +35,31 @@ export function buildDocks(box,rand,rope,lantern) {
       for (let i = 0; i <= nPosts; i++) {
         const localZ = -length / 2 + i * length / nPosts;
         const [x, z] = point(side * (width / 2 + .08), localZ);
-        box('woodDark', x, .52, z, .3, 3.1, .3, .92, angle, 0, true);
-        box('woodLight', x, 2.09, z, .38, .13, .38, 1, angle);
-        if (i > 0 && !(hero && side === 1 && i <= 1)) {
+        const post=hero?.44:.33;
+        box('woodDark', x, .52, z, post, 3.1, post, .98, angle, 0, true);
+        box('woodLight', x, 2.09, z, post+.035, .105, post+.035, 1, angle);
+        if(hero){
+          // Iron shoes and two turns of hawser around each bollard.
+          for(const height of [.24,.54]){
+            box('metal',x,height,z,post+.04,.105,post+.04,.86);
+            box('brass',x+post*.56,height,z,.036,.055,.059,.92);
+          }
+          for(let wrap=0;wrap<2;wrap++)for(let k=0;k<12;k++){
+            const a=k*Math.PI/6;
+            box('cord',x+.274*Math.sin(a),1.75+wrap*.088+k*.008,z+.274*Math.cos(a),.159,.082,.083,1+.17*(k%2),a,.055);
+          }
+        }
+        if (i > 0) {
           const [px, pz] = point(side * (width / 2 + .08), localZ - length / nPosts);
           const [mx, mz] = point(side * (width / 2 + .08), localZ - length / nPosts / 2);
-          rope([[px, 1.83, pz], [mx, 1.48, mz], [x, 1.83, z]]);
+          rope([[px, 1.83, pz], [mx, 1.39, mz], [x, 1.83, z]],hero?.057:.04);
         }
       }
     }
     if (hero) {
-      const [x, z] = point(-width / 2 - .1, -length / 2);
+      const [x, z] = point(width / 2 + .08, -length / 2);
       lantern(x, 2.1, z);
-      const [x2, z2] = point(width / 2 + .1, length / 2 - 5);
+      const [x2, z2] = point(-width / 2 - .08, -length / 2 + length / Math.ceil(length/5));
       lantern(x2, 2.1, z2);
     } else {
       const [x, z] = point(-width / 2 - .1, -length / 2);
@@ -68,14 +80,14 @@ export function buildDocks(box,rand,rope,lantern) {
   const pitch=length/planks;
   // Irregular widths and alternating ends, concentrated on the visible
   // camera-facing edge. Stain is flush to the plank, below PR #15's checks.
-  for(const [i,side] of [[7,1],[8,-1],[10,1],[12,1],[14,-1],[16,1],[19,1],[21,1]]){
+  for(const [i,side] of [[7,1],[8,-1],[8,1],[9,-1],[10,1],[10,-1],[11,1],[12,1]]){
     const v=-length/2+(i+.5)*pitch;
     const breadth=.86+rand(i,cx,821)*.36;
     const u=side*(width/2-breadth/2-.025);
     wear('woodDark',u,.9635,v,breadth,.005,pitch-.075,.94+rand(i,cx,822)*.22);
   }
   // Keep two slightly larger offset repair nails; all original nails stay.
-  for(const [i,side] of [[9,1],[17,-1]]){
+  for(const [i,side] of [[9,1],[11,-1]]){
     const v=-length/2+(i+.5)*pitch;
     wear('metal',side*(width/2-.22),.967,v-.15,.08,.012,.08,.66+rand(i,cx,823)*.18);
   }

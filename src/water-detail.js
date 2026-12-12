@@ -73,7 +73,19 @@ export function detailWaterShader(source){
   source=replaceOnce(source,'uniform float alpha;',`uniform float alpha; uniform float uDaylight; uniform sampler2D bankDepth; uniform vec4 lakeBounds;
     uniform vec4 waveCenters[${WAVE_SLOTS}]; uniform vec4 waveAxes[${WAVE_SLOTS}];
     uniform sampler2D lakeBed; uniform vec4 uWaterSeason;
-    uniform vec4 fishContact;`);
+    uniform vec4 fishContact;
+    uniform vec3 floatContact;
+    // Wavelets in a moving coordinate frame along the light path.
+    float waveHash(vec2 p){
+      vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+      q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+    float lakeNoise(vec2 p){
+      vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(waveHash(i),waveHash(i+vec2(1,0)),f.x),
+                 mix(waveHash(i+vec2(0,1)),waveHash(i+1.),f.x),f.y);
+    }`);
   source=replaceOnce(source,'float rf0 = 0.02;','float rf0 = 0.027;');
   source=replaceOnce(source,'100.0, 2.0, 0.5','118.0, 0.24, 0.5');
   // Match the visible crest before evaluating reflection, light and Fresnel.
@@ -113,6 +125,15 @@ export function detailWaterShader(source){
     '}',
     'vec3 surfaceNormal = normalize(noise.xzy*vec3(1.5*windLoad,1.,1.5*windLoad)+vec3(clamp(response.x,-.18,.18)*localFade,0.,clamp(response.y,-.18,.18)*localFade));'
   ].join('\n'));
+  source=replaceOnce(source,'vec3 reflectionSample =',`
+    vec2 sunAxis=normalize(sunDirection.xz);
+    vec2 across=vec2(-sunAxis.y,sunAxis.x);
+    vec2 rippleUV=vec2(dot(worldPosition.xz,across),dot(worldPosition.xz,sunAxis));
+    float capillary=lakeNoise(rippleUV*vec2(1.74,9.3)+vec2(time*.87,time*2.6));
+    float wavelet=lakeNoise(rippleUV*vec2(.93,5.4)-vec2(time*.45,time*2.2));
+    float perturb=(capillary+wavelet-1.)*windLoad;
+    distortion+=vec2(.004,.014)*perturb;
+    vec3 reflectionSample =`);
   source=replaceOnce(source,'vec3 scatter =',[
     'float deep=smoothstep(.5,14.,shore);',
     'vec3 shallows=mix(vec3(.10,.19,.13),vec3(.018,.08,.085),deep);',
@@ -142,6 +163,76 @@ export function detailWaterShader(source){
     'vec3 sheen=mix(waterColor,sunColor,.22);',
     'vec3 outgoingLight=albedo*(1.+(.012+windBand*.022)*nearDetail*uDaylight)',
     '  +sheen*(caustic*.075*uDaylight+crest*.043*(.26+.74*uDaylight))*nearDetail;',
+    `// Simulate the shallow shelf under the docks. The cast footprint
+    // stays in world space, including through zoom and the catch camera.
+    float shelf=1.-smoothstep(1.,11.,min(shore,length((p-vec2(-3.,12.))*vec2(.97,1.1))));
+    float clarity=shelf*smoothstep(.14,.54,eyeDirection.y)*uWaterSeason.y;
+    vec2 refracted=p+surfaceNormal.xz*.27-eyeDirection.xz*.39;
+    vec4 bottom=texture2D(lakeBed,refracted/${BED_WORLD_SIZE}.);
+    float stone=smoothstep(.025,.58,bottom.g);
+    float cloud=lakeNoise(refracted*.53);
+    float rock=pow(max(.03,bottom.a*1.43),1.52);
+    vec3 floorTint=mix(vec3(.031,.161,.097)*(.12+bottom.r),vec3(.182,.246,.108)*rock,stone);
+    floorTint*=mix(.32,1.46,cloud);
+    floorTint=mix(floorTint,vec3(.004,.078,.043),bottom.b*uWaterSeason.z);
+    float filaments=pow(1.-abs(sin(refracted.x*3.7+3.*cloud+time)+cos(refracted.y*4.1+time*1.41+perturb*.37))*.5,12.);
+    // Submerged blocks with chipped corners and independent heights.
+    vec2 bedGrid=refracted*1.57+lakeNoise(refracted*1.12)*.18;
+    // Find adjacent gravel cells. Their shared edge cuts off a stone
+    // wherever a neighbour is closer, leaving uneven channels of silt.
+    if(clarity>.012){
+      vec2 fc=fract(bedGrid),cell=floor(bedGrid);
+      float nearest=3.,second=3.,seed=0.;
+      vec2 facet=vec2(0.);
+      for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+        vec2 k=vec2(float(i),float(j));
+        float rnd=waveHash(cell+k);
+        vec2 off=k+.08+.84*vec2(rnd,waveHash(cell+k+131.))-fc;
+        float r=dot(off,off);
+        if(r<nearest){
+          second=nearest;nearest=r;seed=rnd;facet=off;
+        }else second=min(second,r);
+      }
+      float edge=second-nearest;
+      float top=smoothstep(.024,.167,edge+facet.y*.26-facet.x*.29);
+      float full=smoothstep(.021,.084,edge)*smoothstep(.0,.37,seed);
+      float silt=lakeNoise(bedGrid*5.51);
+      vec3 mineral=mix(vec3(.006,.031,.034),vec3(.112,.153,.073),seed);
+      mineral*=(.29+.75*top+.39*silt)*(1.-.53*stone)*(.54+.58*cloud);
+      floorTint=mix(floorTint*(.28+.54*silt),mineral,full*.98);
+    }
+    vec3 floorLight=(floorTint+vec3(.029,.059,.037)*filaments)*uDaylight;
+    vec3 body=mix(waterColor*vec3(.16,.291,.251),vec3(.003,.087,.072)*(.26+.74*uDaylight),shelf);
+    body=mix(body,floorLight,.91*clarity*uDaylight);
+    float fresnel=.027+.84*pow(1.-clamp(mix(eyeDirection.y,theta,.36),0.,1.),4.7);
+    vec3 mirrored=reflectionSample*vec3(.55,.75,.73);
+    vec3 water=mix(body,mirrored,fresnel);
+    float pier=length(vec2(max(0.,abs(p.x+8.)-1.6),min(0.,p.y-6.3)));
+    water*=.51+.49*smoothstep(.1,1.6,pier);
+    float sunward=max(0.,dot(-normalize(eyeDirection.xz),sunAxis));
+    float error=abs(dot(eyeDirection.xz,across)+perturb*.065);
+    float low=1.-smoothstep(.26,.66,sunDirection.y);
+    float band=exp(-error*(47.-11.*abs(perturb)))*sunward*sunward;
+    float track=pow(sunward,9.)*exp(-abs(eyeDirection.y-sunDirection.y)*4.);
+    float fleck=smoothstep(.22,.52,perturb+.12*wavelet);
+    float streak=lakeNoise(vec2(rippleUV.x*.72,rippleUV.y*2.6-time*1.9));
+    float broken=smoothstep(.55,.83,streak*.61+wavelet*.49);
+    float gold=(.044+broken*.99)*band*track+pow(band,2.3)*(.16+fleck*6.1+broken*6.)*track;
+    vec3 glitter=mix(vec3(.32,.55,1.),vec3(1.,.21,.012),uDaylight);
+    float rim=smoothstep(.012,.069,length(response));
+    vec2 offsetToFloat=p-floatContact.xy;
+    vec2 alongView=normalize(eyeDirection.xz);
+    // Foreshorten in the same plane as the float's disturbance.
+    float depthOffset=dot(offsetToFloat,alongView);
+    float sideOffset=dot(offsetToFloat,vec2(-alongView.y,alongView.x));
+    float footprint=length(vec2(sideOffset,depthOffset*.55));
+    float cover=floatContact.z*(1.-smoothstep(.29,1.29,footprint));
+    gold*=1.-cover;
+    water=mix(water,body*.62,cover*.86);
+    water+=glitter*(gold*low*(.26+uDaylight*3.4)+fleck*fleck*.012*(.28+sunward)*uDaylight)
+         +vec3(.22,.38,.354)*rim*(.33+uDaylight*.66);
+    outgoingLight=mix(outgoingLight,water,.987);
+    `,
     'if(closeView>.001){',
     '  float facet=dot(wind,vec2(-.64,.77));',
     '  float spark=smoothstep(.062,.103,facet);',

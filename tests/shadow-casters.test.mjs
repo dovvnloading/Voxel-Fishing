@@ -74,7 +74,7 @@ test('real world changes shadow casters by tier and spot, but restores every hig
       assert.ok(select(rows,row=>row.name==='Landscape / metal'&&near(row.y,.967)).every(row=>row.casts));
       assert.ok(select(rows,row=>row.waterlinePost===1).every(row=>row.casts));
       assert.ok(select(rows,row=>row.name==='Landscape / window').every(row=>row.casts));
-      assert.ok(select(rows,row=>row.name==='Landscape / petal'&&near(row.z,17.71)).every(row=>row.casts));
+      assert.ok(select(rows,row=>row.name==='Landscape / petal'&&near(row.z,-5.29)).every(row=>row.casts));
       // The little thermos is a prop, not part of the protected dock.
       assert.ok(select(rows,row=>row.name==='Landscape / metal'&&near(row.x,-9.1)&&near(row.y,1.23)&&near(row.z,8.6))
         .every(row=>!row.casts));

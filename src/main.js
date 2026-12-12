@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { createLakeFinish } from './finish.js';
 import { buildWorld, prepareWorldGeometry } from './world.js';
 import { createShadowCasterController } from './world/shadow-casters.js';
 import { loadWorldSurfaces } from './surfaces.js';
@@ -304,6 +304,7 @@ async function boot(){
     const surfacesReady=loadWorldSurfaces(renderer);
     composer=new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene,camera));
+    const grading=createLakeFinish(composer,camera,atmosphere.sky.material.uniforms.uQuality);
     // Warm the sky while textures download and the CPU builds the bank.
     // Match the offscreen target of RenderPass so the program is reusable.
     renderer.setRenderTarget(composer.readBuffer);
@@ -320,7 +321,6 @@ async function boot(){
     ui.setLoading(64,'Waking the lake…');lake=createLake(scene,mobile,world.groundHeight);
     world.setWaterlineLevel(lake.water.position.y);
     moveToSpot(game.getState().spot);cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
-    const grading=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float v=1.-dot(vUv-.5,vUv-.5)*.18;float l=dot(c.rgb,vec3(.2126,.7152,.0722));c.rgb=mix(vec3(l),c.rgb,1.06)*v;gl_FragColor=c;}'});
     composer.addPass(grading);composer.addPass(new OutputPass());applyQuality();game.setEnvironment({season:environment.season});syncFishingPeriod();
     const light=lightingAt(environment.hour,environment.season);atmosphere.update(0,0,light);world.update(0,0,light);lake.update(0,0,light,game.getState(),world.rodTip);
     // The first rendered frame must use the actual selected spot camera.
@@ -515,3 +515,4 @@ function setupInput(canvas){
   window.addEventListener('resize',resize);
 }
 boot();
+import './field-desk.css';

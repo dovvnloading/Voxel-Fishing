@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 66" fill="#ffcf79">
+  <defs>
+    <path id="spire" d="M0 0l-4 12 3-2-5 8 4-1-6 8 6-2-8 9 8-3-9 9 10-3v6h2v-6l10 3-9-9 8 3-8-9 6 2-6-8 4 1-5-8 3 2Z"/>
+    <path id="shore" d="m2 56 20-2 18 1 7-2 15 2 19 1-35 1zm24 3 15-.6L60 59l-22 1.2Z"/>
+    <g id="wood">
+      <use href="#spire" transform="translate(35 12) scale(1.03)"/>
+      <use href="#spire" transform="translate(19 25) scale(.74)"/>
+      <use href="#spire" transform="translate(49 32) scale(.54)"/>
+      <use href="#spire" transform="translate(8 39) scale(.39)"/>
+      <use href="#shore"/>
+    </g>
+  </defs>
+  <use href="#wood"/><use href="#wood" transform="translate(240) scale(-1 1)"/>
+  <path d="M39 51 68 32l7 2 12-11 8 3L119 2l3 1 17 15 6 1 6 7 10-5 9 10 8 2 23 19-23-15 4 6-21-20 5 12-9-7-5 2 6 8-16-15-9-2-11-15 5 16-6-6-14 16 3-8-16 15 10-17-13 9-5-5-9 11-9-2-11 11 3-6Z"/>
+  <path d="m86 48 18-17-8 11 14-10 10-12 12 12-13-7-12 15 2-5zm43-22 13 14-6-10 14 13-9-13zM61 52l11-13 10 3-10 1zm82-14 21 11-10-8 13 6-11-10z"/>
+  <path d="m57 50 124-1-25 2-37 1zm8 4 52-1 61 .8-63 1.5zm20 3 41-.6 30 .5-33 1.5zm11 3 21-.6 28 .5-28 1.2zm11 3 15-.6 11 .4-12 1.1Z"/>
+</svg>

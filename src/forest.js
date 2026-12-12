@@ -230,7 +230,7 @@ const fragmentShader=`
   flat varying vec2 treeElevation;
   uniform sampler3D cells;
   uniform sampler2D needleMap;
-  uniform float width, winter, daylight, species;
+  uniform float width, winter, daylight, species, amber;
   uniform vec3 tipColor, lightColor;
   ${AERIAL_PERSPECTIVE}
   void main(){
@@ -318,8 +318,17 @@ const fragmentShader=`
           // variation, to leave unmodified crowns' transmitted light intact.
           float pineCool=clamp(((variation.r+variation.b)/max(variation.g,.0001)-2.0001)/.35,0.,1.);
           vec3 through=mix(vec3(.20,.17,.040),vec3(.16,.175,.075),pineCool)*daylight*backlight*tip;
-          vec3 lit = base*fill + lightColor*(base*(.34+2.15*daylight)*light*shade+through);
-          gl_FragColor=vec4(throughLakeAir(lit,clip.w,treeElevation.x+hit.y*treeElevation.y),1.);
+          float h=treeElevation.x+hit.y*treeElevation.y;
+          float facing=max(0.,dot(faceNormal,localSun));
+          vec3 lit=base*fill*vec3(.67,1.44,1.25)+lightColor*(base*(.34+2.65*daylight)*light*shade+through*.43);
+          float outside=smoothstep(.28,.45,length(hit.xz)/width);
+          float fringe=leaf*(1.-snow)*shade*smoothstep(.2,.77,max(light,facing*.81))
+                      *smoothstep(.17,.73,exposed)*(.46+.54*outside);
+          lit+=vec3(1.31,.483,.049)*amber*fringe*(.34+backlight);
+          float mist=smoothstep(75.,176.,clip.w)*(.33+.67*smoothstep(2.,20.,h));
+          lit=throughLakeAir(lit,clip.w,h);
+          lit=mix(lit,vec3(.39,.151,.083),mist*amber*(.24+.46*backlight));
+          gl_FragColor=vec4(lit,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         #endif
@@ -342,7 +351,7 @@ export function createConiferForest(group,surfaces={}){
   const localCamera=new THREE.Vector3();
   installAlderVariation(group);
   const environment={
-    winter:{value:0},daylight:{value:1},sunDirection:{value:new THREE.Vector3(-.4,.6,-.7).normalize()},
+    amber:{value:0},winter:{value:0},daylight:{value:1},sunDirection:{value:new THREE.Vector3(-.4,.6,-.7).normalize()},
     lightColor:{value:new THREE.Color('#ffc17b')},tipColor:{value:new THREE.Color('#81944d')},
     uAirColor:{value:new THREE.Color('#90a8bd')},uAirDensity:{value:CLEAR_AIR_DENSITY}
   };
@@ -446,7 +455,7 @@ export function createConiferForest(group,surfaces={}){
   }
   function setSeason(season){
     environment.winter.value=season==='winter'?1:0;
-    environment.tipColor.value.set(({spring:'#92a759',summer:'#647f58',autumn:'#8e9856',winter:'#536e62'})[season]||'#82974f');
+    environment.tipColor.value.set(({spring:'#92a759',summer:'#427761',autumn:'#8e9856',winter:'#536e62'})[season]||'#82974f');
   }
   function update(light){
     environment.uAirColor.value.copy(light.fog);
@@ -454,6 +463,7 @@ export function createConiferForest(group,surfaces={}){
     if(light.sunDirection)environment.sunDirection.value.copy(light.sunDirection);
     if(light.sun)environment.lightColor.value.copy(light.sun);
     environment.daylight.value=light.daylight??1;
+    environment.amber.value=(light.twilight??0)*environment.daylight.value;
   }
   return {plant,finalize,setSeason,update,setView};
 }

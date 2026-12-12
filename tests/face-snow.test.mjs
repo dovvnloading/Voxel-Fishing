@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { snowFaceBlend, createFaceSnowState, applyFaceSnow, applyWaterline, createWaterlineState, cladTimber } from '../src/surfaces.js';
+import { applyRakingSun, snowFaceBlend, createFaceSnowState, applyFaceSnow, applyWaterline, createWaterlineState, cladTimber } from '../src/surfaces.js';
 
 test('snow face blend rejects vertical, downward and steep faces and feathers onto upward faces',()=>{
   for(const normalY of [-1,-.5,0,.3,.45])assert.equal(snowFaceBlend(normalY),0);
@@ -48,11 +48,13 @@ test('face snow initializes at the selected season and eases in and out, includi
   assert.equal(createFaceSnowState('winter').uniforms.faceSnowAmount.value,1);
 });
 
-test('face snow composes with cedar and post frost without tinting shared non-instanced meshes',()=>{
+test('face snow composes with cedar, edge lighting and post frost without tinting shared non-instanced meshes',()=>{
   const waterline=createWaterlineState('winter');
   const state=createFaceSnowState('winter',waterline.uniforms.waterlineLevel);
   const material=new THREE.MeshStandardMaterial();
   cladTimber(material,{cedar:new THREE.Texture(),'cedar-normal':new THREE.Texture()},'#a58c71');
+  const rakingSun={value:.79};
+  applyRakingSun(material,rakingSun,false,.26);
   applyWaterline(material,waterline,true);
   const previousKey=material.customProgramCacheKey();
   applyFaceSnow(material,state,.85);
@@ -63,6 +65,9 @@ test('face snow composes with cedar and post frost without tinting shared non-in
   };
   material.onBeforeCompile(shader);
   assert.ok(shader.vertexShader.includes('vMapUv = grainUV'));
+  assert.equal(shader.uniforms.rakingSun,rakingSun);
+  assert.ok(shader.vertexShader.includes('blockPoint=position'));
+  assert.ok(shader.fragmentShader.includes('rim*edge*rakingSun'));
   assert.ok(shader.vertexShader.includes('normalize(transformedNormal)'));
   assert.ok(shader.vertexShader.includes('dot(viewMatrix[1].xyz,snowViewNormal)'));
   assert.ok(shader.vertexShader.includes('vFaceSnowNormal=vec3(0.0,-1.0,0.0)'));

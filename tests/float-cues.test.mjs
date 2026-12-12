@@ -120,3 +120,18 @@ test('reduced motion damps the envelopes without collapsing the cue distinction'
     });
   }
 });
+
+test('glare suppression follows one live float and clears when the line comes in',()=>{
+  const lake=createLake(new Scene(),false,()=>-4);
+  const contact=lake.water.material.uniforms.floatContact.value;
+  const light=lightingAt(17.5),rod=new Vector3(-6,3.4,6);
+  lake.setTarget(-4,-5);
+  for(const phase of ['idle','casting','waiting','bite','idle']){
+    lake.update(1,.1,light,{phase,phaseTime:.18,activeRig:'float',tension:0,nibbleCount:0},rod);
+    assert.equal(contact.z,['waiting','bite'].includes(phase)?1:0);
+    if(contact.z){
+      near(contact.x,lake.bobber.position.x);
+      near(contact.y,lake.bobber.position.z);
+    }
+  }
+});

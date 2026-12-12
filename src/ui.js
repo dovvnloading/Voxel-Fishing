@@ -10,7 +10,7 @@ import { DRAGS } from './fight.js';
 import { shoreSurvey, TRAILS } from './shore-trails.js';
 import './style.css';
 
-const logo = `<img class="brand-print" src="${artUrl('desk','stillwater-print')}" alt="Stillwater" draggable="false">`;
+const logo = '<span class="brand-print">Stillwater</span>';
 const clamp = (n, min = 0, max = 1) => Math.min(max, Math.max(min, Number(n) || 0));
 
 export { fishIllustration };
