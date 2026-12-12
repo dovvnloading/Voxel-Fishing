@@ -14,8 +14,8 @@ export async function nextFrame(page,check){
 // Keep the per-scene report's performance section independent of game state.
 export function renderPerformance(snapshot){
   if(!snapshot?.frameTimeMs||!snapshot.renderPassMs||!snapshot.rendererInfo)return null;
-  const {frameTimeMs,renderPassMs,rendererInfo}=snapshot;
-  return {frameTimeMs,renderPassMs,rendererInfo};
+  const {frameTimeMs,renderPassMs,rendererInfo,gpuMemory}=snapshot;
+  return {frameTimeMs,renderPassMs,rendererInfo,gpuMemory};
 }
 
 // Fail at the phase transition that went wrong, with the real game snapshot.
