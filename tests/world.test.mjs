@@ -12,9 +12,9 @@ import { WILLOW_REED_BATCH, REED_RADIUS, CAST_CLEARANCE, MAX_WILLOW_REED_SITES,
 import { lightingAt } from '../src/atmosphere.js';
 import { selectFoliageLOD } from '../src/landscape.js';
 
-// WP-3.8 adds precisely six cedar checks and four repair nails to the
+// WP-3.8 adds precisely eight weathered cedar ends and two repair nails to the
 // existing material batches. No other counts or bounds are exempted.
-const dockAdditions=new Map([['Landscape / woodDark',6],['Landscape / metal',4]]);
+const dockAdditions=new Map([['Landscape / woodDark',8],['Landscape / metal',2]]);
 const willowSiteCount=14;
 const willowPartsPerSite={spring:10,summer:10,autumn:6,winter:4};
 
@@ -194,7 +194,34 @@ function castCorridors(groundHeight){
     .map(target=>[spot.position,target]));
 }
 
-test('Willow reeds use exposed bank cells and clear authored, planned and sampled manual cast corridors',()=>{
+// The 1440x810 desktop review has a 288px desk beside the scene. Use the
+// real default middle-range target, not just the wide scenery frustum.
+const reviewWidth=1152,reviewHeight=810;
+function willowReviewCamera(groundHeight){
+  const spot=SCENE_SPOTS.find(s=>s.id==='willow');
+  const targets=planCastTargets(spot,groundHeight);
+  assert.ok(targets.near&&targets.mid&&targets.far);
+  const frame=framingForPlay(spot,reviewWidth,reviewHeight,targets.mid);
+  const camera=new THREE.PerspectiveCamera(frame.fov,reviewWidth/reviewHeight,1,1000);
+  camera.position.fromArray(frame.position);
+  camera.lookAt(...frame.target);camera.updateMatrixWorld(true);
+  return camera;
+}
+
+function expandScreenBounds(box,point,camera){
+  const ndc=point.clone().project(camera);
+  assert.ok(ndc.z>-1&&ndc.z<1,'geometry in front of camera');
+  box.expandByPoint(new THREE.Vector2(ndc.x,ndc.y));
+}
+function assertScreenFootprint(box,minWidth,minHeight){
+  const size=box.getSize(new THREE.Vector2());
+  assert.ok(box.min.x>-.98&&box.max.x<.98&&box.min.y>-.98&&box.max.y<.98,
+    'individual detail must be inside the default scene viewport');
+  assert.ok(size.x*reviewWidth/2>=minWidth,'detail needs readable screen width');
+  assert.ok(size.y*reviewHeight/2>=minHeight,'detail needs readable screen height');
+}
+
+test('Willow reeds hug the visible bank and clear preset and open-water manual cast corridors',()=>{
   const group=new THREE.Group();
   const {groundHeight,bankCells,bankStep,bank}=buildTerrain(group,()=>{}, {},'summer');
   const ox=-124,oz=-112;
@@ -203,10 +230,12 @@ test('Willow reeds use exposed bank cells and clear authored, planned and sample
   assert.equal(sites.length,willowSiteCount);
   assert.equal(MAX_WILLOW_REED_SITES,willowSiteCount);
   assert.deepEqual(REED_PARTS_PER_SITE,willowPartsPerSite);
-  for(const side of ['west','east']){
-    assert.equal(sites.filter(s=>s.side===side&&s.kind==='bank').length,4);
-    assert.equal(sites.filter(s=>s.side===side&&s.kind==='water').length,3);
+  for(const side of ['cabin','pier']){
+    const bankCount=side==='cabin'?4:3;
+    assert.equal(sites.filter(s=>s.side===side&&s.kind==='bank').length,bankCount);
+    assert.equal(sites.filter(s=>s.side===side&&s.kind==='water').length,7-bankCount);
   }
+  const camera=willowReviewCamera(groundHeight);
   const cellKey=(i,j)=>i+','+j;
   const cells=new Map(bankCells.map(c=>[cellKey(Math.round((c.x-ox)/bankStep),Math.round((c.z-oz)/bankStep)),c]));
   const dirs=[[1,0],[-1,0],[0,1],[0,-1]],corridors=castCorridors(groundHeight);
@@ -215,8 +244,12 @@ test('Willow reeds use exposed bank cells and clear authored, planned and sample
     const c=cells.get(cellKey(site.i,site.j)),[dx,dz]=dirs[site.direction];
     assert.ok(c&&c.h>=0&&c.h<=2.3);
     assert.ok(!cells.has(cellKey(site.i+dx,site.j+dz)),'exposed water-facing bank cell');
-    assert.ok(Math.abs(site.x+8)>=3.8);
-    assert.ok(Math.hypot(site.x+11.5,site.z-16)>=3);
+    // Prevent the former out-of-frame solution: all clumps are in the
+    // local bank between the cabin and pier, well inside manual reach.
+    assert.ok(Math.hypot(site.x+8,site.z-8)<19);
+    assert.ok(site.x>=-25&&site.x<=-10.8&&site.z>=13.8&&site.z<=21.5);
+    assert.ok(Math.abs(site.x+8)>=2.8);
+    assert.ok(Math.hypot(site.x+11.5,site.z-16)>=2.65);
     assert.ok(Math.abs(site.x+20)>=6.2||Math.abs(site.z-22)>=5.4);
     for(const [a,b] of corridors)
       assert.ok(segmentDistance(site.x,site.z,a,b)>REED_RADIUS+CAST_CLEARANCE);
@@ -225,19 +258,22 @@ test('Willow reeds use exposed bank cells and clear authored, planned and sample
     if(wet){
       assert.ok(groundHeight(site.x,site.z)<0);
       assert.ok(site.y<0);
-      for(const {position:p} of SCENE_SPOTS)
-        assert.ok(Math.hypot(site.x-p.x,site.z-p.z)>26+REED_RADIUS);
-    }else{
-      assert.ok(Math.abs(site.y-c.h-.30)<1e-9);
-      // Independent Cartesian sampling of manually aimable water. Any
-      // water beyond a pocket would put the float's path through reeds.
-      for(const {position:p} of SCENE_SPOTS){
-        if(Math.hypot(site.x-p.x,site.z-p.z)>26+REED_RADIUS)continue;
-        for(let x=p.x-26;x<=p.x+26;x+=.25)for(let z=p.z-26;z<=p.z+26;z+=.25){
-          const d=Math.hypot(x-p.x,z-p.z);
-          if(d<=4||d>26||segmentDistance(site.x,site.z,p,{x,z})>REED_RADIUS)continue;
-          assert.ok(groundHeight(x,z)>=0,'manual cast corridor intersects a bank reed pocket');
-        }
+      // Root lies in the first water cell, less than half a unit past
+      // its exposed bank face. No offshore islands of reeds.
+      assert.ok(Math.hypot(site.x-site.cellX,site.z-site.cellZ)-bankStep/2<=.49);
+    }else assert.ok(Math.abs(site.y-c.h-.30)<1e-9);
+    // Independent Cartesian sampling, not the generator's angular scan.
+    // Manual targets in the first water-cell fringe are allowed; targets
+    // in open water must never have the reed envelope along their path.
+    for(const {position:p} of SCENE_SPOTS){
+      if(Math.hypot(site.x-p.x,site.z-p.z)>26+REED_RADIUS)continue;
+      for(let x=p.x-26;x<=p.x+26;x+=.25)for(let z=p.z-26;z<=p.z+26;z+=.25){
+        const d=Math.hypot(x-p.x,z-p.z);
+        if(d<=4||d>26||segmentDistance(site.x,site.z,p,{x,z})>REED_RADIUS||
+          groundHeight(x,z)>=0)continue;
+        const i=Math.round((x-ox)/bankStep),j=Math.round((z-oz)/bankStep);
+        const fringe=[-1,0,1].some(a=>[-1,0,1].some(b=>cells.has(cellKey(i+a,j+b))));
+        assert.ok(fringe,'open-water manual cast corridor intersects a reed pocket');
       }
     }
   }
@@ -263,6 +299,7 @@ test('Willow reeds use exposed bank cells and clear authored, planned and sample
     assert.equal(parts.filter(p=>p.role==='snow').length,season==='winter'?sites.length:0);
     if(season==='autumn'||season==='winter')
       assert.notDeepEqual(mesh.instanceColor.array.slice(0,mesh.count*3),summerColor.slice(0,mesh.count*3));
+    const screenBounds=sites.map(()=>new THREE.Box2());
     for(let i=0;i<parts.length;i++){
       const part=parts[i],siteIndex=Math.floor(i/perSite),site=sites[siteIndex];
       const [cellX,cellZ]=footprintCells[siteIndex];
@@ -277,22 +314,30 @@ test('Willow reeds use exposed bank cells and clear authored, planned and sample
         assert.ok(Math.abs(corner.z-cellZ)<=bankStep/2+1e-5);
         for(const [a,b] of corridors)
           assert.ok(segmentDistance(corner.x,corner.z,a,b)>CAST_CLEARANCE);
+        expandScreenBounds(screenBounds[siteIndex],corner,camera);
       }
     }
+    // Guard against nominally visible batches with all clumps off-screen,
+    // or tiny clumps which disappear at normal review distance.
+    for(const box of screenBounds)
+      assertScreenFootprint(box,season==='winter'?8:14,season==='winter'?20:season==='autumn'?24:28);
   }
   assert.deepEqual(mesh.instanceColor.array,summerColor);
 });
 
-test('Willow-only cedar variation and shallow repair marks preserve existing dock transforms',()=>{
+test('Willow-only cedar contrast and readable plank ends preserve existing dock transforms',()=>{
   const entries=[],emit=(...args)=>entries.push(args);
   const docks=buildDocks(emit,rand,()=>{},()=>{});
   const again=[];
   assert.deepEqual(buildDocks((...args)=>again.push(args),rand,()=>{},()=>{}),docks);
   assert.deepEqual(again,entries);
   const marks=entries.slice(-10),original=entries.slice(0,-10);
-  assert.equal(marks.filter(p=>p[0]==='woodDark').length,6);
-  assert.equal(marks.filter(p=>p[0]==='metal').length,4);
+  assert.equal(marks.filter(p=>p[0]==='woodDark').length,8);
+  assert.equal(marks.filter(p=>p[0]==='metal').length,2);
   const d=docks[0],corridors=SCENE_SPOTS.map(spot=>[spot.position,spot.cast]);
+  const {groundHeight}=buildTerrain(new THREE.Group(),()=>{}, {},'summer');
+  const camera=willowReviewCamera(groundHeight);
+  const pitch=d.length/Math.round(d.length/.65);
   for(const [key,x,y,z,sx,sy,sz,tone,yaw] of marks){
     assert.ok(z>10.5&&z<d.cz+d.length/2);
     assert.ok(Math.abs(x-d.cx)+sx/2<d.width/2);
@@ -300,7 +345,17 @@ test('Willow-only cedar variation and shallow repair marks preserve existing doc
     assert.equal(yaw,d.angle);
     for(const [a,b] of corridors)
       assert.ok(segmentDistance(x,z,a,b)>CAST_CLEARANCE+Math.hypot(sx,sz)/2);
-    assert.ok(tone>0&&tone<=1);
+    if(key==='woodDark'){
+      assert.ok(sx>=.86&&sx<=1.22&&sz>=.55&&sz<pitch);
+      assert.ok(Math.abs(x-d.cx)+sx/2>d.width/2-.04,'wear reaches the plank end');
+      assert.ok(tone>=.94&&tone<=1.16);
+      const plank=(z-(d.cz-d.length/2))/pitch-.5;
+      assert.ok(Math.abs(plank-Math.round(plank))<1e-8);
+      const screen=new THREE.Box2();
+      for(const a of [-1,1])for(const b of [-1,1])
+        expandScreenBounds(screen,new THREE.Vector3(x+a*sx/2,y+sy/2,z+b*sz/2),camera);
+      assertScreenFootprint(screen,24,14);
+    }else assert.ok(tone>0&&tone<=1);
   }
   for(let index=0;index<docks.length;index++){
     const {cx,cz,length,width,angle}=docks[index],planks=Math.round(length/.65);
@@ -314,13 +369,19 @@ test('Willow-only cedar variation and shallow repair marks preserve existing doc
       assert.equal(p[8],angle);
       if(index)assert.equal(p[7],.9+rand(i,cx)*.15);
       else{
-        assert.ok(p[7]>=.81&&p[7]<=1.09);
+        assert.ok(p[7]>=.58&&p[7]<=1.31);
         tints.push(p[7]);
       }
     }
     if(!index){
       assert.ok(new Set(tints).size>20);
-      assert.ok(Math.max(...tints)-Math.min(...tints)>.14);
+      // The first 23 planks span the visible deck. Demand meaningful
+      // variation between full planks of the same material, not merely
+      // a few tiny accessories or the pre-existing light-wood cadence.
+      const visible=tints.slice(0,23),cedar=visible.filter((_,i)=>i%4!==0);
+      assert.ok(Math.min(...cedar)<.68&&Math.max(...cedar)>1.14);
+      assert.ok(Math.max(...cedar)-Math.min(...cedar)>.50);
+      assert.ok(visible.slice(1).filter((v,i)=>Math.abs(v-visible[i])>.22).length>=6);
     }
   }
 });

@@ -13,8 +13,8 @@ const MANUAL_CAST_REACH = 26; // Conservative horizontal bound of main's 3D clic
 const MANUAL_MARGIN = .12;
 const DIRECTIONS = [[1,0],[-1,0],[0,1],[0,-1]];
 const PALETTES = {
-  spring: {stem:'#91a96a',blade:'#78a05d',seed:'#ad9058'},
-  summer: {stem:'#81965a',blade:'#6b8d4e',seed:'#a48450'},
+  spring: {stem:'#91a96a',blade:'#a7c478',seed:'#ac8850'},
+  summer: {stem:'#75924f',blade:'#92ae5d',seed:'#947044'},
   autumn: {stem:'#ad905d',blade:'#b99a65',seed:'#8f704c'},
   winter: {stem:'#a08a6a',seed:'#8f8069',snow:'#e5ece7'}
 };
@@ -32,11 +32,10 @@ function segmentDistance(x,z,a,b){
   return Math.hypot(x-a.x-t*dx,z-a.z-t*dz);
 }
 
-// A bank-side pocket must not sit in front of a reachable manual water
-// target either. Sample the angular cone through its padded footprint,
-// from first possible intersection to the outer click range. Reject any
-// water sample. Wet pockets instead stay entirely outside click range.
-function manualPathClear(x,z,spot,groundHeight){
+// Shore-fringe manual targets are allowed, but never place a pocket in
+// front of open, fishable water. Sample the angular cone through its padded
+// footprint from first possible intersection to the outer click range.
+function manualOpenWaterClear(x,z,spot,isOpenWater){
   const p=spot.position,dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
   const radius=REED_RADIUS+MANUAL_MARGIN;
   if(d-radius>MANUAL_CAST_REACH)return true;
@@ -49,9 +48,9 @@ function manualPathClear(x,z,spot,groundHeight){
     const first=d*Math.cos(delta)-Math.sqrt(Math.max(0,radius*radius-(d*Math.sin(delta))**2));
     const ux=Math.cos(a),uz=Math.sin(a);
     for(let distance=first;distance<end;distance+=spacing){
-      if(groundHeight(p.x+ux*distance,p.z+uz*distance)<0)return false;
+      if(isOpenWater(p.x+ux*distance,p.z+uz*distance))return false;
     }
-    if(first<=end&&groundHeight(p.x+ux*end,p.z+uz*end)<0)return false;
+    if(first<=end&&isOpenWater(p.x+ux*end,p.z+uz*end))return false;
   }
   return true;
 }
@@ -60,14 +59,24 @@ export function buildWillowReedSites(cells,step,originX,originZ,groundHeight){
   // Use actual rendered bank cells and exposed faces, independent of input order.
   const key=(i,j)=>i+','+j;
   const grid=new Map(cells.map(c=>[key(Math.round((c.x-originX)/step),Math.round((c.z-originZ)/step)),c]));
+  // A missing cell adjacent to rendered land is the shallow fringe; allow
+  // manual aim there without treating the whole 26-unit reach as forbidden.
+  const isOpenWater=(x,z)=>{
+    if(groundHeight(x,z)>=0)return false;
+    const i=Math.round((x-originX)/step),j=Math.round((z-originZ)/step);
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(grid.has(key(i+a,j+b)))return false;
+    return true;
+  };
   const corridors=SCENE_SPOTS.flatMap(spot=>[spot.cast,...Object.values(planCastTargets(spot,groundHeight))]
     .map(target=>[spot.position,target]));
   const pockets=new Map();
   for(const c of cells){
     const i=Math.round((c.x-originX)/step),j=Math.round((c.z-originZ)/step);
     const cellX=originX+i*step,cellZ=originZ+j*step;
-    const side=cellX>=-37&&cellX<=-15?'west':cellX>=-3&&cellX<=20?'east':null;
-    if(!side||cellZ<14||cellZ>30||c.h<0||c.h>2.3)continue;
+    // Two connected pockets on the *visible* cabin-facing side of the
+    // dock, not the east bank behind the default gameplay camera.
+    const side=cellX>=-25&&cellX<=-17?'cabin':cellX>-17&&cellX<=-11?'pier':null;
+    if(!side||cellZ<14||cellZ>21.5||c.h<0||c.h>2.3)continue;
     for(let direction=0;direction<DIRECTIONS.length;direction++){
       const [dx,dz]=DIRECTIONS[direction];
       if(grid.has(key(i+dx,j+dz)))continue;
@@ -75,20 +84,14 @@ export function buildWillowReedSites(cells,step,originX,originZ,groundHeight){
         // The dry roots and the emergent roots each fit inside one cell.
         const offset=step*(kind==='bank'?1/15:.9);
         const x=cellX+dx*offset,z=cellZ+dz*offset;
-        if(Math.abs(x+8)<3.8||Math.hypot(x+11.5,z-16)<3||
+        if(Math.abs(x+8)<2.8||Math.hypot(x+11.5,z-16)<2.65||
           (Math.abs(x+20)<6.2&&Math.abs(z-22)<5.4))continue;
         if(corridors.some(([a,b])=>segmentDistance(x,z,a,b)<=REED_RADIUS+CAST_CLEARANCE))continue;
-        if(kind==='water'){
-          if(groundHeight(x,z)>=0||SCENE_SPOTS.some(({position:p})=>
-            Math.hypot(x-p.x,z-p.z)<=MANUAL_CAST_REACH+REED_RADIUS+MANUAL_MARGIN))continue;
-        }else{
-          // The full bank-side envelope stays out of manually aimable water.
-          if([-1,0,1].some(a=>[-1,0,1].some(b=>groundHeight(x+a*REED_RADIUS,z+b*REED_RADIUS)<0)))continue;
-          if(SCENE_SPOTS.some(spot=>!manualPathClear(x,z,spot,groundHeight)))continue;
-        }
-        const anchor=kind==='bank'?(side==='west'?-19:3):(side==='west'?-34:15);
-        const score=hash(i,j,31+direction+(kind==='water'?10:0))+
-          .8*(1-Math.min(1,Math.abs(x-anchor)/10));
+        if(kind==='water'&&groundHeight(x,z)>=0)continue;
+        if(SCENE_SPOTS.some(spot=>!manualOpenWaterClear(x,z,spot,isOpenWater)))continue;
+        const anchor=side==='cabin'?-20.8:-13.8;
+        const score=.22*hash(i,j,31+direction+(kind==='water'?10:0))-
+          Math.abs(x-anchor)/5;
         const bucket=side+'/'+kind;
         if(!pockets.has(bucket))pockets.set(bucket,[]);
         pockets.get(bucket).push({i,j,cellX,cellZ,direction,side,kind,x,z,
@@ -97,14 +100,16 @@ export function buildWillowReedSites(cells,step,originX,originZ,groundHeight){
     }
   }
   const sites=[];
-  for(const side of ['west','east'])for(const kind of ['bank','water']){
+  for(const side of ['cabin','pier'])for(const kind of ['bank','water']){
     const candidates=(pockets.get(side+'/'+kind)||[]).sort((a,b)=>
       b.score-a.score||a.i-b.i||a.j-b.j||a.direction-b.direction);
     let count=0;
     for(const site of candidates){
       if(sites.some(s=>Math.hypot(s.x-site.x,s.z-site.z)<2*REED_RADIUS+.05))continue;
       sites.push(site);
-      if(++count===(kind==='bank'?4:3))break;
+      // Seven sites per visible pocket. Favor emergent stems nearest the pier.
+      const limit=side==='cabin'?(kind==='bank'?4:3):(kind==='bank'?3:4);
+      if(++count===limit)break;
     }
   }
   return sites;
@@ -120,7 +125,7 @@ export function buildWillowReedParts(sites,season='summer'){
     const {x,y,z,i,j,direction,kind}=site;
     const r=s=>hash(i,j,s+direction*100+(kind==='water'?500:0));
     const spin=r(1)*Math.PI*2;
-    const stature=(winter?.82:autumn?.94:1)*(kind==='bank'?.84:1);
+    const stature=(winter?.65:autumn?.85:1)*(kind==='bank'?.84:1);
     const stalks=winter?2:autumn?3:5;
     function blade(role,ax,ay,az,bx,by,bz,width,tone){
       const dx=bx-ax,dy=by-ay,dz=bz-az,horizontal=Math.hypot(dx,dz);
@@ -133,18 +138,18 @@ export function buildWillowReedParts(sites,season='summer'){
     }
     for(let k=0;k<stalks;k++){
       const a=spin+k*2.39996,ux=Math.cos(a),uz=Math.sin(a);
-      const base=.07+r(10+k)*.07,reach=.15+r(20+k)*.07;
-      const height=(.72+r(30+k)*.56)*stature;
+      const base=.07+r(10+k)*.07,reach=.17+r(20+k)*.08;
+      const height=(1.35+r(30+k)*.70)*stature;
       const tone=.88+r(40+k)*.20;
       blade('stem',ux*base,0,uz*base,ux*reach,height,uz*reach,
-        winter?.039:autumn?.044:.055,tone);
+        winter?.055:autumn?.065:.10,tone);
       if(k<(winter?1:2)){
-        block('seed',ux*reach,height+.055,uz*reach,.10,.17,.105,-a,tone);
-        if(winter)block('snow',ux*reach,height+.155,uz*reach,.13,.045,.13,-a,1);
+        block('seed',ux*reach,height+.085,uz*reach,.16,.23,.15,-a,tone);
+        if(winter)block('snow',ux*reach,height+.225,uz*reach,.19,.065,.18,-a,1);
       }
       if(k<(winter?0:autumn?1:3)){
-        blade('blade',ux*base,height*.22,uz*base,ux*.31,height*.60,uz*.31,
-          autumn?.052:.076,tone);
+        blade('blade',ux*base,height*.22,uz*base,ux*.30,height*.67,uz*.30,
+          autumn?.065:.12,tone);
       }
     }
   }

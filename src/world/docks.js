@@ -11,9 +11,10 @@ export function buildDocks(box,rand,rope,lantern) {
     for (let i = 0; i < plankCount; i++) {
       const localZ = -length / 2 + (i + .5) * length / plankCount;
       const [x, z] = point(0, localZ);
-      // Willow's walked cedar has faded in irregular groups of planks.
-      // Keep the existing material cadence, dimensions and the other docks.
-      const tint = hero ? .81 + rand(i,cx,811)*.18 + rand(Math.floor(i/3),cx,812)*.10 :
+      // Sun-bleached and water-darkened cedar must read as whole planks at
+      // the gameplay camera distance, not just as close-up grain. Retain
+      // the material cadence, dimensions and original other-dock tints.
+      const tint = hero ? .58 + rand(i,cx,811)*.59 + rand(Math.floor(i/4),cx,812)*.14 :
         .9 + rand(i, cx) * .15;
       box(i % 4 ? 'wood' : 'woodLight', x, .82, z, width, .28, length / plankCount - .035, tint, angle);
       // A narrow walked strip leaves cedar visible between the snow banks.
@@ -57,24 +58,26 @@ export function buildDocks(box,rand,rope,lantern) {
   dock(-8, 18.1, 24.1, 3.65, 0, true);
   dock(-49.5, -22, 18, 2.8, -Math.PI / 2, false);
   dock(40, -40, 11.4, 2.8, Math.PI / 2, false);
-  // PR #15's side checks and post fasteners remain in place. Add a handful
-  // of shallow checks across the walked strip and offset repair nails behind
-  // the angler, using the existing cedar and metal batches (no new draw).
+  // PR #15's checks and post fasteners remain in place. Trade the tiny
+  // additional checks for broad, damp/grey cedar ends on the visible run
+  // of deck behind the angler. Use the existing cedar and metal batches.
   const {cx,cz,length,width,angle}=detailDocks[0];
   const cos=Math.cos(angle),sin=Math.sin(angle),planks=Math.round(length/.65);
   const wear=(key,u,y,v,sx,sy,sz,tone)=>
     box(key,cx+u*cos+v*sin,y,cz-u*sin+v*cos,sx,sy,sz,tone,angle);
-  for(let i=7;i<planks;i++){
-    const v=-length/2+(i+.5)*length/planks;
-    if(i%5===2){
-      const u=(rand(i,cx,821)-.5)*.64;
-      // Near the plank seam, clear of PR #15's checks around the middle.
-      wear('woodDark',u,.964,v+.215,.20+rand(i,cx,822)*.20,.008,.018,.86);
-    }
-    if(i%8===7){
-      const side=i%16===7?-1:1;
-      wear('metal',side*(width/2-.22),.967,v-.13,.048,.012,.048,.66+rand(i,cx,823)*.18);
-    }
+  const pitch=length/planks;
+  // Irregular widths and alternating ends, concentrated on the visible
+  // camera-facing edge. Stain is flush to the plank, below PR #15's checks.
+  for(const [i,side] of [[7,1],[8,-1],[10,1],[12,1],[14,-1],[16,1],[19,1],[21,1]]){
+    const v=-length/2+(i+.5)*pitch;
+    const breadth=.86+rand(i,cx,821)*.36;
+    const u=side*(width/2-breadth/2-.025);
+    wear('woodDark',u,.9635,v,breadth,.005,pitch-.075,.94+rand(i,cx,822)*.22);
+  }
+  // Keep two slightly larger offset repair nails; all original nails stay.
+  for(const [i,side] of [[9,1],[17,-1]]){
+    const v=-length/2+(i+.5)*pitch;
+    wear('metal',side*(width/2-.22),.967,v-.15,.08,.012,.08,.66+rand(i,cx,823)*.18);
   }
   return detailDocks;
 }
