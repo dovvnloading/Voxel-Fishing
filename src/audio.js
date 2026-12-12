@@ -1,6 +1,6 @@
 import { createFoley } from './foley.js';
 import { createSeededRandom } from './review-seed.js';
-import { bedFor, createBedPlayer, createMusicDucker, createScorePlayer, scoreId, SCORE_LEVELS } from './soundtrack.js';
+import { bedFor, createAmbienceGain, createBedPlayer, createMusicDucker, createScorePlayer, scoreId, SCORE_LEVELS } from './soundtrack.js';
 
 /**
  * Map projected screen x (NDC: -1 left, +1 right) to subtle float placement.
@@ -41,7 +41,20 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
   let noiseBuffer = null;
   let windGain = null;
   let waterGain = null;
+  let noiseFill = null, windMix = null, waterMix = null;
   let environment = { night:0, wind:.35, spot:'willow', season:'summer' };
+  // No dedicated night loops are packaged. Retain both existing synthesized
+  // layers, gently favouring water at night without changing their total
+  // squared mix gain or inventing a new recording/layer.
+  let nightMix = false;
+  const windMixLevel = () => nightMix ? Math.sqrt(.75) : 1;
+  const waterMixLevel = () => nightMix ? Math.sqrt(1.25) : 1;
+
+  function resetNightMix() {
+    const now = context.currentTime;
+    windMix.reset(windMixLevel(), now);
+    waterMix.reset(waterMixLevel(), now);
+  }
   let nextBird = 7;
   let lastReel = -1;
   let lastUpdate = 0;
@@ -70,10 +83,12 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     level.gain.value = gain;
     const panner = context.createStereoPanner();
     panner.pan.value = pan;
-    source.connect(filter).connect(level).connect(panner).connect(ambientBus);
+    const blend = context.createGain();
+    const mix = createAmbienceGain(blend.gain, 1);
+    source.connect(filter).connect(level).connect(panner).connect(blend).connect(noiseFill);
     source.start(0, random() * 4);
     continuous.push(source);
-    return level;
+    return {level, mix};
   }
 
   function setup() {
@@ -105,10 +120,12 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       // overwrites the other (including a settings change during a duck).
       musicDuck = createMusicDucker(context, musicBus);
       scorePlayer = createScorePlayer(context, musicDuck.input);
-      bedPlayer=createBedPlayer(context,ambientBus);
+      noiseFill = context.createGain();
+      noiseFill.connect(ambientBus);
+      bedPlayer = createBedPlayer(context, ambientBus, {canPlay, fallbackGain:noiseFill.gain});
       noiseBuffer = makeNoise();
-      windGain = continuousNoise(330, 'lowpass', .08, -.24);
-      waterGain = continuousNoise(680, 'bandpass', .09, .28);
+      ({level:windGain, mix:windMix} = continuousNoise(330, 'lowpass', .08, -.24));
+      ({level:waterGain, mix:waterMix} = continuousNoise(680, 'bandpass', .09, .28));
       const owner = context;
       owner.onstatechange = () => {
         if (context !== owner || disposed) return;
@@ -158,6 +175,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       resetGain(master.gain, 0, now);
       resetGain(ambientBus.gain, 1, now);
       musicDuck.reset();
+      resetNightMix();
     }
     scorePlayer?.pause();
     bedPlayer?.pause();
@@ -181,6 +199,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     continuous.length = 0;
     context = master = ambientBus = interactionBus = musicBus = musicDuck = null;
     scorePlayer = bedPlayer = preparing = noiseBuffer = windGain = waterGain = null;
+    noiseFill = windMix = waterMix = null;
     lastReel = -1;
     resetBird = everRunning;
   }
@@ -201,6 +220,9 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
     phase = next;
     if (next === 'running') {
       resumeAttempt = null;
+      // Reconcile the latest environment while the master is still muted;
+      // never resume a stale fade from before the interruption.
+      resetNightMix();
       master.gain.setTargetAtTime(volume, context.currentTime, everRunning ? .045 : .035);
       everRunning = true;
       scorePlayer.select(selection, true);
@@ -363,13 +385,25 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       if (canPlay()) master.gain.setTargetAtTime(volume, context.currentTime, .1);
     },
     setEnvironment(value = {}) {
-      if (typeof value.night === 'number') environment.night = Math.max(0, Math.min(1, value.night));
+      const oldNightMix = nightMix;
+      if (Number.isFinite(value.night)) environment.night = Math.max(0, Math.min(1, value.night));
       if (typeof value.night === 'boolean') environment.night = value.night ? 1 : 0;
+      // The visual night factor arrives every frame. A small hysteresis
+      // around dusk/dawn avoids restarting a three-second fade each frame.
+      if (environment.night >= .55) nightMix = true;
+      else if (environment.night <= .45) nightMix = false;
       const shoreChanged=(value.spot && value.spot!==environment.spot) || (value.season && value.season!==environment.season);
       if (['willow','pines','moonfall'].includes(value.spot)) environment.spot=value.spot;
       if (value.season)environment.season=value.season;
-      if (shoreChanged && canPlay()) bedPlayer.select(bedFor(environment.spot,environment.season));
       if (typeof value.wind === 'number') environment.wind = Math.max(0, Math.min(1, value.wind));
+      if (canPlay()) {
+        if (shoreChanged) bedPlayer.select(bedFor(environment.spot,environment.season));
+        if (nightMix !== oldNightMix) {
+          const now = context.currentTime;
+          windMix.fade(windMixLevel(), now);
+          waterMix.fade(waterMixLevel(), now);
+        }
+      }
     },
     event(name,detail={}) {
       if (!canPlay()) {
@@ -466,9 +500,11 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       const pine=environment.spot==='pines';
       const winter=environment.season==='winter';
       const wind=(.065+environment.wind*(pine?.17:.085)+Math.sin(time*.17)*.012)*(winter?1.22:1);
-      const bedFill=bedPlayer.playing ? .14 : 1;
-      windGain.gain.setTargetAtTime(wind*bedFill,now,.7);
-      waterGain.gain.setTargetAtTime((.075 + Math.sin(time * .65) * .025 + Math.sin(time * .23) * .012)*bedFill,now,.4);
+      bedPlayer.update();
+      // Preserve the existing weather/spot/season modulation, upstream of
+      // both equal-power mix envelopes so frame updates cannot overwrite them.
+      windGain.gain.setTargetAtTime(wind,now,.7);
+      waterGain.gain.setTargetAtTime(.075 + Math.sin(time * .65) * .025 + Math.sin(time * .23) * .012,now,.4);
       if (time > nextBird) {
         nextBird = time + 10 + random() * 17;
         if (night < .5 && !winter) {

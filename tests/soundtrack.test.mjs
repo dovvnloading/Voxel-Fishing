@@ -14,8 +14,9 @@ function audioNode() {
 }
 
 function context() {
-  return {currentTime:5, createMediaElementSource:audioNode,
-    createGain:() => ({...audioNode(), gain:{value:0, cancelAndHoldAtTime(){}, linearRampToValueAtTime(){}}})};
+  return {currentTime:5, state:'running', createMediaElementSource:audioNode,
+    createGain:() => ({...audioNode(), gain:{value:0, cancelAndHoldAtTime(){},
+      cancelScheduledValues(){}, setValueAtTime(){}, linearRampToValueAtTime(){}}})};
 }
 
 test('each score and seasonal shoreline resolves to a packaged recording', async () => {

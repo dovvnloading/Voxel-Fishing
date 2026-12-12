@@ -44,6 +44,8 @@ class Param {
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
+const bedNames = ['willow-lap','pine-wind','cove-water','cove-ice'];
+const bedBytes = url => Uint8Array.of(2, bedNames.findIndex(id=>url.includes(id))+1).buffer;
 
 async function fixture(t, options = {}, hold = true, controls = {}) {
   let ctx;
@@ -86,7 +88,8 @@ async function fixture(t, options = {}, hold = true, controls = {}) {
     createOscillator() { return this.node('oscillator',{frequency:this.param()}); }
     createMediaElementSource(element) { return this.node('media',{element}); }
     async decodeAudioData(bytes) {
-      return {kind:new Uint8Array(bytes)[0] === 1 ? 'foley' : 'bed'};
+      const data = new Uint8Array(bytes);
+      return {kind:data[0] === 1 ? 'foley' : 'bed', id:bedNames[data[1]-1]};
     }
     changeState(state) {
       this.state = state;
@@ -147,7 +150,7 @@ async function fixture(t, options = {}, hold = true, controls = {}) {
     ok:true,
     arrayBuffer:async()=>{
       if (controls.bytes) return controls.bytes(String(url));
-      return Uint8Array.of(String(url).includes('lake-foley') ? 1 : 2).buffer;
+      return String(url).includes('lake-foley') ? Uint8Array.of(1).buffer : bedBytes(String(url));
     }
   }));
   const audio = createAudio(options);
@@ -897,3 +900,239 @@ test('audio setup, fallbacks, recorded cues and ambience do not advance gameplay
   assert.deepEqual(Array.from({length:32},()=>gameplayRandom()),
     Array.from({length:32},()=>expectedGameplay()),'gameplay sequence is unchanged');
 });
+
+
+// WP-6.5: inspect the actual AudioParam ramps, not the nominal .value of
+// this fake (which deliberately does not track scheduled automation).
+function fadeCurve(param, start) {
+  const anchor = param.events.findLastIndex(([kind,,time])=>kind==='set' && time===start);
+  assert.ok(anchor>=0,'fade has an explicit current-level anchor');
+  const events = param.events.slice(anchor);
+  assert.ok(events.length>2 && events.slice(1).every(([kind])=>kind==='linear'));
+  return events.map(([,value,time])=>({value,time}));
+}
+
+function near(actual, expected, tolerance=1e-9) {
+  assert.ok(Math.abs(actual-expected)<=tolerance, `${actual} differs from ${expected}`);
+}
+
+function assertFade(curve, from, to, start) {
+  near(curve[0].value,from);
+  near(curve[0].time,start);
+  near(curve.at(-1).value,to);
+  const duration = curve.at(-1).time-start;
+  assert.ok(duration>=2 && duration<=5,'fade is bounded to a few seconds');
+  for (let i=1;i<curve.length;i++) {
+    assert.ok(curve[i].time>curve[i-1].time,'automation times increase');
+    assert.ok(to>=from ? curve[i].value>=curve[i-1].value : curve[i].value<=curve[i-1].value,
+      'gain changes monotonically');
+  }
+  return duration;
+}
+
+function curveAt(curve, time) {
+  if (time<=curve[0].time) return curve[0].value;
+  for (let i=1;i<curve.length;i++) {
+    const a=curve[i-1], b=curve[i];
+    if (time<=b.time) return a.value+(b.value-a.value)*(time-a.time)/(b.time-a.time);
+  }
+  return curve.at(-1).value;
+}
+
+function assertPower(a,b,start,duration,power) {
+  for (let i=0;i<=256;i++) {
+    const time=start+duration*i/256;
+    near(power(curveAt(a,time),curveAt(b,time)),1,.001);
+  }
+}
+
+const bedParam = source => source.outputs[0].gain;
+
+function synthMixes(ctx) {
+  return noiseLoops(ctx).map(source=>pathFrom(source).find(node=>node.kind==='panner').outputs[0]);
+}
+
+test('initial fallback and settled shoreline crossfade monotonically at equal power',async t=>{
+  const {audio,ctx}=await fixture(t,{music:'off'});
+  const [willow]=liveBeds(ctx);
+  assert.equal(willow.buffer.id,'willow-lap');
+  const fill=synthMixes(ctx)[0].outputs[0].gain;
+  const initial=fadeCurve(bedParam(willow),10), fallback=fadeCurve(fill,10);
+  const duration=assertFade(initial,0,.81,10);
+  near(assertFade(fallback,1,.14,10),duration);
+  // Normalize by the established bed level and the synthesized under-bed
+  // floor; check between automation knots as well as at the knots.
+  assertPower(initial,fallback,10,duration,(bed,synth)=>(bed/.81)**2+(synth**2-.14**2)/(1-.14**2));
+
+  ctx.currentTime=10+duration+.1;
+  audio.update(0);
+  const start=ctx.currentTime;
+  audio.setEnvironment({spot:'pines'});
+  await flush();
+  const [old,pine]=liveBeds(ctx);
+  assert.equal(old,willow);
+  assert.equal(pine.buffer.id,'pine-wind');
+  const out=fadeCurve(bedParam(old),start), incoming=fadeCurve(bedParam(pine),start);
+  const crossfade=assertFade(out,.81,0,start);
+  near(assertFade(incoming,0,.81,start),crossfade);
+  assertPower(out,incoming,start,crossfade,(a,b)=>(a*a+b*b)/(.81**2));
+  assert.equal(old.stops.length,0,'outgoing source remains reversible during fade');
+  ctx.currentTime=start+crossfade+.01;
+  audio.update(1);
+  assert.deepEqual(liveBeds(ctx),[pine]);
+  assert.equal(old.stops.length,1);
+  assert.equal(pine.starts.length,1);
+  // No distinct spring/autumn bed exists: retain the packaged recording.
+  const events=bedParam(pine).events.slice();
+  audio.setEnvironment({season:'autumn'});
+  await flush();
+  assert.deepEqual(liveBeds(ctx),[pine]);
+  assert.deepEqual(bedParam(pine).events,events);
+});
+
+for (const hold of [true,false]) {
+  test('night mixes and mid-fade reversal preserve power ('+(hold?'hold':'fallback')+')',async t=>{
+    const {audio,ctx}=await fixture(t,{music:'off'},hold);
+    const loops=noiseLoops(ctx), [wind,water]=synthMixes(ctx).map(node=>node.gain);
+    const [bed]=liveBeds(ctx);
+    ctx.currentTime=14;
+    audio.update(0);
+    audio.setEnvironment({night:true});
+    const a=fadeCurve(wind,14), b=fadeCurve(water,14);
+    const duration=assertFade(a,1,Math.sqrt(.75),14);
+    near(assertFade(b,1,Math.sqrt(1.25),14),duration);
+    assertPower(a,b,14,duration,(x,y)=>(x*x+y*y)/2);
+    const counts=[wind.events.length,water.events.length];
+    // Frame-by-frame light values and weather modulation cannot reset or
+    // overwrite the independent night mix gain.
+    for (const night of [.8,.56,.51,.48,.9]) {
+      ctx.currentTime+=.1;
+      audio.setEnvironment({night,wind:.6});
+      audio.update(1);
+    }
+    assert.deepEqual([wind.events.length,water.events.length],counts);
+
+    const start=14+duration*.43;
+    ctx.currentTime=start;
+    audio.setEnvironment({night:false});
+    const c=fadeCurve(wind,start), d=fadeCurve(water,start);
+    const reverse=assertFade(c,curveAt(a,start),1,start);
+    near(assertFade(d,curveAt(b,start),1,start),reverse);
+    assertPower(c,d,start,reverse,(x,y)=>(x*x+y*y)/2);
+    assert.deepEqual(wind.events[counts[0]],[hold?'hold':'cancel',start]);
+    assert.deepEqual(water.events[counts[1]],[hold?'hold':'cancel',start]);
+    assert.deepEqual(noiseLoops(ctx),loops);
+    assert.deepEqual(liveBeds(ctx),[bed],'no separate night recording or restart');
+    assert.ok(loops.every(source=>source.starts.length===1));
+  });
+}
+
+test('rapid spot and season changes reverse live decks and coalesce a third choice',async t=>{
+  const {audio,ctx}=await fixture(t,{music:'off'});
+  ctx.currentTime=14;
+  audio.update(0);
+  const [willow]=liveBeds(ctx);
+  audio.setEnvironment({spot:'pines'});
+  await flush();
+  const [,pine]=liveBeds(ctx);
+  const out=fadeCurve(bedParam(willow),14), incoming=fadeCurve(bedParam(pine),14);
+  ctx.currentTime=14.73;
+  audio.setEnvironment({spot:'willow'});
+  const reverseOut=fadeCurve(bedParam(pine),14.73), reverseIn=fadeCurve(bedParam(willow),14.73);
+  const duration=assertFade(reverseOut,curveAt(incoming,14.73),0,14.73);
+  near(assertFade(reverseIn,curveAt(out,14.73),.81,14.73),duration);
+  assertPower(reverseOut,reverseIn,14.73,duration,(a,b)=>(a*a+b*b)/(.81**2));
+  for (let i=0;i<20;i++) {
+    ctx.currentTime+=.07;
+    audio.setEnvironment({spot:i%2?'willow':'pines'});
+    await flush();
+    assert.deepEqual(liveBeds(ctx),[willow,pine]);
+    assert.ok([willow,pine].every(source=>source.starts.length===1 && source.stops.length===0));
+  }
+  // Latest target wins. Neither a third nor a fourth live deck may stack.
+  ctx.currentTime+=.05;
+  audio.setEnvironment({season:'winter'});
+  await flush();
+  assert.deepEqual(liveBeds(ctx),[willow,pine]);
+  ctx.currentTime+=.05;
+  audio.setEnvironment({season:'summer',spot:'moonfall'});
+  await flush();
+  assert.deepEqual(liveBeds(ctx),[willow,pine]);
+  ctx.currentTime+=duration+.1;
+  audio.update(1);
+  const [stillWillow,cove]=liveBeds(ctx);
+  assert.equal(stillWillow,willow);
+  assert.equal(cove.buffer.id,'cove-water');
+  assert.equal(pine.stops.length,1);
+  assert.ok(!ctx.nodes.some(n=>n.kind==='buffer' && n.buffer?.id==='cove-ice'));
+  ctx.currentTime+=duration+.1;
+  audio.update(2);
+  assert.deepEqual(liveBeds(ctx),[cove]);
+
+  // The cached winter bed is now selected; another spot in winter maps to
+  // the same recording and must not schedule another fade or source.
+  audio.setEnvironment({season:'winter'});
+  await flush();
+  const [,ice]=liveBeds(ctx);
+  assert.equal(ice.buffer.id,'cove-ice');
+  const events=bedParam(ice).events.slice();
+  audio.setEnvironment({spot:'pines'});
+  await flush();
+  assert.deepEqual(liveBeds(ctx),[cove,ice]);
+  assert.deepEqual(bedParam(ice).events,events);
+  ctx.currentTime+=duration+.1;
+  audio.update(3);
+  assert.deepEqual(liveBeds(ctx),[ice]);
+  assert.ok(ctx.nodes.filter(n=>n.kind==='buffer' && n.buffer?.kind==='bed')
+    .every(n=>n.starts.length===1 && n.stops.length===(n===ice?0:1)));
+});
+
+for (const blocked of ['hidden','suspended']) {
+  test('no ambience fades or sources while '+blocked+', including a late decode',async t=>{
+    const slow=deferred(), controls={
+      bytes:url=>url.includes('lake-foley')?Uint8Array.of(1).buffer
+        :url.includes('pine-wind')?slow.promise:bedBytes(url)
+    };
+    const {audio,ctx,document}=await fixture(t,{music:'off'},true,controls);
+    ctx.currentTime=14;
+    audio.update(0);
+    const [bed]=liveBeds(ctx);
+    audio.setEnvironment({spot:'pines'});
+    await flush();
+    // Simulate visibility/context state changing before the lifecycle event
+    // arrives, while a previous selection is still decoding.
+    if (blocked==='hidden') document.hidden=true;
+    else ctx.state='suspended';
+    const snapshot=()=>ctx.nodes.filter(n=>n.kind==='gain').map(n=>n.gain.events.length);
+    const before=snapshot(), count=ctx.nodes.length;
+    audio.setEnvironment({night:true,season:'winter',spot:'moonfall'});
+    audio.update(100);
+    slow.resolve(bedBytes('pine-wind'));
+    await flush();
+    assert.deepEqual(snapshot(),before);
+    assert.equal(ctx.nodes.length,count);
+    assert.deepEqual(liveBeds(ctx),[bed]);
+
+    if (blocked==='hidden') document.dispatch('visibilitychange');
+    else {
+      controls.resume=()=>Promise.resolve();
+      ctx.changeState('suspended');
+    }
+    await flush();
+    assert.equal(liveBeds(ctx).length,0);
+    const paused=snapshot();
+    audio.setEnvironment({night:false,season:'summer',spot:'moonfall'});
+    audio.update(101);
+    await flush();
+    assert.deepEqual(snapshot(),paused);
+    if (blocked==='hidden') document.setHidden(false);
+    else {
+      delete controls.resume;
+      ctx.changeState('running');
+    }
+    await flush();
+    assert.equal(liveBeds(ctx).length,1);
+    assert.equal(liveBeds(ctx)[0].buffer.id,'cove-water');
+    assert.equal(noiseLoops(ctx).length,2);
+  });
+}
