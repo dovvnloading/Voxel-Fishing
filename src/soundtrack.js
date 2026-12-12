@@ -183,11 +183,70 @@ export function createScorePlayer(context, bus, makeMedia = () => document.creat
   return {select, pause, dispose() { pause(); resumeId = null; resumeTime = 0; }};
 }
 
-// Short stereo recordings loop on the audio clock. A late decode from a
-// previous season cannot replace the selected shoreline.
-export function createBedPlayer(context, bus) {
-  const buffers = new Map();
-  let wanted, current, retiring, retryAt = 0, disposed = false, revision = 0;
+// WP-6.5: use the same audio-clock envelope for the recorded beds and the
+// continuous synthesized layers. Interpolate squared gain with sin²/cos²
+// weights. For two beds at their nominal level this is the usual equal-power
+// crossfade; the same law also works when reversing a partially mixed fade.
+export const AMBIENCE_FADE_SECONDS = 3;
+const AMBIENCE_FADE_STEPS = 64;
+
+export function createAmbienceGain(param, initial) {
+  param.value = initial;
+  let points = [initial], start = 0, end = 0;
+
+  function at(now) {
+    if (now >= end || points.length === 1) return points.at(-1);
+    if (now <= start) return points[0];
+    // Match the actual piecewise-linear AudioParam automation, not .value
+    // (which need not reflect a running automation curve on every browser).
+    const index = (now - start) / (end - start) * (points.length - 1);
+    const left = Math.min(points.length - 2, Math.floor(index));
+    return points[left] + (points[left + 1] - points[left]) * (index - left);
+  }
+
+  function reset(value, now) {
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(value, now);
+    points = [value];
+    start = end = now;
+  }
+
+  function fade(target, now) {
+    const from = at(now);
+    if (points.length === 1 && from === target) return;
+    if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(now);
+    else param.cancelScheduledValues(now);
+    param.setValueAtTime(from, now);
+    start = now;
+    end = now + AMBIENCE_FADE_SECONDS;
+    points = [from];
+    if (from === target) { end = now; return; }
+    for (let i = 1; i <= AMBIENCE_FADE_STEPS; i++) {
+      const mix = Math.sin(i / AMBIENCE_FADE_STEPS * Math.PI / 2) ** 2;
+      const value = i === AMBIENCE_FADE_STEPS ? target
+        : Math.sqrt((1 - mix) * from ** 2 + mix * target ** 2);
+      points.push(value);
+      param.linearRampToValueAtTime(value, now + AMBIENCE_FADE_SECONDS * i / AMBIENCE_FADE_STEPS);
+    }
+  }
+
+  return {fade, reset};
+}
+
+const BED_IDS = new Set(['willow-lap', 'pine-wind', 'cove-water', 'cove-ice']);
+const BED_LEVEL = .81;
+const SYNTH_FILL = .14;
+
+// Short stereo recordings loop on the audio clock. Keep at most two live
+// decks, one per recording. Reversals reuse either deck; a third choice waits
+// for the outgoing deck to reach zero. Only the latest requested bed can start.
+export function createBedPlayer(context, bus, {canPlay = () => true, fallbackGain} = {}) {
+  // There are only four packaged beds. Cache their in-flight/decoded buffers
+  // so a rapid return neither downloads twice nor restarts a live source.
+  const buffers = new Map(), decks = new Map(), retryAt = new Map();
+  const fallback = fallbackGain && createAmbienceGain(fallbackGain, 1);
+  let wanted, target, ready, fadeEnd = 0, disposed = false, revision = 0;
+  const active = () => !disposed && context.state === 'running' && canPlay();
 
   function load(name) {
     if (!buffers.has(name)) {
@@ -200,51 +259,92 @@ export function createBedPlayer(context, bus) {
           return null;
         });
       buffers.set(name, job);
-      if (buffers.size > 2) buffers.delete(buffers.keys().next().value);
     }
     return buffers.get(name);
   }
 
-  async function select(name) {
-    if (disposed || wanted === name || (current?.id !== name && Date.now() < retryAt)) return;
-    wanted = name;
-    const request = ++revision;
-    if (current?.id === name) return;
-    const buffer = await load(name);
-    if (disposed || revision !== request || wanted !== name || current?.id === name) return;
-    if (!buffer) { wanted = null; retryAt = Date.now() + 4000; return; }
-    const now = context.currentTime;
-    const source = context.createBufferSource();
-    const level = context.createGain();
-    level.gain.value = 0;
-    source.buffer = buffer;
-    source.loop = true;
-    source.connect(level).connect(bus);
-    source.onended = () => { source.disconnect(); level.disconnect(); };
-    source.start(now);
-    ramp(level.gain, .81, now, 1.15);
-    if (retiring) retiring.source.stop();
-    retiring = current;
-    if (retiring) {
-      ramp(retiring.level.gain, 0, now, 1.15);
-      retiring.source.stop(now + 1.2);
-    }
-    current = {id:name, source, level};
+  function release(deck) {
+    // Only stop after reaching silence (or during an immediate lifecycle
+    // pause). Do not schedule an irrevocable stop on a reversible fade.
+    try { deck.source.stop(); } catch { /* Already ended. */ }
+    deck.source.disconnect();
+    deck.level.disconnect();
+    decks.delete(deck.id);
   }
+
+  function sweep(now) {
+    if (now < fadeEnd) return;
+    for (const deck of decks.values()) {
+      if (deck.id !== target) release(deck);
+    }
+  }
+
+  function begin(name, buffer, now) {
+    if (!decks.has(name)) {
+      const source = context.createBufferSource();
+      const level = context.createGain();
+      const envelope = createAmbienceGain(level.gain, 0);
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(level).connect(bus);
+      source.start(now);
+      decks.set(name, {id:name, source, level, envelope});
+    }
+    target = name;
+    for (const deck of decks.values()) {
+      deck.envelope.fade(deck.id === name ? BED_LEVEL : 0, now);
+    }
+    // Crossfade the initial synthesized fallback down to its established
+    // under-bed fill; the ongoing wind/water modulation is a separate gain.
+    fallback?.fade(SYNTH_FILL, now);
+    fadeEnd = now + AMBIENCE_FADE_SECONDS;
+    ready = null;
+  }
+
+  // The game already updates audio every frame. Retire by audio time rather
+  // than a wall-clock timer that could fire early during an interruption.
+  function update() {
+    if (!active()) return;
+    const now = context.currentTime;
+    sweep(now);
+    if (!wanted || wanted === target) return;
+    if (decks.has(wanted)) begin(wanted, null, now);
+    else if (ready?.id === wanted && decks.size < 2) begin(wanted, ready.buffer, now);
+  }
+
+  async function select(name) {
+    if (!active() || !BED_IDS.has(name)) return;
+    if (wanted === name) { update(); return; }
+    wanted = name;
+    ready = null;
+    const request = ++revision;
+    sweep(context.currentTime);
+    if (decks.has(name)) { update(); return; }
+    if (Date.now() < (retryAt.get(name) || 0)) { wanted = null; return; }
+    const buffer = await load(name);
+    if (disposed || revision !== request || wanted !== name) return;
+    // Visibility and actual context state can change before a decode settles.
+    if (!active()) { wanted = null; return; }
+    if (!buffer) {
+      wanted = null;
+      retryAt.set(name, Date.now() + 4000);
+      return;
+    }
+    ready = {id:name, buffer};
+    update();
+  }
+
   function pause() {
     ++revision;
-    wanted = null;
-    for (const deck of [current, retiring]) {
-      if (!deck) continue;
-      try { deck.source.stop(); } catch { /* Already ended. */ }
-      deck.source.disconnect();
-      deck.level.disconnect();
-    }
-    current = retiring = null;
+    wanted = target = ready = null;
+    fadeEnd = 0;
+    for (const deck of decks.values()) release(deck);
+    if (context.state !== 'closed') fallback?.reset(1, context.currentTime);
   }
-  return {select, pause, get playing() { return Boolean(current); }, dispose() {
+  return {select, update, pause, get playing() { return decks.size > 0; }, dispose() {
     disposed = true;
     pause();
     buffers.clear();
+    retryAt.clear();
   }};
 }
