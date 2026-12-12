@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Water } from 'three/addons/objects/Water.js';
 import { createCatchFish } from './catch-fish.js';
+import { planRelease, releasePose, RELEASE_TIME, FLANK_ANGLE } from './landing.js';
 import { BED_TILE_SIZE, makeBedTexture, waterSeason } from './water-habitat.js';
 import { swimStyle, looseLeader, floatMotion, floatCueRings, rippleEnvelope } from './tackle-motion.js';
 import { createTackleActor, floatBandEmissiveIntensity, withoutFloatBandEmission } from './tackle-actor.js';
@@ -30,6 +31,8 @@ export function createLake(scene, mobile = false, groundHeight) {
   mask.minFilter=mask.magFilter=THREE.LinearFilter;mask.needsUpdate=true;
   const extent=shoreMap.side*shoreMap.cell;
   water.material.uniforms.uDaylight={value:1};
+  const contact=new THREE.Vector4();
+  water.material.uniforms.fishContact={value:contact};
   water.material.uniforms.bankDepth={value:mask};
   water.material.uniforms.lakeBounds={value:new THREE.Vector4(shoreMap.minX,shoreMap.minZ,extent,extent)};
   const waveCenters=Array.from({length:WAVE_SLOTS},()=>new THREE.Vector4(0,0,0,0));
@@ -99,12 +102,12 @@ export function createLake(scene, mobile = false, groundHeight) {
       if(age<profile.life)ripple(x,z,profile.size,profile.life,0,1,false,profile,age-advance);
     }
   }
-  function splash(x,z,strength=1){
+  function splash(x,z,strength=1,dropScale=1){
     if(!waterFootprint(groundHeight,x,z))return;
     ripple(x,z,strength*1.8,2.3);ripple(x,z,strength*.85,1.6);
     for(let i=0;i<Math.min(26,Math.round(15*strength));i++){
       const d=drops[nextDrop++%drops.length],a=splashRandom()*Math.PI*2,s=(.4+splashRandom()*1.2)*strength;
-      Object.assign(d,{active:true,x,y:.05,z,vx:Math.cos(a)*s,vy:(1.7+splashRandom()*2.4)*strength,vz:Math.sin(a)*s,age:0,life:1.6,echo:i%6===0});
+      Object.assign(d,{active:true,x,y:.05,z,vx:Math.cos(a)*s,vy:(1.7+splashRandom()*2.4)*strength,vz:Math.sin(a)*s,age:0,life:1.6,dropScale,echo:i%6===0});
     }
   }
   const bobber=new THREE.Group();
@@ -168,7 +171,13 @@ export function createLake(scene, mobile = false, groundHeight) {
   const target=new THREE.Vector3(-4,0,-5),castOrigin=new THREE.Vector3();
   const encounter=createFishApproach(),terrainHeight=groundHeight;
   let approachCue=null;
+  let landingLength=30,landingHeading=0,followRelease=false,lastPulse=0;
+  const landingFocus=new THREE.Vector3();
+  let surfacePose=null,route=null;
   return {
+    landingFocus,get landingLength(){return landingLength;},get landingHeading(){return landingHeading;},
+    get followingRelease(){return followRelease&&releaseAge<RELEASE_TIME;},
+    stopFollowing(){followRelease=false;},
     water,bobber,floatBand,target,splash,ripple,fishPlateDiagnostics:hookedFish.plateDiagnostics,
     surfaceDiagnostics(){return {activeWaves,waveLimit:water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS,
       wakePoints:retrieveWake.points.length,wakeTriangles:wakeVerticesUsed/3,peakWakeTriangles,peakActiveWaves,tailPhase,
@@ -179,10 +188,14 @@ export function createLake(scene, mobile = false, groundHeight) {
       shadowOpacity:hookedShadow.visible?hookedShadow.material.opacity:0,wakeOpacity:approachWake.visible?approachWake.material.opacity:0,
       shadowPosition:hookedShadow.visible?hookedShadow.position.toArray():null,
       heading:approachCue?.heading??null,tailBeat:approachCue?.tailBeat??null,tailSwing:approachCue?.tailSwing??0};},
-    release(){
-      releaseAge=0;splash(landing.x,landing.z,.65);
+    release(follow=false,reducedMotion=false){
+      if(!surfacePose)return;
+      const scale=fishModelScale(landingLength);
+      route=planRelease(surfacePose,landingHeading,scale,terrainHeight,reducedMotion);
+      followRelease=follow;releaseAge=0;lastPulse=0;
+      splash(surfacePose.x,surfacePose.z,reducedMotion?.12:.17+.23*scale,.25*scale);
     },
-    setTarget(x,z){target.set(x,0,z);},
+    setTarget(x,z){target.set(x,0,z);followRelease=false;releaseAge=10;},
     update(t,dt,env,state,rodTip,groundHeight=null,reducedMotion=false,paused=false){
       floatBand.material.emissiveIntensity=floatBandEmissiveIntensity(env.night);
       water.material.uniforms.time.value=t*.27;water.material.uniforms.sunDirection.value.copy(env.sunDirection);water.material.uniforms.sunColor.value.copy(env.sun).multiplyScalar(.48+env.daylight*.52);water.material.uniforms.waterColor.value.copy(env.water);water.material.uniforms.uDaylight.value=env.daylight;
@@ -200,12 +213,23 @@ export function createLake(scene, mobile = false, groundHeight) {
           splash(bobber.position.x,bobber.position.z,reducedMotion?.25:.48);
           retrieveWake.reset();
         }
-        if(state.phase==='caught'){landing.copy(bobber.position);splash(landing.x,landing.z,1.05);}
+        if(state.phase==='caught'){
+          landing.copy(bobber.position);landingFocus.copy(landing);landingLength=state.fishLength;
+          landingHeading=Math.atan2(castOrigin.z-target.z,target.x-castOrigin.x);
+          lastPulse=0;
+          const scale=fishModelScale(landingLength);
+          splash(landing.x,landing.z,reducedMotion?.12:.24+.31*scale,.30*scale);
+        }
         phase=state.phase;
       }
       if(!paused)releaseAge+=dt;
       const cadence=anatomy.cadence;
       const active=['casting','waiting','bite','reeling'].includes(state.phase);
+      if(!paused&&!reducedMotion&&state.rise&&!active&&state.phase!=='caught'&&fishingTime-lastBobber>1.9){
+        ripple(target.x,target.z,1.32,2.4,0,1.3,false,{startRadius:.26,strength:1.5});
+        ripple(target.x,target.z,.72,1.7);
+        lastBobber=fishingTime;
+      }
       bobber.visible=line.visible=active;
       approachCue=encounter.update({phase:state.phase,desired:state.presentation?.progress,dt,target,
         origin:rodTip,groundHeight:groundHeight??terrainHeight,reducedMotion,paused,
@@ -312,7 +336,9 @@ export function createLake(scene, mobile = false, groundHeight) {
       // The paintings face left. Local -X is the snout in both the fight and release.
       const homeHeading=Math.atan2(castOrigin.z-target.z,target.x-castOrigin.x);
       fightShadow.visible=false;
+      contact.z=0;
       if(state.phase==='reeling'){
+        surfacePose=null;
         const pose=fightPose(state,fishingTime,cadence,reducedMotion,anatomy);
         tailPhase=advanceTailPhase(tailPhase,pose.rate,paused?0:dt,reducedMotion);
         hookedFish.swim(bobber.position.x,pose.y,bobber.position.z,homeHeading+pose.heading,
@@ -326,13 +352,29 @@ export function createLake(scene, mobile = false, groundHeight) {
         }
       }else if(state.phase==='caught'){
         const arc=Math.min(1,state.phaseTime/1.25);
-        hookedFish.surfaceTurn(landing.x,landing.z,homeHeading,arc,reducedMotion);
-      }else{
-        const dist=releaseAge*(reducedMotion?1.1:2.45),outward=homeHeading+Math.PI;
-        const x=landing.x-Math.cos(outward)*dist,z=landing.z+Math.sin(outward)*dist;
-        const visible=releaseAge<1.3&&clearWaterPath(terrain,landing.x,landing.z,x,z,.12);
-        hookedFish.swim(x,.12-releaseAge*.30,z,outward,.16,fishingTime*cadence*3.5,.17*anatomy.sweep,visible);
-      }
+        surfacePose=hookedFish.surfaceTurn(landing.x,landing.z,landingHeading,arc,reducedMotion,state.phaseTime,env.night);
+        contact.set(surfacePose.x,surfacePose.z,fishModelScale(landingLength),surfacePose.heading);
+        if(!paused&&!reducedMotion&&state.phaseTime-lastPulse>2*Math.PI/cadence){
+          const scale=fishModelScale(landingLength);
+          ripple(landing.x,landing.z,scale*.62,2,landingHeading+FLANK_ANGLE,1.45,false,{startRadius:.2*scale,strength:.52});
+          lastPulse=state.phaseTime;
+        }
+      }else if(route&&releaseAge<RELEASE_TIME){
+        const scale=fishModelScale(landingLength);
+        const pose=releasePose(route,releaseAge,anatomy);
+        const track=THREE.MathUtils.smoothstep(releaseAge,0,.45);
+        landingFocus.lerpVectors(landing,pose,track);
+        contact.set(pose.x,pose.z,scale*(1-THREE.MathUtils.smoothstep(releaseAge,.55,1.3)),pose.heading);
+        hookedFish.swim(pose.x,pose.y,pose.z,pose.heading,pose.roll,pose.beat,pose.strength,pose.visible,pose.pitch);
+        if(pose.shadow>.01){
+          fightShadow.visible=true;fightShadow.position.set(pose.x,.024,pose.z);
+          fightShadow.rotation.y=pose.heading;fightShadow.scale.setScalar(scale*1.15/SHADOW_LENGTH);
+          fightShadow.material.opacity=pose.shadow*(.28+env.daylight*.23);
+        }
+        if(!paused&&pose.moving&&releaseAge-lastPulse>.22){
+          ripple(pose.x,pose.z,.36+.3*scale,1.4,pose.heading,1.4);lastPulse=releaseAge;
+        }
+      }else hookedFish.swim(0,0,0,0,0,0,0,false);
       // The main line terminates on the top eye; the separate leader
       // begins at the bottom eye and follows the real fish snout when hooked.
       if(active){
@@ -361,7 +403,10 @@ export function createLake(scene, mobile = false, groundHeight) {
         const limit=Math.max(.20,r.clearance-.55)/r.stretch;
         const envelope=rippleEnvelope(r,r.age,env.daylight,reducedMotion,limit);
         r.mesh.scale.set(envelope.radius*r.stretch,1,envelope.radius);
-        r.mesh.material.opacity=envelope.opacity;
+        // At the waterline the shader carries the crest. The broad painted
+        // ring that makes a bite readable across the lake can recede.
+        const closeRipple=state.phase==='caught'||(followRelease&&releaseAge<RELEASE_TIME);
+        r.mesh.material.opacity=envelope.opacity*(closeRipple?.12:1);
         r.radius=envelope.radius;r.waveStrength=envelope.waveStrength;
       }
       let echoes=0;
@@ -376,7 +421,7 @@ export function createLake(scene, mobile = false, groundHeight) {
           if(d.y<0||d.age>d.life||!wet)d.active=false;
         }
         dummy.position.set(d.x,d.active?d.y:-30,d.z);
-        dummy.scale.setScalar(d.active?1-d.age/d.life:0);dummy.rotation.set(d.age*2,i,d.age);dummy.updateMatrix();splashMesh.setMatrixAt(i,dummy.matrix);
+        dummy.scale.setScalar(d.active?d.dropScale*(1-d.age/d.life):0);dummy.rotation.set(d.age*2,i,d.age);dummy.updateMatrix();splashMesh.setMatrixAt(i,dummy.matrix);
       }
       splashMesh.instanceMatrix.needsUpdate=true;
       activeWaves=writeWaveSlots(rings,waveCenters,waveAxes,water.userData.reflectionInterval===4?4:mobile?6:WAVE_SLOTS);

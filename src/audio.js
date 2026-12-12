@@ -1,4 +1,5 @@
 import { createFoley } from './foley.js';
+import { reelSpeed } from './fight.js';
 import { createSeededRandom } from './review-seed.js';
 import { bedFor, createBedPlayer, createMusicDucker, createScorePlayer, scoreId, SCORE_LEVELS } from './soundtrack.js';
 
@@ -406,17 +407,16 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       }
       if(name==='bite' || name==='catch') musicDuck.trigger();
       if(name==='reel'){
-        // Match the visible crank (world.js): 5–8 radians/sec, eight
-        // pawl ticks per revolution. Clamp incoming tension to its game range.
+        // Match the visible crank. A slipping spool clicks faster as line pays out.
         const tension=Number.isFinite(detail.tension)?Math.max(0,Math.min(1,detail.tension)):0;
-        const angularSpeed=5+3*tension;
+        const angularSpeed=reelSpeed(tension,detail.fight?.drag)*(detail.fight?.slipping?1.85:1);
         const now=context.currentTime;
         if(now-lastReel<Math.PI*.25/angularSpeed)return;
         // Both recorded and fallback ticks consume the same cadence slot.
         lastReel=now;
         // Allow subtle take pitch variation without exceeding WP-2.8's
         // established playback-rate range at either tension extreme.
-        if(!foley.play('reel',interactionBus,.23+strength*.07,0,.88+angularSpeed*.025,1.005,1.08)){
+        if(!foley.play('reel',interactionBus,.23+strength*.07,0,Math.min(1.08,Math.max(1.005,.88+angularSpeed*.025)),1.005,1.08)){
           tone(145,.036,.028,0,92,'triangle');
         }
       }else if(name==='splash' || name==='release'){
@@ -445,6 +445,7 @@ export function createAudio({ enabled: initialEnabled = true, volume: initialVol
       } else if (name==='upgrade') foley.play('tackle',interactionBus,.78,0,.94);
       else if (name==='unlock') foley.play('journal',interactionBus,.68,0,.90);
       else if (name === 'rig') foley.play('tackle',interactionBus,.50,0);
+      else if (name === 'drag') foley.play('reel',interactionBus,.52,0,detail.drag==='firm'?1.08:detail.drag==='light'?.92:1);
       else if (name === 'lure') foley.play('splash',interactionBus,detail.result==='clean'?.53:.37,pan);
       else if (name === 'tell' || name === 'final') {
         if(name==='final')tone(185,.32,.032,0,240);

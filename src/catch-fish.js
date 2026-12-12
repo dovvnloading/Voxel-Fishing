@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { fishModelScale } from './water-detail.js';
 import { mouthFromMask, swimStyle } from './tackle-motion.js';
+import { FLANK_ROLL, settlePose } from './landing.js';
 
 import { publicAssetUrl } from './asset-url.js';
 
@@ -29,6 +30,8 @@ export function buildFishGeometry(mask, width, height) {
     }
   }
   const positions = [], uv = [], indices = [];
+  const belly=new Float32Array(width+1);
+  const vertical=Math.cos(FLANK_ROLL),lateral=Math.abs(Math.sin(FLANK_ROLL));
   const corners = new Int32Array((width + 1) * (height + 1)).fill(-1);
   const splitCorners = new Int32Array(corners.length).fill(-1);
   function corner(x, y, sourceX, sourceY) {
@@ -52,6 +55,7 @@ export function buildFishGeometry(mask, width, height) {
     const tail = 1 - .87 * THREE.MathUtils.smoothstep(u,.56,.90);
     const fullness = Math.sqrt(Math.max(0, 1 - Math.max(0, 1-depth/(heightRatio*.32))**2));
     const thickness = interior ? .003 + maxDepth * tail * fullness : .0018;
+    belly[x]=Math.max(belly[x],(.5-v)*heightRatio*vertical+thickness*lateral);
     // Move edge UVs half a texel inside the painting, away from empty alpha.
     let sampleX = 0, sampleY = 0, count = 0;
     for (const [dx,dy] of [[-1,-1],[0,-1],[0,0],[-1,0]]) {
@@ -85,17 +89,59 @@ export function buildFishGeometry(mask, width, height) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   geometry.userData.mouth=mouthFromMask(mask,width,height);
+  // Measure the rolled flank once per illustration. A median through the
+  // trunk ignores long ventral fins and whiskers when setting the waterline.
+  const trunk=belly.slice(Math.round(width*.17),Math.round(width*.61)).sort();
+  geometry.userData.restHeight=.85*(trunk[Math.floor(trunk.length/2)]||.16);
   return geometry;
 }
 
-function meshFromPlate(image) {
+// When antialiased outlines are sampled at game resolution, isolated dots
+// would turn into free-floating cubes. Keep the largest edge-connected body.
+export function connectedSilhouette(rgba,width,height,cutoff=110) {
+  const pixels=width*height;
+  const labels=new Uint32Array(pixels),queue=new Uint32Array(pixels);
+  let largest=0,component=0,body=0,end=0;
+  function enqueue(i){
+    if(!labels[i]&&rgba[4*i+3]>=cutoff){
+      labels[i]=component;
+      queue[end++]=i;
+    }
+  }
+  for(let i=0;i<pixels;i++){
+    if(labels[i]||rgba[4*i+3]<cutoff)continue;
+    component++;
+    end=0;
+    enqueue(i);
+    for(let j=0;j<end;j++){
+      const k=queue[j];
+      if(k%width)enqueue(k-1);
+      if(k%width<width-1)enqueue(k+1);
+      if(k>=width)enqueue(k-width);
+      if(k+width<pixels)enqueue(k+width);
+    }
+    if(end>largest){largest=end;body=component;}
+  }
+  return Uint8Array.from(labels,label=>label!==0&&label===body);
+}
+
+function meshFromPlate(image,id) {
   const canvas = document.createElement('canvas');
-  canvas.width=64; canvas.height=Math.max(8,Math.round(64*image.height/image.width));
+  const whiskers=id==='moonveil-catfish';
+  canvas.width=whiskers?192:112;
+  canvas.height=Math.max(8,Math.round(canvas.width*image.height/image.width));
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.imageSmoothingQuality='high';
   ctx.drawImage(image,0,0,canvas.width,canvas.height);
   const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-  const mask=Uint8Array.from({length:canvas.width*canvas.height},(_,i)=>rgba[i*4+3]>=110);
-  return buildFishGeometry(mask,canvas.width,canvas.height);
+  const mask=connectedSilhouette(rgba,canvas.width,canvas.height,whiskers?42:110);
+  const geometry=buildFishGeometry(mask,canvas.width,canvas.height);
+  if(whiskers){
+    // The barbels extend farther forward than the jaw on this plate.
+    const head=mask.subarray(0,canvas.width*Math.round(canvas.height*.58));
+    geometry.userData.mouth=mouthFromMask(head,canvas.width,canvas.height);
+  }
+  return geometry;
 }
 
 // The end matches the existing landed display: centered above the water,
@@ -147,7 +193,7 @@ export function surfaceTurnPose(style, length, normalizedTime, reducedMotion=fal
 export function createCatchFish(scene) {
   const loader=new THREE.TextureLoader(), plates=new Map();
   const phase={value:0}, amplitude={value:0};
-  const material=new THREE.MeshStandardMaterial({roughness:.83});
+  const material=new THREE.MeshStandardMaterial({roughness:.52});
   material.onBeforeCompile=shader=>{
     shader.uniforms.swimPhase=phase;shader.uniforms.sweep=amplitude;
     shader.vertexShader='uniform float swimPhase,sweep;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
@@ -169,14 +215,15 @@ export function createCatchFish(scene) {
   actor.name='Hooked fish';actor.visible=false;scene.add(actor);
   let current,plateReady=false, length=1, lengthCm=30, anatomy=swimStyle(null);
   async function setSpecies(fish) {
+    material.emissive.setScalar(0);
     if (!fish || (fish.id===current && plateReady)) return;
     current=fish.id;plateReady=false;
-    actor.geometry=fallback;material.map=null;material.color.set(fish.color);material.needsUpdate=true;
+    actor.geometry=fallback;material.map=material.emissiveMap=null;material.color.set(fish.color);material.needsUpdate=true;
     anatomy=swimStyle(fish.id);setLength(fish.length[1]);
     if (!plates.has(current)) {
       plates.set(current,loader.loadAsync(publicAssetUrl('webp','art','fish',current)).then(texture=>{
         texture.colorSpace=THREE.SRGBColorSpace;
-        const geometry=meshFromPlate(texture.image);
+        const geometry=meshFromPlate(texture.image,fish.id);
         // One retained geometry/texture pair per catalog species, not per cast.
         geometry.name=texture.name='Fish plate / '+fish.id;
         geometry.userData.fishPlateId=texture.userData.fishPlateId=fish.id;
@@ -187,7 +234,7 @@ export function createCatchFish(scene) {
     const plate=await plates.get(id);
     if (!plate) { plates.delete(id); return; }
     if (current!==id) return;
-    actor.geometry=plate.geometry;material.map=plate.texture;material.color.set(0xffffff);material.needsUpdate=true;
+    actor.geometry=plate.geometry;material.map=material.emissiveMap=plate.texture;material.color.set(0xffffff);material.needsUpdate=true;
     plateReady=true;
   }
   function applyPose(x,y,z,heading,roll,beat,strength,visible,pitch,opacity) {
@@ -208,11 +255,15 @@ export function createCatchFish(scene) {
   }
   // A presentation caller supplies its real time and motion preference;
   // do not infer either from fight or release poses.
-  function surfaceTurn(x,z,heading,normalizedTime,reducedMotion=false) {
-    const pose=surfaceTurnPose(anatomy,lengthCm,normalizedTime,reducedMotion);
+  function surfaceTurn(x,z,heading,normalizedTime,reducedMotion=false,age=null,night=0) {
+    const turn=surfaceTurnPose(anatomy,lengthCm,normalizedTime,reducedMotion);
+    const pose=age===null?turn:settlePose(turn,age,length,anatomy,reducedMotion,actor.geometry.userData.restHeight);
+    material.emissive.setScalar(plateReady?.14+night*.28:0);
     const cos=Math.cos(heading),sin=Math.sin(heading);
     applyPose(x-cos*pose.along+sin*pose.across,pose.y,z+sin*pose.along+cos*pose.across,
       heading+pose.heading,pose.roll,pose.beat,pose.strength,true,pose.pitch,pose.opacity);
+    return {x:actor.position.x,z:actor.position.z,y:pose.y,heading:heading+pose.heading,
+      roll:pose.roll,pitch:pose.pitch,beat:pose.beat,strength:pose.strength};
   }
   function setLength(cm){
     if(Number.isFinite(cm)&&cm>0){lengthCm=cm;length=fishModelScale(cm);}

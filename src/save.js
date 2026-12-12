@@ -2,6 +2,7 @@
  * only reads and writes JSON snapshots. Catalogs are supplied by the game. */
 import { isRig } from './angling.js';
 import { normalizeFieldwork } from './fieldwork.js';
+import { TRAILS, validWaters } from './shore-trails.js';
 
 export const SAVE_KEY = 'stillwater.save.v1';
 const SAVE_VERSION = 1;
@@ -77,6 +78,11 @@ function validateSave(value, fishCatalog, spots) {
       firstCaught: typeof item.firstCaught === 'string' ? item.firstCaught.slice(0, 32) : '',
       lastCaught: typeof item.lastCaught === 'string' ? item.lastCaught.slice(0, 32) : '',
     };
+    const record=clean.collection[fish.id];
+    const waters=validWaters(item.waters,fish,count);
+    if(waters.length)record.waters=Object.freeze(waters);
+    if(item.mastered===true)record.mastered=true;
+    if(item.rise===true&&Object.values(TRAILS).some(trail=>trail.id===fish.id))record.rise=true;
   }
   if (fishCatalog.some(fish => fish.id === value.targetFishId && clean.collection[fish.id])) clean.targetFishId = value.targetFishId;
   clean.fieldwork = normalizeFieldwork(value.fieldwork,fishCatalog);

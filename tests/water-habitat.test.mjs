@@ -42,7 +42,7 @@ test('season profiles change clarity, exposure and growth without unbounded valu
   assert.equal(waterSeason('unknown'),summer);
 });
 
-test('all twenty species have bounded anatomy profiles, including fantasy fish',()=>{
+test('all catalog species have bounded anatomy profiles, including fantasy fish',()=>{
   const profiles=new Set(FISH.map(f=>swimStyle(f.id)));
   assert.equal(profiles.size,7);
   for(const p of profiles){

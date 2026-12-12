@@ -75,7 +75,7 @@ test('cancel before the bite preserves streak, after hook forfeits the fight, an
   assert.equal(game.getState().coins,100);
   assert.equal(game.cancelCast(),false);
 });
-test('all 20 species are beatable with base gear by reading the tell, run, and recovery cues',()=>{
+test('all catalog species are beatable with base gear by reading the tell, run, and recovery cues',()=>{
   for(const fish of FISH){
     const f=make(fish.id,.9,fish.rarity);
     let resting=false;

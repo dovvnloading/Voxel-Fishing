@@ -8,12 +8,14 @@ import { createShadowCasterController } from './world/shadow-casters.js';
 import { loadWorldSurfaces } from './surfaces.js';
 import { framingForSpot, framingForPlay } from './composition.js';
 import { createFishingCamera, fishingCameraTransition, framingForClose } from './fishing-camera.js';
+import { landingView } from './landing.js';
 import { createAtmosphere, lightingAt, getPeriod, CLEAR_AIR_DENSITY } from './atmosphere.js';
 import { createLake } from './lake.js';
 import { withoutFloatBandEmission } from './tackle-actor.js';
 import { createFishingGame, speciesPlan } from './fishing.js';
 import { parseReviewSeed, createSeededRandom } from './review-seed.js';
-import { castZone } from './fight.js';
+import { castZone, DRAGS } from './fight.js';
+import { shoreSurvey, TRAILS } from './shore-trails.js';
 import { planCastTargets, CAST_RANGES, RIGS } from './angling.js';
 import { createFrameClock, advanceFishing } from './timing.js';
 import { createFrameIntervals } from './frame-diagnostics.js';
@@ -56,12 +58,10 @@ function floatScreenX(type){
 }
 const game=createFishingGame({random:reviewSeed===null?Math.random:createSeededRandom(reviewSeed),onEvent(event){
   audio.event(event.type,{...event,screenX:floatScreenX(event.type)});
+  if(event.type==='release'&&lake)lake.release(fishingCamera.close&&!environment.reducedMotion,environment.reducedMotion);
   fishingCamera=fishingCameraTransition(fishingCamera,event.type);
   environment.closeView=fishingCamera.close;
-  if(event.type==='fieldwork')ui?.toast(`Fieldwork complete · +${event.bonus} lake tokens`);
   if(event.type==='upgrade')ui?.toast(`${event.name} is ready for the next cast.`);
-  if(event.type==='escape')ui?.toast(({tension:'The line gave way. Release sooner on the next run.',slack:'The hook slipped free. Keep a little tension next time.',missed:'The bite passed. Watch the float for the next one.',cancelled:'The fish swam free.'})[event.reason]||'Ready for another cast.');
-  if(event.type==='release'&&lake)lake.release();
   if(event.type==='spot')moveToSpot(event.spot);
 }});
 function wakeAudio(){if(environment.sound)audio.unlock();}
@@ -70,7 +70,9 @@ function castDistance(){return lake&&world?Math.hypot(lake.target.x-world.player
 function act(){if(environment.photoMode||ui?.isModalOpen()||!lake)return;wakeAudio();game.action({distance:castDistance()});syncFishingUI();}
 function planRange(id){
   if(environment.photoMode||!['idle','escaped'].includes(game.getState().phase)||!castTargets[id]||!lake)return false;
-  const t=castTargets[id];lake.setTarget(t.x,t.z);lake.ripple(t.x,t.z,.9,1.6);
+  const t=castTargets[id];
+  if(TRAILS[game.getState().rise]?.zone!==id)game.leaveRise();
+  lake.setTarget(t.x,t.z);lake.ripple(t.x,t.z,.9,1.6);
   environment.castRange=castZone(castDistance());
   const spot=world.spots.find(item=>item.id===game.getState().spot);
   if(spot)frameSpot(spot);
@@ -79,6 +81,25 @@ function planRange(id){
 function selectRig(id){
   if(environment.photoMode)return;
   if(game.setRig(id))syncFishingUI();
+}
+function fishShore(spot,range){
+  const state=game.getState();
+  if(environment.photoMode||!['idle','escaped'].includes(state.phase)||!state.unlockedSpots.includes(spot))return false;
+  const survey=shoreSurvey(state,spot),follow=range==='rise';
+  if(follow&&!survey.ready)return false;
+  const zone=follow?survey.trail.zone:range;
+  if(!environment.castRangesBySpot?.[spot]?.includes(zone)||!game.setSpot(spot))return false;
+  game.leaveRise();
+  if(!planRange(zone))return false;
+  if(follow){
+    const {season,period,rig}=survey.trail;
+    if(state.season!==season)setSeason(season);
+    setTime(period);
+    game.setRig(rig);
+    if(!game.followRise(zone))return false;
+  }
+  syncFishingUI();
+  return true;
 }
 function trackSpecies(id){
   if(environment.photoMode||!game.setTargetFish(id))return false;
@@ -110,11 +131,16 @@ function syncFishingPeriod(){
 }
 function reelStart(){if(environment.photoMode||ui?.isModalOpen())return;wakeAudio();game.setReeling(true);syncFishingUI();}
 function reelEnd(){game.setReeling(false);syncFishingUI();}
+function changeDrag(id){
+  if(environment.photoMode||ui?.isModalOpen()||!game.setDrag(id))return;
+  syncFishingUI();
+}
 function cancelFishing(){if(environment.photoMode)return;game.cancelCast();syncFishingUI();}
 function setSeason(season){if(!SEASONS.includes(season))return;environment.season=season;world?.setSeason(season);if(renderer)renderer.shadowMap.needsUpdate=true;game.setEnvironment({season});saveSettings();}
 function setTime(period){if(presets[period]===undefined)return;environment.hour=presets[period];environment.autoTime=false;syncFishingPeriod();if(renderer)renderer.shadowMap.needsUpdate=true;saveSettings();}
 function toggleCloseView(){
   if(environment.photoMode||ui?.isModalOpen()||!world||!lake)return;
+  lake.stopFollowing();
   const state=game.getState();
   fishingCamera=fishingCameraTransition(fishingCamera,'toggle',state.phase);
   environment.closeView=fishingCamera.close;
@@ -143,11 +169,12 @@ function moveToSpot(id){
   frameSpot(spot);desiredZoom=1;syncFishingUI();
 }
 ui=createUI({onAction:act,onRange:planRange,onRig:selectRig,onTrackSpecies:trackSpecies,onApplySpeciesPlan:applySpeciesPlan,onCancel:cancelFishing,onReelStart:reelStart,onReelEnd:reelEnd,onKeep:()=>{game.keepCatch();syncFishingUI();},onRelease:()=>{game.releaseCatch();syncFishingUI();},onSeason:setSeason,onTime:setTime,onAutoTime:value=>{environment.autoTime=Boolean(value);saveSettings();},onSpot:id=>{if(!game.setSpot(id))ui.toast('Finish this cast before finding another spot.');},onUpgrade:id=>{if(!game.purchase(id))ui.toast('A few more catches will get you there.');},
+  onDrag:changeDrag,onFishShore:fishShore,onLeaveRise:()=>{game.leaveRise();syncFishingUI();},
   onPanelOpen:name=>{wakeAudio();if(name==='journal'||name==='fieldwork'||name==='gear') audio.event(name==='gear'?'tackle':'journal');},
   onMusic:id=>{environment.music=scoreId(id);audio.setMusic(environment.music);wakeAudio();saveSettings();},
   onMusicLevel:value=>{if(Object.hasOwn(SCORE_LEVELS,value)){environment.musicLevel=value;audio.setMusicLevel(value);wakeAudio();saveSettings();}},
   onSound:value=>{environment.sound=typeof value==='boolean'?value:!environment.sound;audio.setEnabled(environment.sound);if(environment.sound)audio.unlock();saveSettings();},onQuality:quality=>{environment.quality=quality;applyQuality();saveSettings();},onMotion:value=>{environment.reducedMotion=Boolean(value);saveSettings();},onPhoto:value=>setPhoto(value),onCloseView:toggleCloseView});
-ui.setLoading(12,'Finding a quiet placeâ€¦');ui.update(game.getState(),environment);
+ui.setLoading(12,'Finding a quiet place…');ui.update(game.getState(),environment);
 function applyQuality(){
   if(!renderer)return;const quality=environment.quality;
   world?.setQuality(quality);
@@ -158,10 +185,12 @@ function applyQuality(){
 function frameSpot(spot,state=game.getState()){
   const w=Math.max(1,sceneViewport.clientWidth),h=Math.max(1,sceneViewport.clientHeight);
   const cast=lake?.target||spot.cast;
-  framedClose=!environment.photoMode&&environment.closeView;
+  const showcase=lake&&((state.phase==='caught'&&environment.closeView)||(!environment.reducedMotion&&lake.followingRelease));
+  framedClose=!environment.photoMode&&(environment.closeView||showcase);
   // The bobber retains its final position when the landed fish is shown.
   const focus=lake&&['reeling','caught'].includes(state.phase)?lake.bobber.position:cast;
-  const view=environment.photoMode?framingForSpot(spot,w,h):framedClose
+  const view=environment.photoMode?framingForSpot(spot,w,h):showcase
+    ?landingView(lake.landingFocus,lake.landingHeading,lake.landingLength,w,h):framedClose
     ?framingForClose(spot,w,h,cast,focus,state.phase==='casting')
     :framingForPlay(spot,w,h,cast);
   cameraGoal.fromArray(view.position);lookGoal.fromArray(view.target);
@@ -280,7 +309,7 @@ async function boot(){
     renderer.setRenderTarget(composer.readBuffer);
     renderer.compile(atmosphere.sky,camera,scene);
     renderer.setRenderTarget(null);
-    ui.setLoading(32,'Letting the light inâ€¦');await new Promise(requestAnimationFrame);
+    ui.setLoading(32,'Letting the light in…');await new Promise(requestAnimationFrame);
     const ridgeData=prepareWorldGeometry();
     const surfaces=await surfacesReady;
     if(diagnostics)performance.mark('lake-surfaces-ready');
@@ -288,7 +317,7 @@ async function boot(){
     shadowCasters=createShadowCasterController(world.group);
     environment.castRangesBySpot=Object.fromEntries(world.spots.map(spot=>[spot.id,Object.keys(planCastTargets(spot,world.groundHeight))]));
     if(diagnostics)performance.mark('landscape-ready');
-    ui.setLoading(64,'Waking the lakeâ€¦');lake=createLake(scene,mobile,world.groundHeight);
+    ui.setLoading(64,'Waking the lake…');lake=createLake(scene,mobile,world.groundHeight);
     world.setWaterlineLevel(lake.water.position.y);
     moveToSpot(game.getState().spot);cameraBase.copy(cameraGoal);lookBase.copy(lookGoal);
     const grading=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float v=1.-dot(vUv-.5,vUv-.5)*.18;float l=dot(c.rgb,vec3(.2126,.7152,.0722));c.rgb=mix(vec3(l),c.rgb,1.06)*v;gl_FragColor=c;}'});
@@ -401,11 +430,11 @@ function tick(dt,render=true){
   syncFishingPeriod();
   visualTime+=dt*(environment.reducedMotion?.25:1);
   const light=lightingAt(environment.hour,environment.season),state=game.getState();
-  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,lake.target,environment.reducedMotion);lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused);
+  atmosphere.update(visualTime,dt,light);world.update(visualTime,dt,light,state,lake.target,environment.reducedMotion,paused);lake.update(visualTime,dt,light,state,world.rodTip,world.groundHeight,environment.reducedMotion,paused);
   world.setWaterlineLevel(lake.water.position.y);
   audio.setEnvironment({night:light.night,wind:light.wind,spot:state.spot,season:light.season});
   audio.update(elapsed);if(state.holding && !paused)audio.event('reel',state);
-  if(!environment.photoMode&&(environment.closeView||framedClose)){
+  if(!environment.photoMode&&(environment.closeView||framedClose||lake.followingRelease)){
     const spot=world.spots.find(s=>s.id===state.spot);
     if(spot)frameSpot(spot,state);
   }
@@ -431,6 +460,7 @@ function setupInput(canvas){
       const {x,y}=localPointer(event);
       ray.setFromCamera(new THREE.Vector2(x,y),camera);
       if(ray.ray.intersectPlane(plane,intersection)&&intersection.distanceTo(world.player.position)<26&&intersection.distanceTo(world.player.position)>4&&world.groundHeight(intersection.x,intersection.z)<0){
+        if(castZone(Math.hypot(intersection.x-world.player.position.x,intersection.z-world.player.position.z))!==TRAILS[s.rise]?.zone)game.leaveRise();
         lake.setTarget(intersection.x,intersection.z);
         environment.castRange=castZone(castDistance());
         const spot=world.spots.find(item=>item.id===s.spot);
@@ -459,8 +489,12 @@ function setupInput(canvas){
     if(ui.isModalOpen())return;
     if(event.code==='Escape'&&!event.repeat){cancelFishing();return;}
     if(event.code==='KeyC'&&!event.repeat){event.preventDefault();toggleCloseView();return;}
-    if(!event.repeat&&['Digit1','Digit2','Digit3'].includes(event.code)&&['idle','escaped'].includes(game.getState().phase)){
-      event.preventDefault();planRange(CAST_RANGES[Number(event.code.at(-1))-1]);return;
+    if(!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&['Digit1','Digit2','Digit3'].includes(event.code)){
+      const index=Number(event.code.at(-1))-1;
+      const phase=game.getState().phase;
+      if(phase==='reeling'){event.preventDefault();changeDrag(DRAGS[index].id);}
+      else if(['idle','escaped'].includes(phase)){event.preventDefault();planRange(CAST_RANGES[index]);}
+      return;
     }
     if(!event.repeat&&event.code==='KeyR'&&['idle','escaped'].includes(game.getState().phase)){
       const s=game.getState();if(s.rigUnlocked){event.preventDefault();selectRig(RIGS[(RIGS.findIndex(r=>r.id===s.rig)+1)%RIGS.length].id);}return;
@@ -474,7 +508,7 @@ function setupInput(canvas){
   window.addEventListener('keyup',space.keyup);
   window.addEventListener('blur',space.reset);
   document.addEventListener('visibilitychange',()=>space.reset());
-  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();running=false;ui.toast('The lake is taking a breath. Restoring the sceneâ€¦');});
+  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();running=false;ui.toast('The lake is taking a breath. Restoring the scene…');});
   canvas.addEventListener('webglcontextrestored',()=>location.reload());
   // Desk, dialog and scenic-mode changes can resize the actual canvas independently of the window.
   new ResizeObserver(resize).observe(sceneViewport);

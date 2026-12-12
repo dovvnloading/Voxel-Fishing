@@ -24,9 +24,31 @@ const SPECIES_PROFILE = Object.freeze({
   'lake-whitefish':'anchor', 'golden-tench':'anchor', 'petal-koi':'elusive', 'ember-salmon':'sprinter',
   'arctic-char':'sprinter', 'starlight-dace':'flutter', 'moon-jellyfin':'elusive', 'ghost-koi':'elusive',
   'sunscale-pike':'dancer', 'aurora-trout':'sprinter', 'crystal-sturgeon':'anchor', 'heart-of-the-lake':'anchor',
+  'willow-rudd':'dancer', 'sailfin-grayling':'sprinter', 'moonveil-catfish':'anchor',
 });
 const RARITY_DIFFICULTY = { common:.8, uncommon:1, rare:1.2, legendary:1.38 };
 const MOVES = ['cruise','tell','run','recover'];
+
+// The brake acts on the spool. Normal leaves the original one-button
+// fight intact. The other settings trade retrieval for strain and payout.
+export const DRAGS = Object.freeze([
+  Object.freeze({id:'light',name:'Light',load:.66,drive:.73,slip:.63,description:'Slip under load to protect the line.'}),
+  Object.freeze({id:'normal',name:'Normal',load:1,drive:1,slip:1,description:'Balanced pressure and retrieval.'}),
+  Object.freeze({id:'firm',name:'Firm',load:1.56,drive:1.30,slip:1,description:'Gain line faster at the cost of higher tension.'}),
+]);
+export function setDrag(f, id) {
+  const drag=DRAGS.find(item=>item.id===id);
+  if(!drag||!f||f.tutorial||f.outcome||drag===f.drag)return false;
+  f.drag=drag;
+  // Changing the brake never resets the line, strain or hook security.
+  f.slipping=false;
+  return true;
+}
+
+export function reelSpeed(tension,drag) {
+  const speed=5+3*clamp(tension);
+  return speed*(drag==='light'?.8:drag==='firm'?1.2:1);
+}
 
 export function getFightProfile(id) {
   return FIGHT_PROFILES[SPECIES_PROFILE[id] || 'flutter'];
@@ -48,13 +70,14 @@ export function hookRating(elapsed, window) {
   return fraction <= .32 ? 'clean' : fraction <= .75 ? 'steady' : 'late';
 }
 
-export function createFight({ fish, size, gear, catches, rating, random }) {
+export function createFight({ fish, size, gear, catches, rating, random, trail=null }) {
   const p = getFightProfile(fish.id);
   const tutorial = catches < 2;
   const duration=tutorial?Infinity:p.cruise*(.85+random()*.3);
   const f = {
-    profile:p, tutorial, rating, random, gear:{...gear},
-    trophy:!tutorial&&(fish.rarity==='legendary'||(fish.rarity==='rare'&&size>=.78)),
+    profile:p, tutorial, rating, random, gear:{...gear},drag:DRAGS[1],slipping:false,
+    trail,tells:0,
+    trophy:!tutorial&&(!!trail||fish.rarity==='legendary'||(fish.rarity==='rare'&&size>=.78)),
     finalRun:false, finalSurge:false, attack:null, depth:0,
     difficulty:catches === 0 ? .63 : tutorial ? .8 : RARITY_DIFFICULTY[fish.rarity] * (.92 + size*.16),
     move:'cruise', remaining:duration, duration,
@@ -81,7 +104,8 @@ function enterMove(f,move,events) {
   const fatigue=move==='run'?.76+.24*f.stamina:move==='recover'?1+.20*(1-f.stamina):1;
   f.duration=f.remaining=seconds*(.85+f.random()*.3)*fatigue;
   if(move==='tell'){
-    f.attack=chooseAttack(f);
+    f.attack=f.trail&&f.finalSurge?f.trail.finish:f.trail&&!f.tells?f.trail.opening:chooseAttack(f);
+    f.tells++;
     f.direction=f.random()<.5?-1:1;
     events.push(f.finalSurge?'final':'tell');
   }else if(move==='run'){
@@ -105,7 +129,7 @@ function runEnvelope(id,fraction) {
 }
 
 function advance(f, dt, holding) {
-  const { profile:p, gear, difficulty, tutorial, move } = f;
+  const { profile:p, gear, difficulty, tutorial, move, drag } = f;
   const running = move === 'run';
   const recovering = move === 'recover';
   const id=f.attack||'dash', pattern=ATTACKS[id];
@@ -119,20 +143,28 @@ function advance(f, dt, holding) {
   const desiredDepth=running?(id==='dive'?.9:id==='shake'?.18:.12)*Math.sin(runFraction*Math.PI):0;
   f.sway += (desiredSway-f.sway) * (1-Math.exp(-dt*5));
   f.depth += (desiredDepth-f.depth)*(1-Math.exp(-dt*5));
+  f.slipping=false;
   if (holding) {
-    f.tension += dt * (.075 + difficulty*.055) * power * pull * (1-gear.line*.15);
+    const gain = dt * (.075 + difficulty*.055) * power * pull * (1-gear.line*.15) * drag.load;
+    // A slipping clutch gives up line. Integrate the part of this time step
+    // above the brake setting, so a partial frame still earns its retrieval.
+    const slip=drag.id==='light'?clamp((f.tension+gain-drag.slip)/gain):0;
+    f.slipping=slip>0;
+    f.tension += gain*(1-slip);
+    if(slip)f.tension=Math.max(drag.slip,f.tension-dt*slip*.24);
     const sweet = f.tension>=.22 && f.tension<=.72;
     const reelEfficiency = tutorial ? 1 : (running ? pattern.efficiency : recovering ? 1.24 : 1) * (.86+.42*(1-f.stamina)) * (sweet ? 1.12 : f.tension>.76 ? .44 : .9);
-    f.progress += dt * (.085+gear.rod*.019)/difficulty * reelEfficiency;
+    f.progress += dt * (.085+gear.rod*.019)/difficulty * reelEfficiency * drag.drive*(1-slip);
+    if(running)f.progress-=dt*slip*.035*f.pull;
     f.stamina -= dt * (tutorial ? .055 : (.042 + (sweet ? .025 : 0) + (recovering ? .025 : 0))*p.drain);
     f.slackTime = 0;
     if (f.tension<.85) f.security += dt*.055;
   } else {
-    f.tension -= dt * (.30+gear.line*.035) * (running ? pattern.releaseRate : 1);
+    f.tension -= dt * (.30+gear.line*.035) * (running ? pattern.releaseRate : 1) / drag.load;
     if (!tutorial && running) {
       // Let a running fish spend energy instead of fighting its strongest pull.
       f.stamina -= dt*pattern.exertion*p.drain;
-      if(id==='dash')f.progress-=dt*.018*(.5+.5*f.stamina);
+      if(id==='dash')f.progress-=dt*.018*(.5+.5*f.stamina)/drag.load;
     } else if (!tutorial && move==='cruise') {
       f.stamina += dt*.009;
     }
@@ -187,6 +219,7 @@ export function stepFight(f, dt, holding) {
 export function fightSnapshot(f) {
   return {
     style:f.profile.label, tutorial:f.tutorial, move:f.move, stamina:f.stamina,
+    drag:f.drag.id, slipping:f.slipping,
     hookRating:f.rating, strain:clamp(f.strain/(.58+f.gear.line*.13)),
     slackRisk:1-f.security, slackWarning:slackWarning(f),
     pull:f.pull, sway:f.sway, depth:f.depth, clean:f.clean,
@@ -202,6 +235,7 @@ export function fightMessage(f, holding) {
   if (f.tension>=.94) return 'Line at its limit — release now!';
   if (f.tension>.76) return 'Ease off. Let the line breathe.';
   if (slackWarning(f)) return 'Too much slack — reel to secure the hook.';
+  if (f.slipping&&holding) return 'Drag slipping. Ease off or tighten the brake.';
   if (f.move==='tell') return (f.finalSurge?'Final surge! ':'')+({dash:'A dash is coming. Give it room.',dive:'A deep dive is coming. Ease off early.',shake:'Head shake coming. Keep a little tension.'}[f.attack]||'Be ready to release.');
   if (f.move==='run') return {dash:'Let it run. A little line will pay out.',dive:'Let the deep pull ease. Don’t force it.',shake:'Keep gentle tension. Don’t let the hook go slack.'}[f.attack]||'Let it run.';
   if (f.move==='recover') return 'It’s tiring. Reel while the water is calm.';

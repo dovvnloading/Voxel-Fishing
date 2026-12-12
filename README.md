@@ -15,12 +15,13 @@ A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate 
 - Reflective, animated water, terraced shores, dense voxel forests, a cabin, mountain silhouettes, and warm dock lanterns.
 - A drifting day/night cycle with dawn, daylight, golden-hour, and night presets; stars, northern lights, and fireflies after dark.
 - Four seasons with changing foliage, blossoms, falling leaves, and snow.
-- Twenty fish, including seasonal and nocturnal rarities, with five fight archetypes, size-dependent resistance, telegraphed runs, stamina, hook timing, and cast-distance preferences.
+- 23 illustrated species with seasonal habitats, five fight styles, size-dependent resistance, stamina, hook timing and cast-distance preferences.
+- A shore survey at each fishing spot. Follow clues to catch Willow Rudd, Sailfin Grayling and Moonveil Catfish. Each can also take a regular cast in its native waters.
 - Three fishing spots: Willow Pier, Pinehaven (5 catches), and Moonfall Cove (12 catches).
 - Rod, line, and lure upgrades, a fish journal, personal records, and browser-local saves.
 - Fieldwork: thirteen optional expeditions with one-time token bonuses, a next-cast discovery forecast, one-click condition planning, and your last twelve catches with their location, season, time, rig, and range.
-- Locally synthesized water, wind, birds, and gentle fishing effects. Audio begins after a user gesture.
-- Mouse, keyboard, and touch controls; quality, reduced-motion, and scenic-view options. The fishing camera keeps the angler and float visible; scenic mode uses a wide landscape view.
+- A selectable soundtrack, lakeside ambience and fishing sounds that follow the cast and reel. Audio begins after a user gesture.
+- Mouse, keyboard and touch controls. Choose a scenery detail level, reduce motion or take in the full lake in scenic view.
 
 ## How to play
 
@@ -28,14 +29,21 @@ A peaceful voxel fishing game on an alpine lake. A dedicated scene and separate 
 2. Wait for the float to dip and the **Fish biting!** cue. When using the Spinner, optionally twitch the lure in the marked green window to speed up the bite.
 3. Click or press **Space** to hook the fish.
 4. Hook early in the bite window for a small skill bonus. **Hold** to reel in the safe band; **release** for a dash or deep dive, keep gentle tension during a head shake, and reel during recovery. Large rare and legendary fish make one telegraphed final surge near landing. The first two catches are forgiving. Later, sustained red-line tension can break the line and prolonged slack can loosen the hook.
-5. Keep your catch or let it swim. Both choices earn the same tokens and journal discovery.
+5. Once you have landed two fish, try changing the drag mid-fight. **Light** slips under load. Ease off to let tension fall before reeling again. **Normal** is the default on each hook. **Firm** retrieves faster during a lull but can snap a tight line.
+6. Keep your catch or let it swim. Both choices earn the same tokens, survey progress and journal discovery. A clean hook and controlled fight together earn a permanent mastery mark after the first two catches.
 
-The camera smoothly moves behind and above your angler when you hook a fish, following it to the bank. Press **C** or tap **Close / Wide** at any time to change the view without ending the cast. A manual switch is respected through the current catch; once it is kept, released, or lost, the camera returns to the view selected before casting. Scenic mode remains separate.
+The camera follows the line to the bank, then frames the fish at the surface. Press **C** or tap **Close / Wide** to change the view. Your choice lasts through the current catch. With reduced motion the camera cuts to a still view. Scenic mode remains separate.
+
+### Reading the shore
+
+Open **Shore survey** and choose an unmarked range. Land a fish at Near, Middle and Far at the same spot, in any order. Open that shore on the map and choose **Follow the rise** to set the spot, season, time, range and rig. This pauses automatic time. You make the cast and play the fight, including a final surge. If the fish gets away, cast again. After a reload, choose the trail again from the map. A successful landing closes that trail once and returns the spot to its normal odds.
+
+Select a discovered fish in **Journal** to see where you caught it, its preferred rig and range, and your records. Existing saves get survey credit where the catch log records a location and range. Future records keep that information even after a catch leaves the log.
 
 | Control | Action |
 | --- | --- |
 | Space | Cast, optional spinner twitch, hook, hold to reel |
-| 1 / 2 / 3 | Near / Middle / Far cast |
+| 1 / 2 / 3 | Near / Middle / Far between casts, Light / Normal / Firm drag in a fight |
 | R | Cycle unlocked rigs |
 | Mouse / touch | Aim a cast in reachable water, or hold the fishing button |
 | Escape (while fishing) | Retrieve the line / let the hooked fish go |
@@ -65,7 +73,7 @@ npm test
 npm run build
 ```
 
-Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, builds, and deploys to GitHub Pages on each push to `main`. No API keys or backend are needed. All visuals and sounds are procedural; the game makes no third-party asset requests.
+Vite builds a static `dist/` with relative asset paths. GitHub Actions tests, builds, and deploys to GitHub Pages on each push to `main`. The game uses procedural scenery and bundled illustrations, music and effects. No API keys, backend or third-party asset requests are needed. The [shore fish art notes](docs/production/shore-fish.json) include the image generator, prompts and export settings for the new plates.
 
 **Bundle audit (WP-7.1):** `npm run build` automatically runs the production bundle-budget test (also available as `npm run test:bundle` after a build). Run `npm run bundle:report` to see raw and gzip bytes for each JS chunk and the initial, deferred and total JS sums. The entry budget is strictly below 300 KiB (307,200 raw bytes); the initial total also includes the eager Three.js vendor chunks. Panel modules are warmed after the first scene render, without blocking the cast controls. Once warming completes, opening those panels requires no further JavaScript requests. Existing art/audio loading and offline-reload behavior are unchanged.
 
@@ -79,11 +87,13 @@ The [Lean 4 fieldwork model](formal/README.md) proves bounded expedition progres
 - `src/atmosphere.js` — sky, stars, aurora, sun/moon lighting, and particles.
 - `src/lake.js` — reflections, water normals, fishing line, bobber, ripples, splashes, and fish silhouettes.
 - `src/fishing.js` — fishing state, species rules, progression, and validated saves.
+- `src/shore-trails.js` — survey records, shore clues, and signature fight patterns.
+- `src/landing.js` — catch framing, surface movement, and water-safe release routes.
 - `src/fieldwork.js` — optional expeditions, validated progress, one-time rewards, and bounded catch history.
 - `src/fight.js` — deterministic fish behavior profiles, hook timing, stamina, tension, slack, and fight outcomes.
 - `src/angling.js` — water-safe cast presets, rig affinities and optional timed lure presentation.
 - `src/timing.js` — frame-independent simulation and protection against long pauses.
-- `src/audio.js` — user-gesture-gated Web Audio synthesis.
+- `src/audio.js` — Web Audio mixing, sound effects and synthesized fallback cues.
 - `src/ui.js` / `src/interface.css` / `src/style.css` — responsive interface and journal.
 - `src/main.js` / `src/viewport.js` — rendering, viewport-relative aiming, timing, settings, and integration.
 

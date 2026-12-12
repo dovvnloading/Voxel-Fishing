@@ -29,6 +29,10 @@ export function framingForPlay(spot,width,height,cast=spot.cast){
   const length=Math.hypot(vx,vz),ux=vx/length,uz=vz/length;
   const span=Math.abs(dx*uz-dz*ux),depth=Math.abs(dx*ux+dz*uz);
   const distance=Math.max(29,20/aspect,span/(.70*aspect)+depth*.55);
-  const target=[p.x+dx*.5,6,p.z+dz*.5];
-  return {target,position:[target[0]+ux*distance,target[1]+distance*.37,target[2]+uz*distance],fov:59};
+  // Keep the camera on its established perch but leave some sky above the
+  // ridge. Back off the tilt on steep, long casts toward the near edge.
+  const headroom=Math.max(0,Math.min(1,(distance-depth*.5-12)/9));
+  const tilt=.10*Math.max(0,Math.min(1,(1.45-aspect)/.6));
+  const target=[p.x+dx*.5,6+distance*tilt*headroom,p.z+dz*.5];
+  return {target,position:[target[0]+ux*distance,6+distance*.37,target[2]+uz*distance],fov:59};
 }

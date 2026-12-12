@@ -39,7 +39,7 @@ export async function createReviewContext(browser,{spot,season,hour,quality,widt
     // Only the keyboard audit's post-screenshot reload uses this save.
     const keyboardReview=sessionStorage.getItem('stillwater.keyboard-review')==='1';
     const collection=keyboardReview?{'reed-minnow':{count:1},bluegill:{count:1}}:fieldworkReview?Object.fromEntries(['reed-minnow','yellow-perch','silver-bream','brook-trout','rainbow-trout',
-      'smallmouth-bass','lake-whitefish','golden-tench','ember-salmon','arctic-char','starlight-dace','sunscale-pike','bluegill']
+      'smallmouth-bass','lake-whitefish','golden-tench','ember-salmon','arctic-char','starlight-dace','sunscale-pike','sailfin-grayling','bluegill']
       .map(id=>[id,{count:1}])):{};
     const fieldwork=fishingReview&&!keyboardReview?{progress:{'pier-regular':2}}:undefined;
     localStorage.setItem('stillwater.save.v1',JSON.stringify({version:1,totalCatches:12,spot,coins:keyboardReview?45:0,collection,fieldwork,gear:{rod:0,line:0,lure:0}}));

@@ -2,9 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene, Vector3 } from 'three';
-import { buildFishGeometry, createCatchFish, surfaceTurnPose } from '../src/catch-fish.js';
+import { buildFishGeometry, createCatchFish, surfaceTurnPose, connectedSilhouette } from '../src/catch-fish.js';
 import { swimStyle } from '../src/tackle-motion.js';
 import { fishModelScale } from '../src/water-detail.js';
+
+test('a fine connected barbel survives while detached flecks and false row seams are discarded',()=>{
+  const rows=['000001','111000','211001','200000','200100'];
+  const rgba=Uint8Array.from(rows.join('').split('').flatMap(v=>[0,0,0,[0,255,60][v]]));
+  const mask=threshold=>Array.from(connectedSilhouette(rgba,6,rows.length,threshold)).join('');
+  assert.equal(mask(42),['000000','111000','111000','100000','100000'].join(''));
+  assert.equal(mask(110),['000000','111000','011000','000000','000000'].join(''));
+  assert.ok(connectedSilhouette(new Uint8Array(24),3,2).every(v=>!v));
+});
 
 test('forked fins have a closed, outward-facing surface at diagonal contacts', () => {
   const rows = ['000001', '011010', '111100', '011010', '000001'];
@@ -159,9 +168,9 @@ test('surface actor uses measured length and clears fade material for ordinary s
 // regression check headless; the actor test above exercises the actual pose.
 test('lake routes the caught phase through the surface turn with the existing window',()=>{
   const source=readFileSync(new URL('../src/lake.js',import.meta.url),'utf8');
-  const caught=source.match(/else\s*if\s*\(state\.phase\s*===\s*'caught'\)\s*\{([^{}]*)\}\s*else\s*\{/);
+  const caught=source.match(/else\s*if\s*\(state\.phase\s*===\s*'caught'\)\s*\{([\s\S]*?)\}\s*else if\(route&&releaseAge/);
   assert.ok(caught,'missing caught presentation branch');
   assert.match(caught[1],/const\s+arc\s*=\s*Math\.min\(1,\s*state\.phaseTime\s*\/\s*1\.25\)\s*;/);
-  assert.match(caught[1],/hookedFish\.surfaceTurn\(landing\.x,\s*landing\.z,\s*homeHeading,\s*arc,\s*reducedMotion\)\s*;/);
+  assert.match(caught[1],/hookedFish\.surfaceTurn\(landing\.x,\s*landing\.z,\s*landingHeading,\s*arc,\s*reducedMotion,\s*state\.phaseTime,\s*env\.night\)\s*;/);
   assert.doesNotMatch(caught[1],/hookedFish\.swim\(/);
 });

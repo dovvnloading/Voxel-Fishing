@@ -1,8 +1,9 @@
 /** Stillwater's deterministic fishing simulation. No rendering or browser dependency. */
-import { castZone, habitatWeight, hookRating, createFight, stepFight, fightSnapshot, fightMessage } from './fight.js';
+import { castZone, habitatWeight, hookRating, createFight, stepFight, fightSnapshot, fightMessage, setDrag } from './fight.js';
 import { getRig, isRig, rigWeight, createPresentation, advancePresentation, twitchPresentation, presentationSnapshot } from './angling.js';
 import { recordFieldCatch } from './fieldwork.js';
 import { createSaveStore } from './save.js';
+import { TRAILS, matchesRise, recordWater, shoreSurvey } from './shore-trails.js';
 export { SAVE_KEY } from './save.js';
 
 /** Duration of the casting phase, in seconds. */
@@ -43,6 +44,9 @@ export const FISH = Object.freeze([
   species('aurora-trout', 'Aurora Trout', 'legendary', '#70d9c4', '#b6a1ed', [1.5, 4.9], [34, 66], ['winter', 'spring'], ['night'], ['pines', 'moonfall'], 'Green and violet shimmer down its sides. The northern lights have come to visit.'),
   species('crystal-sturgeon', 'Crystal Sturgeon', 'legendary', '#b9d9d5', '#d8ebf3', [4.5, 12.8], [70, 124], ALL, ['dawn', 'dusk', 'night'], ['moonfall'], 'Older than the pier, perhaps older than the pines. A rare, gentle giant.'),
   species('heart-of-the-lake', 'Heart of the Lake', 'legendary', '#e8c271', '#91d6c1', [6.2, 15.4], [82, 145], ALL, ANYTIME, ['moonfall'], 'Some stories are best told with a full journal and a very quiet smile.'),
+  species('willow-rudd', 'Willow Rudd', 'rare', '#c28631', '#e74629', [.42, 2.3], [23, 45], ['spring','summer'], ['dusk'], ['willow'], 'A falling willow leaf can draw a whole shoal to the surface. The oldest fish wear its shape on their scales.'),
+  species('sailfin-grayling', 'Sailfin Grayling', 'rare', '#617d9a', '#b44e60', [.68, 3.1], [30, 61], ['autumn','winter'], ['dawn','day'], ['pines'], 'The sail folds flat in a sprint. Only the slow turn back into the channel shows its full spread of blue and red.'),
+  species('moonveil-catfish', 'Moonveil Catfish', 'legendary', '#263b64', '#f6d795', [5.4, 16.8], [78, 144], ALL, ['night'], ['moonfall'], 'It traces the edges of drowned stone with its whiskers. Each pale crescent on its flank is different.'),
 ]);
 
 export const UPGRADES = Object.freeze([
@@ -92,8 +96,9 @@ export function availableFish({ season = 'summer', period = 'day', spot = 'willo
 /** The same weighted candidate pool drives selection and the field forecast.
  * Forecasting never consumes a random number or reveals undiscovered species
  * in the UI. It describes the next cast, not a fish already on the line. */
-function weightedFish({season='summer',period='day',spot='willow',totalCatches=0,gear={},collection={},zone=null,rig='float'}={}) {
+function weightedFish({season='summer',period='day',spot='willow',totalCatches=0,gear={},collection={},zone=null,rig='float',rise=null}={}) {
   let candidates=availableFish({season,period,spot});
+  if(totalCatches>=2&&matchesRise({spot,season,period,zone,rig,rise}))candidates=candidates.filter(fish=>fish.id===TRAILS[spot].id);
   if(totalCatches<2) candidates=candidates.filter(item=>item.rarity==='common');
   if(!candidates.length) candidates=[FISH[0]];
   const activeRig=getRig(totalCatches<2?'float':rig).id;
@@ -202,6 +207,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   let size = 0;
   let zone = null;
   let castContext = null;
+  let rise = null;
   let escapeReason = null;
   let lastMessage = 'A little time, a little patience.';
 
@@ -212,7 +218,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
 
   function selectFish() {
     const pool=weightedFish({season,period,spot:saved.spot,totalCatches:saved.totalCatches,gear:saved.gear,
-      collection:saved.collection,zone,rig:activeRig.id});
+      collection:saved.collection,zone,rig:activeRig.id,rise});
     let pick=rnd()*pool.reduce((sum,item)=>sum+item.weight,0);
     for(const item of pool) {
       pick-=item.weight;
@@ -232,6 +238,8 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     zone = castZone(options?.distance);
     activeRig = getRig(saved.totalCatches < 2 ? 'float' : saved.rig);
     castContext = { season, period, spot: saved.spot, targetFishId: saved.targetFishId };
+    if(!matchesRise({...castContext,zone,rig:activeRig.id,rise}))rise=null;
+    if(rise)castContext.rise=rise;
     fish = selectFish();
     waitDuration = (saved.totalCatches === 0 ? 2.8 : 3.4 + rnd() * 3.6) * (1 - saved.gear.lure * .065) * activeRig.wait;
     biteDuration = (saved.totalCatches < 3 ? 5.2 : 4.6) * activeRig.bite;
@@ -250,7 +258,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
   function hook() {
     if (phase !== 'bite') return false;
     const rating = hookRating(phaseTime, biteDuration);
-    fight = createFight({ fish, size, gear: saved.gear, catches: saved.totalCatches, rating, random: rnd });
+    fight = createFight({ fish, size, gear: saved.gear, catches: saved.totalCatches, rating, random: rnd, trail:TRAILS[castContext.rise] });
     tension = fight.tension;
     progress = fight.progress;
     holding = true;
@@ -285,6 +293,9 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     const discoveryBonus = newSpecies ? 5 : 0;
     const streakBonus = Math.min(6, Math.floor((saved.streak + 1) / 3));
     const skillBonus = (fight?.rating === 'clean' ? 2 : 0) + (fight?.clean && !fight.tutorial ? 2 : 0);
+    const surveyBefore=shoreSurvey(saved,castContext.spot);
+    // Preserve verified historical ranges before the bounded log rolls over.
+    for(const entry of saved.fieldwork.recent)recordWater(saved.collection,entry.fishId,entry.spot,entry.zone);
     const work=recordFieldCatch(saved.fieldwork,{
       ...castContext,fishId:fish.id,rarity:fish.rarity,weight,length,rig:activeRig.id,zone,
       lureWorked:presentation?.used??false,hookRating:fight?.rating,cleanFight:fight?.clean??false,experienced:!fight?.tutorial,
@@ -298,6 +309,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     saved.bestStreak = Math.max(saved.bestStreak, saved.streak);
     saved.coins += reward;
     saved.collection[fish.id] = {
+      ...record,
       fishId: fish.id,
       count: (record?.count || 0) + 1,
       bestWeight: Math.max(weight, record?.bestWeight || 0),
@@ -305,8 +317,15 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       firstCaught: record?.firstCaught || now,
       lastCaught: now,
     };
+    recordWater(saved.collection,fish.id,castContext.spot,zone);
+    const mastered=!record?.mastered&&skillBonus===4;
+    if(mastered)saved.collection[fish.id].mastered=true;
+    if(castContext.rise)saved.collection[fish.id].rise=true;
+    rise=null;
+    const surveyReady=!surveyBefore.ready&&shoreSurvey(saved,castContext.spot).ready;
     const unlocked = SPOTS.filter(spot => spot.unlock <= saved.totalCatches && !unlockedBefore.includes(spot.id));
     catchResult = { fish, id: fish.id, name: fish.name, color: fish.color, rarity: fish.rarity, weight, length, newSpecies, personalBest, reward, discoveryBonus, streakBonus, skillBonus, expeditionBonus:work.bonus, fieldworkCompleted:work.completed.map(goal=>goal.title), ...castContext, targetMatched:castContext.targetFishId===fish.id, rig:activeRig.id, castZone:zone, lureWorked:presentation?.used??false, hookRating: fight?.rating, cleanFight: fight?.clean ?? false, unlocked: unlocked.map(spot => spot.id), resolved: false };
+    Object.assign(catchResult,{mastered,surveyReady,rigsUnlocked:saved.totalCatches===2});
     progress = 1;
     lastMessage = newSpecies ? 'A new page for your field journal.' : personalBest ? 'Your biggest one yet. What a lovely surprise.' : 'One more little story from the lake.';
     transition('caught');
@@ -362,6 +381,17 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       return false;
     },
     cast,
+    followRise(zone) {
+      if(!['idle','escaped'].includes(phase)||!shoreSurvey(saved,saved.spot).ready)return false;
+      if(!matchesRise({spot:saved.spot,rise:saved.spot,rig:saved.rig,zone,season,period}))return false;
+      rise=saved.spot;
+      return true;
+    },
+    leaveRise() {
+      if(!['idle','escaped'].includes(phase))return false;
+      rise=null;
+      return true;
+    },
     setTargetFish(id) {
       if (!['idle','escaped'].includes(phase)) return false;
       if (id!==null&&!FISH.some(fish=>fish.id===id&&saved.collection[fish.id])) return false;
@@ -373,6 +403,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
     setRig(id) {
       if (!isRig(id) || saved.totalCatches<2 || !['idle','escaped'].includes(phase)) return false;
       if (saved.rig===id) return true;
+      rise=null;
       saved.rig=id;
       save();
       emit('rig',{rig:id});
@@ -388,9 +419,15 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       emit('cancel');
       return true;
     },
+    setDrag(id) {
+      if (phase!=='reeling'||!setDrag(fight,id)) return false;
+      emit('drag',{drag:id});
+      return true;
+    },
     setReeling(value) {
       if (value && phase === 'bite') return hook();
       holding = phase === 'reeling' && Boolean(value);
+      if(fight&&!holding)fight.slipping=false;
       return phase === 'reeling';
     },
     update(delta) {
@@ -426,6 +463,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       }
     },
     setEnvironment(value = {}) {
+      if((SEASONS.includes(value.season)&&season!==value.season)||(PERIODS.includes(value.period)&&period!==value.period))rise=null;
       if (SEASONS.includes(value.season)) season = value.season;
       if (PERIODS.includes(value.period)) period = value.period;
       if (value.spot && value.spot !== saved.spot) api.setSpot(value.spot);
@@ -435,6 +473,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
       if (!next || next.unlock > saved.totalCatches) return false;
       if (phase !== 'idle' && phase !== 'escaped') return false;
       if (saved.spot === id) return true;
+      rise=null;
       saved.spot = id;
       fish = null;
       fight = null;
@@ -475,7 +514,7 @@ export function createFishingGame({ onEvent = () => {}, random = Math.random, st
         collection: Object.fromEntries(Object.entries(saved.collection).map(([id, item]) => [id, { ...item }])),
         fieldwork:saved.fieldwork,
         gear: { ...saved.gear }, streak: saved.streak, bestStreak: saved.bestStreak,
-        season, period, spot: saved.spot, message: message(),
+        season, period, spot: saved.spot, rise, message: message(),
         unlockedSpots: SPOTS.filter(item => item.unlock <= saved.totalCatches).map(item => item.id),
         speciesCount: Object.keys(saved.collection).length,
         level: 1 + Math.floor(saved.totalCatches / 5),

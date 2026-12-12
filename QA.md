@@ -1,6 +1,21 @@
 # Stillwater — release review
 
-## Review method
+## Shore surveys and reel drag
+
+This pass used a local Vite production preview in the visible Codex browser. The initial playthrough used normal encounter rolls, earned tackle upgrades, and the in-game map. The browser was set to Beautiful scenery. Both full and reduced motion were checked.
+
+| Playthrough | Observed result |
+| --- | --- |
+| Willow Pier, summer dusk, Near, Spinner | Canceled the signature fight, retried, landed a 1.99 kg Willow Rudd and released it. The fifth catch unlocked Pinehaven. |
+| Pinehaven, autumn dawn, Middle, Spinner | The 1.82 kg Sailfin Grayling opened with a dash and finished with a head shake. |
+| Moonfall Cove, winter night, Far, Bottom | Catch 12 opened the cove. The 13.34 kg Moonveil Catfish opened and finished with dives. Releasing it completed all three shores. |
+| Journal and forecast | Keyboard Back restored focus to the selected tile. Applying the Willow Rudd plan from Pinehaven moved to Willow Pier and matched the displayed 4% forecast. |
+
+After refining the whisker mesh, a repeat catch used the existing diagnostic seed 43 in winter at night, on the Far preset with the Bottom rig. The second catfish used the ordinary encounter pool. The larger record and all three survey completions survived. The small-screen check on the repeat receipt showed no overflow at 320 × 568.
+
+Measured the action button across casting, bite, reeling and cancellation in 320 × 568 and 390 × 844 portrait layouts and at 844 × 390 landscape. Verified the first-hook layout separately on a new journal at 390 × 844. These checks used browser viewport sizes. Physical touch devices and a public deployment were outside this pass.
+
+## Earlier public build review
 
 The game was deployed to GitHub Pages before visual review. The actual public build was inspected in Chrome at its normal 1920 × 855 viewport and at a 390 × 844 portrait viewport. Changes were then published and inspected again.
 

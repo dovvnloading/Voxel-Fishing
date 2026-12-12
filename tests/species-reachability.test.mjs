@@ -36,7 +36,7 @@ function landNext(game, target) {
 }
 
 test('journal range and rig hints identify positive maximum selection weights for all species', () => {
-  assert.equal(FISH.length, 20);
+  assert.equal(FISH.length, 23);
   assert.equal(new Set(FISH.map(fish => fish.id)).size, FISH.length);
   for (const fish of FISH) {
     const zone = getFightProfile(fish.id).preferredZone;
@@ -56,7 +56,7 @@ test('journal range and rig hints identify positive maximum selection weights fo
   }
 });
 
-test('all 20 species have a real encounter witness, and every legal pool agrees with the journal', () => {
+test('all catalog species have a real encounter witness, and every legal pool agrees with the journal', () => {
   // The same terrain and preset planner used by main.js; no invented ranges,
   // distances, or all-water mock. No browser or renderer is needed.
   const world = buildWorld(new Scene(), {});

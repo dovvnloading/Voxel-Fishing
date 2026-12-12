@@ -13,7 +13,7 @@ import { receiptContent } from '../src/ui/receipt.js';
 
 // Exact strings captured from createUI before each extraction: 9ed7386 (WP-1.1)
 // and dc80c48 (WP-1.2), using the relative Vite base configured in vite.config.js.
-// The discovered journal habitat lines were updated for WP-4.2.
+// Intentional changes include habitat notes, shore surveys, mastery and drag.
 const fixtures=JSON.parse(readFileSync(new URL('./fixtures/panel-content.json',import.meta.url),'utf8'));
 
 for(const {name,state,environment,selectedFish,catchResult,expected} of fixtures){
@@ -23,8 +23,8 @@ for(const {name,state,environment,selectedFish,catchResult,expected} of fixtures
   test('gear panel matches the pre-refactor output: '+name,()=>{
     assert.equal(gearContent(state),expected.gear);
   });
-  test('places panel matches the pre-refactor output: '+name,()=>{
-    assert.equal(placesContent(state),expected.places);
+  test('places panel matches the expected output: '+name,()=>{
+    assert.equal(placesContent(state,environment),expected.places);
   });
   test('fieldwork panel matches the pre-refactor output: '+name,()=>{
     assert.equal(fieldworkContent(state,environment),expected.fieldwork);
@@ -38,10 +38,10 @@ for(const {name,state,environment,selectedFish,catchResult,expected} of fixtures
       assert.equal(environmentContent({...environment,period:'dusk'}),expected.environment);
     }
   });
-  test('help panel matches the pre-refactor output: '+name,()=>{
+  test('help panel matches the expected output: '+name,()=>{
     assert.equal(helpContent(),expected.help);
   });
-  test('catch receipt matches the pre-refactor output: '+name,()=>{
+  test('catch receipt matches the expected output: '+name,()=>{
     assert.equal(receiptContent(catchResult),expected.receipt);
   });
 }

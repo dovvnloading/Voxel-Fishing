@@ -6,6 +6,8 @@ import { createPanelLoader } from './ui/panel-loader.js';
 import { receiptContent } from './ui/receipt.js';
 import { focusIfAvailable, tabStops, trapTab } from './ui/focus.js';
 import { readReducedMotionSetting } from './save.js';
+import { DRAGS } from './fight.js';
+import { shoreSurvey, TRAILS } from './shore-trails.js';
 import './style.css';
 
 const logo = `<img class="brand-print" src="${artUrl('desk','stillwater-print')}" alt="Stillwater" draggable="false">`;
@@ -72,13 +74,15 @@ export function createUI(callbacks = {}) {
           <div class="fight-header"><span id="fight-style">Learning the rhythm</span><span id="fight-move">STEADY</span></div>
           <div class="reel-labels"><span>Line retrieved</span><span id="progress-label">0%</span></div>
           <div class="progress-track" role="progressbar" aria-label="Catch progress" aria-valuemin="0" aria-valuemax="100" id="catch-progress"><div class="progress-fill" id="progress-fill"></div></div>
-          <div class="tension-labels"><span>Line tension</span><span id="tension-tip">Easy does it</span></div>
+          <div class="tension-labels tension-caption"><span>Line tension</span><strong id="tension-tip">Easy does it</strong></div>
           <div class="tension-track" role="meter" aria-label="Line tension" aria-valuemin="0" aria-valuemax="100" id="tension-meter"><div class="tension-scale"><div class="tension-needle" id="tension-needle"></div></div></div>
-          <div class="tension-labels"><span>Fish stamina</span><span id="stamina-label">100%</span></div>
+          <div class="tension-labels stamina-caption"><span>Fish stamina</span><span id="stamina-label">100%</span></div>
           <div class="progress-track stamina-track" role="meter" aria-label="Fish stamina remaining" aria-valuemin="0" aria-valuemax="100" id="stamina-meter"><div class="progress-fill" id="stamina-fill"></div></div>
           <div class="fight-footer"><span id="hook-status">Hook secure</span><span id="strain-status">Line stable</span></div>
         </div>
+        <div class="cast-choice drag-choice" id="drag-choice" hidden><span class="cast-choice-label">Drag</span><div class="cast-options" role="group" aria-label="Reel drag">${DRAGS.map((drag,index)=>`<button type="button" aria-pressed="false" data-drag="${drag.id}" aria-keyshortcuts="${index+1}" title="${index+1} · ${drag.description}">${drag.name}</button>`).join('')}</div></div>
         <button class="action-button" id="action-button" aria-label="Cast line">${icon('cast')}<span id="action-label">Cast line</span><span class="key-hint" aria-hidden="true">SPACE</span></button>
+        <button type="button" class="survey-link" data-panel="places" id="survey-link">${icon('pin')}<span id="survey-label">Explore the shores</span>${icon('chevron')}</button>
         <button type="button" class="cancel-cast" id="cancel-cast" data-action="cancel-cast" hidden>Retrieve line · Esc</button>
       </section>
       <section class="catch-card" id="catch-card" aria-label="Your catch"></section>
@@ -91,12 +95,13 @@ export function createUI(callbacks = {}) {
   const $ = (id) => document.getElementById(id);
   const dom = Object.fromEntries(['location-name','location-subtitle','clock','day-period','day-label','period-label','season-label','weather-icon','action-zone','phase-tag','action-heading','action-subtitle','action-button','action-label','reel-panel','cast-planner','rig-choice','rig-hint','target-slip','presentation-panel','presentation-cue','presentation-meter','presentation-needle','presentation-note','bite-window','bite-tip','bite-seconds','bite-meter','bite-fill','fight-style','fight-move','stamina-label','stamina-meter','stamina-fill','hook-status','strain-status','cancel-cast','progress-label','progress-fill','catch-progress','tension-tip','tension-needle','tension-meter','catch-card','journal-count','coin-amount','close-view-button','sound-button','toast-stack','game-dialog'].map(id=>[id,$(id)]));
   const dialog = dom['game-dialog'];
+  const dragChoice=$('drag-choice'),surveyLink=$('survey-link'),surveyLabel=$('survey-label');
   const invoke = (name, ...args) => callbacks[name]?.(...args);
   const modalTitles = {
     journal: ['Field notes','Fish journal','Discover species and revisit your records.'],
     fieldwork: ['Field notes','Fieldwork','Plan your next cast, explore gentle goals, and revisit your catches.'],
     gear: ['Equipment','Tackle box','Spend lake tokens on rod, line and lure upgrades.'],
-    places: ['Lake map','Fishing spots','Find new water as you record more catches.'],
+    places: ['Lake map','Fishing spots','Land a fish at each range to find a signature fish.'],
     environment: ['Conditions','Time & season','Choose the light and season, or let time pass naturally.'],
     settings: ['Preferences','Settings','Adjust sound, rendering and motion.'],
     help: ['Angler’s guide','How to fish','Cast, watch the float, hook and reel.'],
@@ -113,7 +118,7 @@ export function createUI(callbacks = {}) {
     const summaries = [...dialog.querySelectorAll('summary')];
     const activeSummary = summaries.indexOf(active);
     const openDetails = [...dialog.querySelectorAll('details')].map(details => details.open);
-    const activeKey = hadDialogFocus ? Object.entries(active.dataset).find(([key])=>['action','panel','quality','season','time','upgrade','fish','spot','music','musicLevel'].includes(key)) : null;
+    const activeKey = hadDialogFocus ? Object.entries(active.dataset).find(([key])=>['action','panel','quality','season','time','upgrade','fish','spot','shore','music','musicLevel'].includes(key)) : null;
     // Keep the header (especially the close button) mounted while settings or
     // forecasts refresh. Replacing it during a pointer gesture loses the click.
     const content = render ? render(state,environment,selectedFish) : '<p role="status">Loading…</p>';
@@ -148,7 +153,7 @@ export function createUI(callbacks = {}) {
   }
 
   function panelSignature() {
-    return [panel, state.phase, state.coins, state.totalCatches, state.persistenceAvailable, state.spot, state.rig, state.targetFishId, JSON.stringify(environment.castRangesBySpot||{}), environment.castRange, (environment.castRanges||[]).join(','), JSON.stringify(state.gear), JSON.stringify(state.collection), environment.season, environment.period, environment.autoTime, environment.sound, environment.music, environment.musicLevel, environment.quality, environment.reducedMotion].join('|');
+    return [panel, state.phase, state.coins, state.totalCatches, state.persistenceAvailable, state.spot, state.rig, state.rise, state.targetFishId, JSON.stringify(environment.castRangesBySpot||{}), environment.castRange, (environment.castRanges||[]).join(','), JSON.stringify(state.gear), JSON.stringify(state.collection), environment.season, environment.period, environment.autoTime, environment.sound, environment.music, environment.musicLevel, environment.quality, environment.reducedMotion].join('|');
   }
 
   function openPanel(name, opener = document.activeElement) {
@@ -228,7 +233,7 @@ export function createUI(callbacks = {}) {
     }
     if(hintTimer!==null){clearTimeout(hintTimer);timers.delete(hintTimer);hintTimer=null;}
     const config = {
-      idle: {heading:'Ready to cast',sub:'Choose a range or tap the lake to aim.',button:'Cast line',icon:'cast'},
+      idle: {heading:state.rise?'Follow the rise':'Ready to cast',sub:state.rise?TRAILS[state.rise].title:'Choose a range or tap the lake to aim.',button:'Cast line',icon:'cast'},
       casting: {heading:'Casting',sub:'Let the float settle.',button:'Casting…',icon:'cast',disabled:true},
       waiting: {heading:'Watch the float',sub:'Wait for a bite.',button:'Waiting…',icon:'float',disabled:true},
       bite: {heading:'Fish biting!',sub:'Hook it now.',button:'Hook fish',icon:'hook'},
@@ -237,7 +242,7 @@ export function createUI(callbacks = {}) {
       caught: {heading:'Catch recorded',sub:'',button:'Cast line',icon:'cast'},
     }[phase] || {heading:'Ready to cast',sub:'Tap the lake to aim.',button:'Cast line',icon:'cast'};
     dom['action-zone'].className = `action-zone ${phase}`;
-    dom['action-heading'].textContent = config.heading;
+    setText(dom['action-heading'],config.heading);
     dom['action-subtitle'].textContent = config.sub;
     dom['phase-tag'].textContent = config.tag || '';
     dom['phase-tag'].classList.toggle('hidden',!config.tag);
@@ -248,11 +253,17 @@ export function createUI(callbacks = {}) {
     dom['reel-panel'].classList.toggle('active',phase==='reeling');
     dom['bite-window'].hidden = phase!=='bite';
     dom['cast-planner'].hidden = !['idle','escaped'].includes(phase);
+    surveyLink.hidden=dom['cast-planner'].hidden;
+    dragChoice.hidden=phase!=='reeling'||!!state.fight?.tutorial;
+    root.classList.toggle('starter',!state.rigUnlocked);
     dom['presentation-panel'].hidden = phase!=='waiting'||state.activeRig!=='spinner';
     const canCancel = ['casting','waiting','bite','reeling'].includes(phase);
     const cancelFocused = document.activeElement === dom['cancel-cast'];
     dom['cancel-cast'].hidden = !canCancel;
-    setText(dom['cancel-cast'],phase==='reeling'||phase==='bite'?'Let fish go · Esc':'Retrieve line · Esc');
+    const cancelLabel=phase==='reeling'||phase==='bite'?'Let fish go':'Retrieve line';
+    dom['cancel-cast'].innerHTML=cancelLabel+'<span class="key-hint">Esc</span>';
+    dom['cancel-cast'].setAttribute('aria-label',cancelLabel+' · Esc');
+    if (phase==='casting') dom['toast-stack'].replaceChildren();
     if (!canCancel && cancelFocused && phase!=='caught') dom['action-button'].focus({preventScroll:true});
     dom['action-button'].classList.toggle('is-held',phase==='reeling'&&!!state.holding);
     if (phase !== 'caught') {
@@ -282,7 +293,7 @@ export function createUI(callbacks = {}) {
       const lureName = UPGRADES.find(gear => gear.id === 'lure').levels[lureLevel];
       rig.innerHTML = `<button class="rig-preview" data-panel="gear" aria-label="Open tackle box, ${esc(lureName)} lure equipped">${gearArt('lure',lureLevel)}<span>${esc(lureName)} lure</span></button>`;
     }
-    const actionSignature = `${state.phase}|${state.totalCatches || 0}`;
+    const actionSignature = `${state.phase}|${state.totalCatches || 0}|${state.rise||''}`;
     if (lastActionSignature !== actionSignature) {
       lastActionSignature = actionSignature;
       updateAction();
@@ -321,23 +332,36 @@ export function createUI(callbacks = {}) {
     setText(closeButton.querySelector('span'),environment.closeView?'Wide':'Close');
     gameElement.classList.toggle('photo-mode',!!environment.photoMode);
     if (['idle','escaped'].includes(state.phase)) {
+      const survey=shoreSurvey(state,state.spot);
+      const next=survey.complete&&SPOTS.find(item=>!shoreSurvey(state,item.id).complete);
+      const left=next?next.unlock-state.totalCatches:0;
+      const destination=!next?'All shores complete · Lake map':left<=0?'Explore '+next.name:
+        next.name+' · '+left+(left===1?' catch':' catches')+' to go';
+      const message=state.rise?'Signature fish · Return to open water':survey.ready?'Signature fish · Follow the rise':
+        survey.complete?destination:
+        `Shore survey · ${survey.ranges.length} / ${CAST_RANGES.length} ranges`;
+      setText(surveyLabel,message);
+      surveyLink.setAttribute('aria-label',message);
+      surveyLink.dataset.short=state.rise?'Leave trail':survey.ready?'Follow rise':survey.complete?'Lake map':'Map '+survey.ranges.length+'/'+CAST_RANGES.length;
+      surveyLink.classList.toggle('ready',survey.ready);
       for(const button of dom['cast-planner'].querySelectorAll('[data-range]')){
         button.disabled=!(environment.castRanges||[]).includes(button.dataset.range);
         button.setAttribute('aria-pressed',String(environment.castRange===button.dataset.range));
       }
       const target=FISH.find(item=>item.id===state.targetFishId&&state.collection?.[item.id]?.count>0);
-      dom['target-slip'].hidden=!target;
+      dom['target-slip'].hidden=!target||!!state.rise;
       if(target)setText(dom['target-slip'],'Target: '+target.name+' · '+chanceLabel(speciesChance(forecastOptions(state,environment))));
       dom['rig-choice'].hidden=!state.rigUnlocked;
-      dom['rig-hint'].hidden=!state.rigUnlocked;
+      dom['rig-hint'].hidden=false;
       if(state.rigUnlocked){
         for(const button of dom['rig-choice'].querySelectorAll('[data-rig]'))button.setAttribute('aria-pressed',String(state.rig===button.dataset.rig));
-        setText(dom['rig-hint'],getRig(state.rig).description);
-      }
+        setText(dom['rig-hint'],state.rise?'Cast here to meet the signature fish.':getRig(state.rig).description);
+      }else setText(dom['rig-hint'],state.totalCatches?'One more catch unlocks new rigs and reel drag.':'When the float dips, hook the fish.');
     }
     if (state.phase==='casting'||state.phase==='waiting') {
       const cast = {near:'Near cast',mid:'Mid-range cast',far:'Far cast'}[state.castZone];
-      setText(dom['action-subtitle'],[cast,getRig(state.activeRig).name+' rig',state.phase==='casting'?'Let the ripples settle.':state.nibbleCount?'A fish is investigating.':'Watch the float.'].filter(Boolean).join(' · '));
+      setText(dom['action-subtitle'],[cast,getRig(state.activeRig).name+' rig'].filter(Boolean).join(' · '));
+      if(state.phase==='waiting')setText(dom['action-heading'],state.nibbleCount?'A nibble…':'Watch the float');
       if(state.phase==='waiting'&&state.activeRig==='spinner'&&state.presentation){
         const p=state.presentation;
         const cue={ready:'Twitch now',settling:'Let it settle',cooldown:'Give it a moment',used:'Lure worked',late:'Watch the float'}[p.cue]||'Watch the float';
@@ -350,7 +374,7 @@ export function createUI(callbacks = {}) {
         dom['presentation-meter'].setAttribute('aria-valuenow',percent);
         dom['presentation-meter'].setAttribute('aria-valuetext',cue);
         dom['action-button'].disabled=!['settling','ready'].includes(p.cue);
-        setText(dom['action-label'],p.cue==='ready'?'Twitch now':p.cue==='settling'?'Twitch lure':'Waiting for a bite');
+        setText(dom['action-label'],p.cue==='ready'?'Twitch now':p.cue==='settling'?'Twitch lure':'Waiting…');
         dom['action-button'].setAttribute('aria-label',dom['action-label'].textContent);
       }
     }
@@ -362,18 +386,27 @@ export function createUI(callbacks = {}) {
       dom['bite-meter'].setAttribute('aria-valuenow',Math.round(remaining*100));
     }
     if (state.phase === 'reeling') {
-      const progress = Math.round(clamp(state.progress)*100);
+      const progress = Math.floor(clamp(state.progress)*100);
       const tension = Math.round(clamp(state.tension)*100);
       dom['progress-fill'].style.width = `${progress}%`;
-      dom['tension-needle'].style.left = `${tension}%`;
+      dom['tension-needle'].style.left = `${clamp(state.tension)*100}%`;
       setText(dom['progress-label'],`${progress}%`);
       const fight = state.fight;
       if (fight) {
         const stamina = Math.round(clamp(fight.stamina)*100);
         const move = fight.finalSurge ? 'Final surge · '+(fight.attackName||'Run') : {cruise:'Steady',tell:(fight.attackName||'Run')+' incoming',run:fight.attackName||'Running',recover:'Recovering'}[fight.move];
-        const tip = tension>=94?'Release now':tension>76?'Ease off':fight.slackWarning?'Reel in slack':tension>=22?'Safe pull':'Light tension';
-        setText(dom['action-subtitle'],state.message);
-        setText(dom['fight-style'],fight.tutorial?'Learning the rhythm':fight.style);
+        const tip = state.tension>=.94?'Release now':state.tension>.76?'Ease off':fight.slackWarning?'Reel in slack':fight.slipping?'Drag slipping':state.tension>.72?'Rising':state.tension>=.22?'Safe pull':'Light tension';
+        const urgent=state.tension>.76||fight.slackWarning;
+        const active=fight.move==='tell'||fight.move==='run';
+        const advice=urgent?tip:fight.slipping?'Ease off or tighten drag':active?
+          ({dash:'Release to give line',dive:'Ease off the reel',shake:'Keep gentle tension'}[fight.attack]||'Prepare to release'):
+          fight.move==='recover'?'Reel while it rests':state.holding?'Ease off at the red marks':'Hold to take up line';
+        setText(dom['action-subtitle'],advice);
+        for(const button of dragChoice.querySelectorAll('[data-drag]')){
+          const pressed=String(button.dataset.drag===fight.drag);
+          if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+        }
+        setText(dom['fight-style'],fight.tutorial?'Learning the rhythm':state.rise?'Signature fish':fight.style);
         setText(dom['fight-move'],move);
         setText(dom['tension-tip'],tip);
         setText(dom['stamina-label'],stamina+'%');
@@ -386,8 +419,8 @@ export function createUI(callbacks = {}) {
         dom['reel-panel'].dataset.attack = fight.attack||'';
         dom['reel-panel'].classList.toggle('final-surge',!!fight.finalSurge);
         dom['reel-panel'].classList.toggle('tutorial',fight.tutorial);
-        dom['reel-panel'].classList.toggle('danger',tension>=94);
-        dom['tension-tip'].style.color = tension>76||fight.slackWarning?'#edb89c':'var(--paper)';
+        dom['reel-panel'].classList.toggle('danger',state.tension>=.94);
+        dom['tension-tip'].style.color = urgent?'#ffb69c':'var(--paper)';
       }
       dom['catch-progress'].setAttribute('aria-valuenow',progress);
       dom['tension-meter'].setAttribute('aria-valuenow',tension);
@@ -412,6 +445,23 @@ export function createUI(callbacks = {}) {
   function handleClick(event) {
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
+    if (button===surveyLink&&state.rise) {
+      invoke('onLeaveRise');
+      focusIfAvailable(dom['action-button']);
+      return;
+    }
+    if (button.dataset.shore) {
+      if(invoke('onFishShore',...button.dataset.shore.split('/'))){
+        closePanel();
+        focusIfAvailable(dom['action-button']);
+      }
+      return;
+    }
+    if (button.dataset.drag) {
+      invoke('onDrag',button.dataset.drag);
+      if(event.detail>0)focusIfAvailable(dom['action-button']);
+      return;
+    }
     if (button.dataset.range || button.dataset.rig) {
       if(button.dataset.range)invoke('onRange',button.dataset.range);else invoke('onRig',button.dataset.rig);
       if(event.detail>0)dom['action-button'].focus({preventScroll:true});
@@ -420,7 +470,11 @@ export function createUI(callbacks = {}) {
     if (button.dataset.panel) return openPanel(button.dataset.panel, button);
     if (button.dataset.fish) {
       selectedFish = button.dataset.fish;
-      return renderPanel();
+      renderPanel();
+      const detail=dialog.querySelector('.journal-detail');
+      focusIfAvailable(detail?.querySelector('h3'));
+      detail?.scrollIntoView({block:'start'});
+      return;
     }
     if (button.dataset.season) {
       environment.season = button.dataset.season;
@@ -452,11 +506,22 @@ export function createUI(callbacks = {}) {
     }
     if (button.dataset.spot) {
       invoke('onSpot',button.dataset.spot);
-      return closePanel();
+      closePanel();
+      if (['idle','escaped'].includes(state.phase))focusIfAvailable(dom['action-button']);
+      return;
     }
     if (button.dataset.upgrade) return invoke('onUpgrade',button.dataset.upgrade);
     switch (button.dataset.action) {
       case 'close': closePanel(); break;
+      case 'journal-back': {
+        const id=selectedFish;
+        selectedFish=null;
+        renderPanel();
+        const tile=dialog.querySelector('[data-fish="'+CSS.escape(id)+'"]');
+        focusIfAvailable(tile);
+        tile?.scrollIntoView({block:'center'});
+        break;
+      }
       case 'keep': resolveReceipt('onKeep'); break;
       case 'release': resolveReceipt('onRelease'); break;
       case 'cancel-cast': invoke('onCancel'); break;
@@ -473,6 +538,7 @@ export function createUI(callbacks = {}) {
       case 'apply-species-plan': {
         if(invoke('onApplySpeciesPlan')){
           closePanel();
+          focusIfAvailable(dom['action-button']);
           toast('Target conditions set. Ready for your next cast.');
         }else toast('Target conditions are not available right now.');
         break;
@@ -487,6 +553,7 @@ export function createUI(callbacks = {}) {
         if(plan.rig!==current.rig)invoke('onRig',plan.rig);
         if(plan.zone&&plan.zone!==current.zone)invoke('onRange',plan.zone);
         closePanel();
+        focusIfAvailable(dom['action-button']);
         toast('Discovery conditions set. Ready for your next cast.');
         break;
       }
@@ -601,6 +668,7 @@ export function createUI(callbacks = {}) {
   },options);
   dom['action-heading'].setAttribute('aria-live','polite');
   dom['fight-move'].setAttribute('aria-live','polite');
+  dom['action-subtitle'].setAttribute('aria-live','polite');
 
   function delay(fn,ms) {
     const timer = setTimeout(()=>{timers.delete(timer);fn();},ms);
@@ -614,7 +682,7 @@ export function createUI(callbacks = {}) {
     dom['action-subtitle'].textContent=message;
     hintTimer=delay(()=>{
       hintTimer=null;
-      dom['action-subtitle'].textContent=state.phase==='escaped'?'Try another cast.':'Tap the lake to aim.';
+      dom['action-subtitle'].textContent=state.phase==='escaped'?'Try another cast.':state.rise?TRAILS[state.rise].title:'Choose a range or tap the lake to aim.';
     },2600);
   }
   function toast(message) {

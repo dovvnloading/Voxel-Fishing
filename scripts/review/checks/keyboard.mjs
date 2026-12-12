@@ -62,9 +62,11 @@ async function walkPanel(page, name, selectors) {
 }
 
 const orders = {
-  journal: ['.fieldwork-entry','[data-action="track-species"]','[data-fish="reed-minnow"]','[data-fish="bluegill"]'],
+  journal: ['.fieldwork-entry','[data-action="journal-back"]','[data-action="track-species"]','[data-fish="reed-minnow"]','[data-fish="bluegill"]'],
   gear: ['[data-upgrade="rod"]','[data-upgrade="line"]','[data-upgrade="lure"]'],
-  places: ['.fieldwork-entry','[data-spot="willow"]','[data-spot="pines"]','[data-spot="moonfall"]'],
+  places: ['.fieldwork-entry',...['willow','pines','moonfall'].flatMap(spot=>[
+    `[data-spot="${spot}"]`,...['near','mid','far','rise'].map(range=>`[data-shore="${spot}/${range}"]`),
+  ])],
   fieldwork: ['[data-panel="journal"]','[data-panel="places"]','[data-action="apply-species-plan"]','[data-action="clear-species-target"]','.fieldwork-forecast summary','[data-action="apply-fieldwork-plan"]','.dialog-body > details summary'],
   settings: ['[data-action="sound"]','[data-music="docklight"]','[data-music="cutbank-waltz"]','[data-music="porch-radio"]','[data-music="under-blue-ice"]','[data-music="the-narrows"]','[data-music="off"]','[data-music-level="low"]','[data-music-level="standard"]','[data-music-level="full"]','[data-quality="low"]','[data-quality="balanced"]','[data-quality="high"]','[data-action="motion"]','[data-panel="help"]','[data-action="photo"]'],
   environment: ['[data-season="spring"]','[data-season="summer"]','[data-season="autumn"]','[data-season="winter"]','[data-time="dawn"]','[data-time="day"]','[data-time="golden"]','[data-time="night"]','[data-action="auto-time"]'],
@@ -93,10 +95,17 @@ export async function checkKeyboard(page, width, height) {
   await tabTo(page,bluegill);
   await page.keyboard.press('Enter');
   await dialog.locator('[data-action="track-species"]').waitFor({state:'visible'});
-  await focused(bluegill,'journal selection survives content refresh');
+  await focused(dialog.locator('.journal-detail h3'),'selected species detail');
+  await page.keyboard.press('Shift+Tab');
+  await focused(dialog.locator('[data-action="journal-back"]'),'back to collection');
+  await page.keyboard.press('Enter');
+  await focused(bluegill,'returned to the selected fish');
   await page.keyboard.press('Shift+Tab');
   await focused(dialog.locator('[data-fish="reed-minnow"]'),'previous discovered fish');
-  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await focused(bluegill,'next discovered fish');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
   const track = dialog.locator('[data-action="track-species"]');
   await focused(track,'new journal detail action');
   await page.keyboard.press('Enter');

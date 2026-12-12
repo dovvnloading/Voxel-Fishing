@@ -28,6 +28,7 @@ const anatomy=Object.freeze({
   'aurora-trout':'salmonid','lake-whitefish':'salmonid',
   'mirror-carp':'carp','golden-tench':'carp','petal-koi':'carp','ghost-koi':'carp',
   'sunscale-pike':'pike','crystal-sturgeon':'sturgeon','heart-of-the-lake':'sturgeon','moon-jellyfin':'jelly',
+  'willow-rudd':'panfish','sailfin-grayling':'salmonid','moonveil-catfish':'sturgeon',
 });
 export const swimStyle=id=>styles[anatomy[id]]??styles.carp;
 

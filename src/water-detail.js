@@ -72,7 +72,8 @@ function replaceOnce(source,anchor,replacement){
 export function detailWaterShader(source){
   source=replaceOnce(source,'uniform float alpha;',`uniform float alpha; uniform float uDaylight; uniform sampler2D bankDepth; uniform vec4 lakeBounds;
     uniform vec4 waveCenters[${WAVE_SLOTS}]; uniform vec4 waveAxes[${WAVE_SLOTS}];
-    uniform sampler2D lakeBed; uniform vec4 uWaterSeason;`);
+    uniform sampler2D lakeBed; uniform vec4 uWaterSeason;
+    uniform vec4 fishContact;`);
   source=replaceOnce(source,'float rf0 = 0.02;','float rf0 = 0.027;');
   source=replaceOnce(source,'100.0, 2.0, 0.5','118.0, 0.24, 0.5');
   // Match the visible crest before evaluating reflection, light and Fresnel.
@@ -100,6 +101,16 @@ export function detailWaterShader(source){
     '  }',
     '}',
     'float windLoad=uWaterSeason.x*mix(.66,1.,smoothstep(.25,8.,shore));',
+    // Resolve small corrugations only at the waterline. Sample the same
+    // wind field on two scales to break up long, regular bands.
+    'float closeView=1.-smoothstep(4.,14.,length(eye-worldPosition.xyz));',
+    'vec2 wind=vec2(0.);',
+    'if(closeView>.001){',
+    '  vec2 st=worldPosition.xz;',
+    '  vec2 chop=texture2D(normalSampler,st*.13+vec2(time*.034,time*.013)).rg-.5;',
+    '  wind=chop+0.58*(texture2D(normalSampler,st.yx*.31+chop*.14-vec2(time*.054,time*.021)).gr-.5);',
+    '  noise.xy+=wind*closeView*.62;',
+    '}',
     'vec3 surfaceNormal = normalize(noise.xzy*vec3(1.5*windLoad,1.,1.5*windLoad)+vec3(clamp(response.x,-.18,.18)*localFade,0.,clamp(response.y,-.18,.18)*localFade));'
   ].join('\n'));
   source=replaceOnce(source,'vec3 scatter =',[
@@ -130,7 +141,22 @@ export function detailWaterShader(source){
     'float windBand=.5+.5*sin(p.x*.32+p.y*.17+time*.72);',
     'vec3 sheen=mix(waterColor,sunColor,.22);',
     'vec3 outgoingLight=albedo*(1.+(.012+windBand*.022)*nearDetail*uDaylight)',
-    '  +sheen*(caustic*.075*uDaylight+crest*.043*(.26+.74*uDaylight))*nearDetail;'
+    '  +sheen*(caustic*.075*uDaylight+crest*.043*(.26+.74*uDaylight))*nearDetail;',
+    'if(closeView>.001){',
+    '  float facet=dot(wind,vec2(-.64,.77));',
+    '  float spark=smoothstep(.062,.103,facet);',
+    '  float rim=smoothstep(.012,.065,length(response))*(.5+clamp(facet*7.,-.45,.45));',
+    '  vec3 skyLight=mix(vec3(.16,.40,.59),vec3(.79,.94,.87),uDaylight);',
+    '  vec3 glimmer=skyLight*(.007+.056*spark+.085*rim+.010*smoothstep(-.04,.07,facet));',
+    '  float shade=0.;',
+    '  if(fishContact.z>.001){',
+    '    vec2 offset=(p-fishContact.xy)/fishContact.z;',
+    '    vec2 axis=vec2(cos(fishContact.w),-sin(fishContact.w));',
+    '    vec2 local=vec2(dot(offset,axis)*1.9,dot(offset,vec2(-axis.y,axis.x))*4.2)+wind;',
+    '    shade=.68*(1.-smoothstep(.38,1.34,length(local)));',
+    '  }',
+    '  outgoingLight=(outgoingLight+glimmer*closeView)*(1.-shade*closeView);',
+    '}'
   ].join('\n'));
 }
 

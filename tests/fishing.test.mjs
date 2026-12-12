@@ -142,7 +142,7 @@ test('season, location and time filter catches without empty fishing windows', (
   }
   assert.ok(!availableFish({ season: 'summer', period: 'day', spot: 'willow' }).some(fish => fish.id === 'aurora-trout'));
   assert.ok(availableFish({ season: 'winter', period: 'night', spot: 'pines' }).some(fish => fish.id === 'aurora-trout'));
-  assert.equal(FISH.length, 20);
+  assert.equal(FISH.length, 23);
 });
 
 test('habitat notes summarize the species rules in human-readable language', () => {
