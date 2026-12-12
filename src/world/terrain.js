@@ -65,6 +65,10 @@ export function buildTerrain(group,box,surfaces,initialSeason,waterline,breeze) 
     return Math.max(.10,Math.round((h+eroded)/.25)*.25);
   }
 
+  // Keep both passes of scattered rock out of the authored beds. Even a
+  // low stone here can cut a moving reed in half when seen from the pier.
+  const reserved=(x,z)=>Math.abs(x+5.04)<2.1&&Math.abs(z-13.7)<3||
+    x>-2.7&&x<2.85&&Math.abs(z-7.51)<3.2;
   const land = [];
   for (let x = -124; x <= 124; x += CELL) {
     for (let z = -112; z <= 74; z += CELL) {
@@ -78,6 +82,7 @@ export function buildTerrain(group,box,surfaces,initialSeason,waterline,breeze) 
         for (let k = 0; k < 2; k++) {
           const ox = x + (rand(x, z, k + 10) - .5) * 4;
           const oz = z + (rand(x, z, k + 18) - .5) * 4;
+          if(reserved(ox,oz))continue;
           const size = 0.6 + rand(x, z, k + 22) * 1.6;
           box(k ? 'stoneDark' : 'stone', ox, size * .34 - .1, oz, size, size * .8, size * .85, .85 + n * .25, n * .3);
         }
@@ -107,6 +112,7 @@ export function buildTerrain(group,box,surfaces,initialSeason,waterline,breeze) 
       const offset=ledge?.55+i*.22:.38;
       const px=x+dx/drop*offset+(rand(x+i,z,423)-.5)*.78;
       const pz=z+dz/drop*offset+(rand(x+i,z,424)-.5)*.78;
+      if(reserved(px,pz))continue;
       const base=h+.30-(ledge?i*.24+.23:.14);
       box(i%3?'stone':'stoneDark',px,base,pz,width*(1.1+outcrop*.8),width*(.32+outcrop*.27),width,
         .90+rand(x+i,z,426)*.32,rand(x,z+i,425)*2.2);

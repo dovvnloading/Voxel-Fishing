@@ -444,11 +444,11 @@
     },
     {
       "key": "Landscape / grass",
-      "count": 1565,
-      "triangles": 18780,
+      "count": 1341,
+      "triangles": 16092,
       "bounds": [
         -80.5978012084961,
-        -0.04620913416147232,
+        -0.03435148298740387,
         -96.1607894897461,
         43.360687255859375,
         9.646408081054688,
@@ -457,11 +457,11 @@
     },
     {
       "key": "Landscape / grassLight",
-      "count": 2320,
-      "triangles": 27840,
+      "count": 1948,
+      "triangles": 23376,
       "bounds": [
         -80.95027160644531,
-        0.17595230042934418,
+        0.3122020959854126,
         -96.49422454833984,
         44.03691864013672,
         10.053187370300293,
@@ -470,21 +470,21 @@
     },
     {
       "key": "Landscape / moss",
-      "count": 1425,
-      "triangles": 17100,
+      "count": 1131,
+      "triangles": 13572,
       "bounds": [
         -81.88829040527344,
-        0.22915859520435333,
+        0.36474525928497314,
         -99.1025390625,
         43.74147415161133,
         8.811271667480469,
-        15.61909294128418
+        15.116576194763184
       ]
     },
     {
       "key": "Landscape / stone",
-      "count": 773,
-      "triangles": 15460,
+      "count": 726,
+      "triangles": 14520,
       "bounds": [
         -83.40621185302734,
         -3.4165501594543457,
@@ -496,8 +496,8 @@
     },
     {
       "key": "Landscape / stoneDark",
-      "count": 3282,
-      "triangles": 65640,
+      "count": 3271,
+      "triangles": 65420,
       "bounds": [
         -106.41592407226562,
         -3.6348764896392822,
@@ -509,11 +509,11 @@
     },
     {
       "key": "Landscape / snow",
-      "count": 3815,
-      "triangles": 45780,
+      "count": 3773,
+      "triangles": 45276,
       "bounds": [
         -95.15629577636719,
-        0.3231585919857025,
+        0.4587452709674835,
         -97.36414337158203,
         52.69475173950195,
         25.561559677124023,
@@ -526,7 +526,7 @@
       "triangles": 10548,
       "bounds": [
         -98.95329284667969,
-        0.27082252502441406,
+        0.3860001564025879,
         -94.32772827148438,
         99.31041717529297,
         23.75,
@@ -639,8 +639,8 @@
     },
     {
       "key": "Landscape / flower",
-      "count": 598,
-      "triangles": 7176,
+      "count": 517,
+      "triangles": 6204,
       "bounds": [
         -54.714725494384766,
         -0.03530920669436455,
@@ -669,7 +669,7 @@
       "triangles": 4128,
       "bounds": [
         -80.92425537109375,
-        -0.10587005317211151,
+        -0.10568593442440033,
         -91.9598159790039,
         82.67306518554688,
         3.907492160797119,
@@ -747,7 +747,7 @@
       "triangles": 100392,
       "bounds": [
         -83.04362487792969,
-        5.253927707672119,
+        5.351260185241699,
         -95.79167175292969,
         -10.172334671020508,
         15.77682876586914,
@@ -764,20 +764,20 @@
         -97.1975326538086,
         53.18260955810547,
         26.06999969482422,
-        4.612926959991455
+        3.9480032920837402
       ]
     },
     {
       "key": "Landscape / foxglove",
-      "count": 852,
-      "triangles": 10224,
+      "count": 717,
+      "triangles": 8604,
       "bounds": [
         -54.935546875,
-        0.4261040687561035,
+        1.1960957050323486,
         -61.15324401855469,
         42.54768753051758,
         6.026573181152344,
-        14.663758277893066
+        14.503395080566406
       ]
     },
     {
@@ -1415,8 +1415,8 @@
   ],
   "spots": {
     "summer/willow": {
-      "triangles": 886676,
-      "worldTriangles": 911264,
+      "triangles": 872244,
+      "worldTriangles": 896832,
       "willowTotal": 1800,
       "willowVisible": 1800,
       "pinehavenTotal": 576,
@@ -1523,8 +1523,8 @@
       ]
     },
     "summer/pines": {
-      "triangles": 854980,
-      "worldTriangles": 914176,
+      "triangles": 840548,
+      "worldTriangles": 899744,
       "willowTotal": 1800,
       "willowVisible": 120,
       "pinehavenTotal": 576,
@@ -1627,8 +1627,8 @@
       ]
     },
     "summer/moonfall": {
-      "triangles": 835644,
-      "worldTriangles": 914988,
+      "triangles": 821212,
+      "worldTriangles": 900556,
       "willowTotal": 1800,
       "willowVisible": 120,
       "pinehavenTotal": 576,
@@ -1727,8 +1727,8 @@
       ]
     },
     "winter/willow": {
-      "triangles": 901246,
-      "worldTriangles": 918298,
+      "triangles": 896054,
+      "worldTriangles": 913106,
       "willowTotal": 792,
       "willowVisible": 792,
       "pinehavenTotal": 576,
@@ -1824,8 +1824,8 @@
       ]
     },
     "winter/pines": {
-      "triangles": 871398,
-      "worldTriangles": 921210,
+      "triangles": 866206,
+      "worldTriangles": 916018,
       "willowTotal": 792,
       "willowVisible": 120,
       "pinehavenTotal": 576,
@@ -1917,8 +1917,8 @@
       ]
     },
     "winter/moonfall": {
-      "triangles": 867782,
-      "worldTriangles": 922022,
+      "triangles": 862590,
+      "worldTriangles": 916830,
       "willowTotal": 792,
       "willowVisible": 120,
       "pinehavenTotal": 576,

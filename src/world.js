@@ -12,7 +12,7 @@ import { createShoreDetail } from './shore-detail.js';
 import { addLoons } from './world/loons.js';
 import { dressAngler } from './world/angler.js';
 import { buildDocks } from './world/docks.js';
-import { buildLakeside, createLampHalos } from './world/lakeside.js';
+import { buildLakeside, createLampHalos, stoneVertex } from './world/lakeside.js';
 import { buildCabin } from './world/cabin.js';
 import { createStructureProps, buildPierProps, buildBoat } from './world/props.js';
 import { rand, buildTerrain, buildRockPoint } from './world/terrain.js';
@@ -145,8 +145,7 @@ export function buildWorld(scene,surfaces,ridgeData,initialSeason='summer') {
   const vertices=rockGeo.attributes.position;
   for(let i=0;i<vertices.count;i++){
     const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
-    const chip=rand(Math.round(x*20),Math.round(z*20),1)-.5;
-    vertices.setXYZ(i,x*(1+chip*.23)+y*.13,y+chip*.14+z*.22,z*(1+chip*.22));
+    vertices.setXYZ(i,...stoneVertex(x,y,z));
   }
   rockGeo.computeVertexNormals();
   for(const key of ['leaf','leafLight','far_leaf','far_leafLight']){

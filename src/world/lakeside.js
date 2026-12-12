@@ -3,6 +3,13 @@ import { anchored, PAD } from './motion.js';
 import { rand } from './terrain.js';
 import { tagShadowBoxes } from './shadow-casters.js';
 
+// The root and the mesh use the same five-sided stone surface. The cap
+// centre moves with the chipped profile before instance scale and yaw.
+export function stoneVertex(x,y,z){
+  const chip=rand(Math.round(x*20),Math.round(z*20),1)-.5;
+  return [x*(1+chip*.23)+y*.13,y+chip*.14+z*.22,z*(1+chip*.22)];
+}
+
 // Each tier has a shaded collar, a drooping skirt and broken outer
 // shoots. Tip coordinates stay local to the trunk even on a tilted limb.
 export function growSpruce(emit,x,y,z,h,seed){
@@ -94,15 +101,16 @@ export function buildLakeside(emit,groundHeight) {
     branch(canopy,end,tip,.096);
     foliage(canopy,...tip,1.02,i+22);
   }
-  for(const site of [[-30,-7,8.5],[-40,-4,10],[-57,-28,11],[-56,-20,8],
+  // Leave the full sweep of each crown outside the gables and porch.
+  for(const site of [[-52,-29,11],[-45,-3,8.4],[-57,-28,11],[-56,-20,8],
     [-61,-18,8],[-66,-30,13],[-72,-58,8.4],[-67,-67,12],[-53,-74,10],[-40,-81,8],
     [-59,-69,7],[-22,-85,10],[-75,-41,15],[-74,-51,7],[-61,-68,9],[-55,-76,7],
-    [-45,-81,10],[-26,-86,10],[-16,-89,7],[-80,-45,11],[-26,-92,11],[-37,-10,10]])if(groundHeight(...site)>0)aspen(...site);
+    [-45,-81,10],[-26,-86,10],[-16,-89,7],[-80,-45,11],[-26,-92,11],[-42.6,-12.5,10]])if(groundHeight(...site)>0)aspen(...site);
 
   // Two older trees on the stone island, then groups at different
   // elevations along the far bank. Leave a notch across the sunset.
   const firSites=[
-    [-31.8,-54.7,12.57],[-26.7,-58.1,15.73],[-42,0,16],[-39,-7,14],
+    [-31.8,-54.7,12.57],[-26.7,-58.1,15.73],[-44.5,.2,13],[-46,-6.5,13.25],
     [-50,-24,15],[-54,-29,12],[-58,-35,19],[-64,-14,15],[45,-46,12],[49,-46,14],
     [-75,-55,18],[-71,-62,14],[-64,-73,21],[-56,-81,14],[-47,-80,15],[-42,-89,16],
     [-29,-87,11],[-20,-90,15],[-15,-94,13],[-81,-43,14],[-74,-69,22],
@@ -166,13 +174,36 @@ export function buildLakeside(emit,groundHeight) {
       }
     }
   }
+  // These are the two banks nearest the camera. Use exposed keystones
+  // instead of piling loose blocks, moss plates and snow over each other.
+  // The stone shader already handles winter snow and the wet band.
+  const [cx,cy]=stoneVertex(0,.5,0);
+  for(const [x,z,top,width,yaw,bloom] of [
+    [-5.31,13.59,1.14,1.14,.25,.55],[-4.45,14.32,1.03,1.16,-.24,.39],
+    [-5.58,14.64,.87,1.31,1.2],[-4.12,13.19,.74,1.12,2.73],
+    [-6.17,14.04,.55,.81,1.12],[-5.02,15.26,.57,1.34,.63],
+    [-4.81,12.87,.53,.82,1.54],[-3.79,14.03,.44,.97,-.85],
+    [.24,8.25,1.12,1.12,.36,.45],[.64,6.95,1.24,1.19,.71,.58],
+    [1.49,7.96,1.03,1.63,1.96],[1.56,6.46,.7,1.28,-.73],
+    [.19,7.56,.68,.81,1.01],[.87,8.95,.65,1.25,2.45],
+    [2.14,7.27,.57,1.23,-.61],[.36,6.02,.54,1.18,1.47]
+  ]){
+    const height=top+.47;
+    box(bloom?'stone':'stoneDark',x,top-cy*height,z,width,height,width*.91,1.71,yaw);
+    if(bloom)grass(x+cx*width*Math.cos(yaw),top-.021,z-cx*width*Math.sin(yaw),bloom,x,true);
+  }
+
   // Dark wet flanks below a broken, sun-catching cap of lichen.
-  for(const [x,z,r,n,outcrop] of [[1.23,7.53,1.28,17],[-4.92,14.05,1.49,19],[-27,2,4.6,27],
+  for(const [x,z,r,n,outcrop] of [[-27,2,4.6,27],
     [-21,9.9,3.32,19],[-15.9,13,1.92,10],[-29,-56,6.86,31,true],[-51,-26,5.2,16],[41,-41,3.9,11]]){
     // Pale outcrops break through the turf on the little spruce island.
     for(let i=0;i<n;i++){
       const a=i*2.4,l=Math.sqrt(i/n)*r,bx=x+l*Math.cos(a),bz=z+l*Math.sin(a);
       const w=(.72+rand(i,z)*.82)*Math.min(1.74,r*.55);
+      // Reserve the full width of the cottage porch and the descending steps.
+      const spread=.93*w;
+      if(bx-spread<-26.8&&bx+spread>-39.3&&Math.abs(bz+1)<4.24+spread)continue;
+      if(bx-spread<-24.72&&bx+spread>-27.4&&Math.abs(bz+1)<1.17+spread)continue;
       const top=Math.max(.07,groundHeight(bx,bz))+w*(.17+.34*rand(x,i,222));
       box(i%4?'stone':'stoneDark',bx,top-w*.61,bz,w*1.29,w*1.3,w,(outcrop?3.1:.96)+rand(i,x,36)*1.31,a);
       if(i%4!==0){
@@ -183,8 +214,7 @@ export function buildLakeside(emit,groundHeight) {
       }
     }
   }
-  for(const [x,z,h] of [[-.15,8.24,.38],[.65,6.81,.56],[-5.15,13.2,.57],
-      [-4.59,14.46,.42],[-27.4,3.61,.68],[-26.6,3.22,.51],[-27.2,5.21,.47]]){
+  for(const [x,z,h] of [[-26.86,4.55,.58],[-25.4,3.22,.51],[-27.2,5.21,.47]]){
     grass(x,Math.max(.06,groundHeight(x,z))+.08,z,h,x,true);
   }
   for(let i=0;i<24;i++){
@@ -192,9 +222,10 @@ export function buildLakeside(emit,groundHeight) {
     const y=groundHeight(x,z);
     if(y>0)grass(x,y+.26,z,.61+rand(i,53)*.41,i,true);
   }
-  for(const [x,z,h] of [[-.58,8.61,1.66],[-.54,8.89,1.12],[.62,5.97,2.15],[-4.62,12.42,1.32],
-    [-5.51,13.47,1.82],[-13.1,11.4,1.6],[-15.1,10.7,1.36],[-26,4.85,1.76]]){
-    grass(x,.068,z,h*.8,x);
+  for(const [x,z,h] of [[-1.25,7.60,1.66],[-.96,9.44,1.12],[-1.45,6.34,2.15],[-4.59,11.4,1.32],
+    [-5.4,11.15,1.82],[-13.1,11.4,1.6],[-15.1,10.7,1.36],[-26,4.85,1.76]]){
+    // Keep the blades within the water pocket even at full bend.
+    grass(x,.068,z,Math.min(.87,h*.8),x);
     for(let i=0;i<4;i++){
       const a=i*2.4,px=x+Math.sin(a)*.36,pz=z+Math.cos(a)*.387;
       const y=h*(.76+rand(i,x)*.49);

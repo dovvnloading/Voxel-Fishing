@@ -4,7 +4,7 @@ import { Group, PerspectiveCamera, Vector3 } from 'three';
 import { SCENE_SPOTS } from '../src/composition.js';
 import { buildTerrain } from '../src/world/terrain.js';
 import { pools, loonPose, addLoons } from '../src/world/loons.js';
-import { growSpruce } from '../src/world/lakeside.js';
+import { growSpruce, buildLakeside, stoneVertex } from '../src/world/lakeside.js';
 import { buildTimberline } from '../src/landscape.js';
 import { dressAngler } from '../src/world/angler.js';
 import { createLakeFinish } from '../src/finish.js';
@@ -67,6 +67,45 @@ test('motion freeze holds the swimming pose and wake while daylight and seasons 
   assert.ok(group.children.every(node=>node.visible));
   assert.ok(!bird.position.equals(position));
   assert.ok(buffer.version>version);
+});
+
+test('tree crowns clear the cabin through a gust and dock flowers sit on exposed stone',()=>{
+  const stones=[];
+  function recordStone(kind,x,y,z,w,h,d){
+    if((kind==='stone'||kind==='stoneDark')&&x>-9&&x<5&&z>3&&z<17)
+      stones.push({x,z,radius:.67*Math.max(w,d)});
+  }
+  const {groundHeight}=buildTerrain(new Group(),recordStone,{},'summer');
+  const flowers=new Set(),caps=[],reeds=new Set();
+  let trees=0;
+  buildLakeside((kind,x,y,z,w,h,d,tint,yaw,tilt,post,tip,root)=>{
+    if(root?.[3]>0){
+      // Bound the rotated branch and reserve extra space for peak wind.
+      const reach=.5*Math.hypot(w+h*Math.abs(Math.sin(tilt||0)),d)+.97;
+      const near=Math.abs(z+1)<6.3+reach&&Math.abs(x+34)<5.46+reach;
+      assert.ok(!near||y-h*.5>10.75||y+h*.5<2.75,kind+' at '+[x,y,z]);
+      trees++;
+    }
+    if(x< -6.8||x>3||z<4||z>16)return;
+    recordStone(kind,x,y,z,w,h,d);
+    if(kind==='stone'){
+      const [ox,oy]=stoneVertex(0,.5,0);
+      caps.push([x+w*ox*Math.cos(yaw),y+h*oy,z-w*ox*Math.sin(yaw)]);
+    }
+    if(kind==='foxglove'&&root)flowers.add(root);
+    if(kind==='reed'&&root)reeds.add(root);
+    assert.notEqual(kind,'moss','no floating plates on the sloping dock stones');
+  },groundHeight);
+  assert.ok(trees>0&&flowers.size>0&&reeds.size>0);
+  for(const [x,y,z] of flowers){
+    assert.ok(caps.some(([a,b,c])=>Math.hypot(x-a,z-c)<.001&&b-y>0&&b-y<.03));
+  }
+  for(const [x,,z] of reeds){
+    assert.ok(groundHeight(x,z)<0,'reed root in open water');
+    for(const stone of stones){
+      assert.ok(Math.hypot(x-stone.x,z-stone.z)>stone.radius+.84,'clearance around the waving reed bed');
+    }
+  }
 });
 
 test('spruce tiers taper, carry snow on the branches and expose only their outer tips',()=>{
