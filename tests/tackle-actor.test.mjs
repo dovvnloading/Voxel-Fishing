@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, Vector3 } from 'three';
 import { createTackleActor } from '../src/tackle-actor.js';
-import { buildFishGeometry } from '../src/catch-fish.js';
+import { buildCatchModel } from '../src/fish-model.js';
 
 test('tackle uses one reusable leader with exact endpoints and exclusive rig hardware',()=>{
   const scene=new Scene(),actor=createTackleActor(scene);
@@ -30,13 +30,22 @@ test('tackle uses one reusable leader with exact endpoints and exclusive rig har
   assert.equal(leader.visible,false);assert.equal(lure.visible,false);
 });
 
-test('fish volume carries its own silhouette-derived snout anchor',()=>{
-  const rows=['000000','001110','011110','000110'];
-  const g=buildFishGeometry(rows.join('').split('').map(Number),6,4);
+test('the hook sits on the upper lip even when barbels project beyond the snout',()=>{
+  const {geometry,texture}=buildCatchModel('moonveil-catfish');
   try{
-    const p=g.userData.mouth;
-    assert.ok(Math.abs(p.x+1/3)<1e-10);
-    assert.ok(Math.abs(p.y+1/36)<1e-10);
-    assert.equal(p.z,0);
-  }finally{g.dispose();}
+    geometry.computeBoundingBox();
+    const lip=geometry.userData.mouth;
+    assert.ok(geometry.boundingBox.min.x<lip.x-.004);
+    assert.ok(lip.x<-.49&&lip.y<0);
+    assert.equal(lip.z,0);
+  }finally{geometry.dispose();texture.dispose();}
+});
+
+test('the sturgeon hook attaches below the projecting snout on the rigid skull',()=>{
+  const {geometry,texture}=buildCatchModel('crystal-sturgeon');
+  const {x,y,z}=geometry.userData.mouth;
+  assert.ok(x>-.44&&x<-.36);
+  assert.ok(y<-.02);
+  assert.equal(z,0);
+  geometry.dispose();texture.dispose();
 });

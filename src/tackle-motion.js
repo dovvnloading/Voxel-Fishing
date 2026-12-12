@@ -32,20 +32,6 @@ const anatomy=Object.freeze({
 });
 export const swimStyle=id=>styles[anatomy[id]]??styles.carp;
 
-/** Locate the illustrated snout in normalized model coordinates. The plate
- * silhouettes face left. Average the front two occupied columns, not the
- * image center, which varies significantly between paintings. */
-export function mouthFromMask(mask,width,height){
-  let first=width;
-  for(let y=0;y<height;y++)for(let x=0;x<first;x++)
-    if(mask[y*width+x])first=x;
-  if(first===width)return {x:-.48,y:0,z:0};
-  let sum=0,count=0;
-  for(let y=0;y<height;y++)for(let x=first;x<=Math.min(width-1,first+1);x++)
-    if(mask[y*width+x]){sum+=y+.5;count++;}
-  return {x:first/width-.5,y:(height*.5-sum/count)/width,z:0};
-}
-
 const rigLeaders=Object.freeze({
   float:Object.freeze({length:.38,settle:.85}),
   spinner:Object.freeze({length:.32,settle:.50}),

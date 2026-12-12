@@ -79,7 +79,10 @@ export function createLakeFinish(composer,camera,quality) {
         float d=depth(vUv);
         if(quality>.1 && d<134.){
           float reach=clamp(d*.025,.12,2.);
-          vec2 tap=texel*clamp(.165/(d*texel.y),2.4,12.);
+          // At landing distance a 12-pixel depth tap imprints a second
+          // silhouette of every fin on the water. Keep contact local.
+          float radius=mix(2.,12.,smoothstep(4.,10.,d));
+          vec2 tap=texel*min(radius,max(2.4,.165/(d*texel.y)));
           float occlusion=recess(tap*vec2(1.,.18),d,reach)
             +recess(tap*vec2(.23,-1.),d,reach)
             +recess(tap*vec2(.36,.47),d,reach*.6)

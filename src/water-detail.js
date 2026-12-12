@@ -323,6 +323,12 @@ export function detailWaterShader(source){
     float sideOffset=dot(offsetToFloat,vec2(-alongView.y,alongView.x));
     float footprint=length(vec2(sideOffset,depthOffset*.55));
     float cover=floatContact.z*(1.-smoothstep(.29,1.29,footprint));
+    // Break the sun track near the animal so a bright glint cannot
+    // erase the edge of the tail. Preserve the track outside its wake.
+    if(fishContact.z>.001){
+      float nearFish=1.-smoothstep(.43,1.16,length(p-fishContact.xy)/fishContact.z);
+      gold/=1.+nearFish*gold*8.;
+    }
     gold*=1.-cover;
     water=mix(water,body*.62,cover*.86);
     water+=glitter*(gold*low*(.36+uDaylight*3.34)+fleck*fleck*.009*(.28+sunward)*uDaylight)
@@ -363,7 +369,9 @@ export function detailWaterShader(source){
         r.y-=smoothstep(.18,.54,local.x)*shake;
         vec2 contour=vec2(max(0.,abs(r.x+.027)-.314),r.y);
         float radius=length(contour);
-        shade=fade*.75*(1.-smoothstep(.07,.261,radius));
+        // The flank casts a wider shadow than the tail stalk.
+        float girth=1.-smoothstep(.03,.54,abs(r.x+.12));
+        shade=fade*(.33+.36*girth)*(1.-smoothstep(.02,.113+.128*girth,radius));
         float spread=radius+.026*sin(r.x*21.+r.y*6.-rollTime*1.3);
         float lobe=sin(spread*34.-rollTime*3.7+.59*sin(r.x*10.+r.y*9.));
         float arc=pow(.5+.5*lobe,9.)*exp(-3.2*radius);

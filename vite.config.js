@@ -19,6 +19,7 @@ export default defineConfig(({ command }) => ({
           groups: [
             // The wind field and wildlife share geometry and run from the first frame.
             { name: 'lake-life', test: /[\\/]src[\\/]world[\\/](?:motion|loons|voxel-parts)\.js$/, priority: 1 },
+            { name: 'fish-model', test: /[\\/]src[\\/]fish-(?:model|skin)\.js$/, priority: 1 },
             { name: 'three-core', test: /[\\/]node_modules[\\/]three[\\/](?:build|src)[\\/]/, priority: 2 },
             { name: 'three-addons', test: /[\\/]node_modules[\\/]three[\\/](?:examples[\\/]jsm|addons)[\\/]/, priority: 1 },
           ],

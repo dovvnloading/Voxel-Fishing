@@ -2,22 +2,45 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene, Vector3 } from 'three';
-import { buildFishGeometry, createCatchFish, surfaceTurnPose, connectedSilhouette } from '../src/catch-fish.js';
+import { createHash } from 'node:crypto';
+import { createCatchFish, surfaceTurnPose } from '../src/catch-fish.js';
+import { buildCatchModel } from '../src/fish-model.js';
+import { profiles } from '../src/fish-skin.js';
+import { FISH } from '../src/fishing.js';
 import { swimStyle } from '../src/tackle-motion.js';
 import { fishModelScale } from '../src/water-detail.js';
 
-test('a fine connected barbel survives while detached flecks and false row seams are discarded',()=>{
-  const rows=['000001','111000','211001','200000','200100'];
-  const rgba=Uint8Array.from(rows.join('').split('').flatMap(v=>[0,0,0,[0,255,60][v]]));
-  const mask=threshold=>Array.from(connectedSilhouette(rgba,6,rows.length,threshold)).join('');
-  assert.equal(mask(42),['000000','111000','111000','100000','100000'].join(''));
-  assert.equal(mask(110),['000000','111000','011000','000000','000000'].join(''));
-  assert.ok(connectedSilhouette(new Uint8Array(24),3,2).every(v=>!v));
+test('each species has a solid trunk, hinged fins, gills, jaw and distinct opaque skin',()=>{
+  assert.deepEqual(Object.keys(profiles).sort(),FISH.map(f=>f.id).sort());
+  const skins=new Set();
+  for(const {id} of FISH){
+    const {geometry,texture}=buildCatchModel(id);
+    const {position,uv,joint,normal}=geometry.attributes;
+    assert.ok(texture.isDataTexture);
+    assert.ok(texture.image.data.every((byte,i)=>i%4!==3||byte===255));
+    skins.add(createHash('sha256').update(texture.image.data).digest('hex'));
+    const fins=new Set(),gills=new Set(),jaw=new Set(),radii=new Set();
+    let sail=false;
+    for(let i=0;i<position.count;i++){
+      assert.ok(Math.abs(new Vector3().fromBufferAttribute(normal,i).length()-1)<1e-5,id);
+      if(joint.getX(i))fins.add(Math.sign(joint.getX(i)));
+      if(joint.getZ(i))gills.add(Math.sign(joint.getZ(i)));
+      if(joint.getY(i)<0)sail=true;else jaw.add(joint.getY(i));
+      if(uv.getX(i)>0&&Math.abs(position.getX(i)+.13)<1e-5)
+        radii.add(Math.round(1000*position.getZ(i)));
+    }
+    assert.ok(radii.size>6,id+' has a curved cross-section');
+    assert.deepEqual(fins,new Set([-1,1]),id);
+    assert.deepEqual(gills,new Set([-1,1]),id);
+    assert.deepEqual(jaw,new Set([0,1]),id);
+    assert.equal(sail,id==='sailfin-grayling',id);
+    geometry.dispose();texture.dispose();
+  }
+  assert.equal(skins.size,FISH.length);
 });
 
-test('forked fins have a closed, outward-facing surface at diagonal contacts', () => {
-  const rows = ['000001', '011010', '111100', '011010', '000001'];
-  const geometry = buildFishGeometry(rows.join('').split('').map(Number), rows[0].length, rows.length);
+test('the body, barbels and both faces of the fin webs are closed and outward-facing', () => {
+  const {geometry,texture}=buildCatchModel('moonveil-catfish');
   const {position,normal} = geometry.attributes;
   const indices = geometry.index.array;
   const edges = new Map();
@@ -41,7 +64,7 @@ test('forked fins have a closed, outward-facing surface at diagonal contacts', (
   for (let i = 0; i < normal.count; i++) {
     assert.ok(Math.abs(new Vector3().fromBufferAttribute(normal,i).length() - 1) < 1e-5);
   }
-  geometry.dispose();
+  geometry.dispose();texture.dispose();
 });
 
 const surfaceStyles=[
@@ -112,11 +135,12 @@ test('each existing swim style has a measurably different surface trajectory',()
 
 test('surface actor uses measured length and clears fade material for ordinary swimming',async()=>{
   const scene=new Scene(),fish=createCatchFish(scene);
-  // Node has no plate image loader; the catch actor's existing fallback
-  // still exercises the real transform and material path.
   await fish.setSpecies({id:'brook-trout',color:'#ab9876',length:[20,60]});
   fish.setLength(45);
   const mesh=scene.getObjectByName('Hooked fish');
+  const first=fish.plateDiagnostics();
+  assert.equal(mesh.geometry.id,mesh.getObjectByName('Refracted flank').geometry.id);
+  assert.ok(mesh.material.map.isDataTexture);
   const style=swimStyle('brook-trout'),x=2,z=-4,heading=.7;
   const pose=surfaceTurnPose(style,45,.5,false);
   fish.surfaceTurn(x,z,heading,.5,false);
@@ -160,7 +184,11 @@ test('surface actor uses measured length and clears fade material for ordinary s
   assert.equal(mesh.material.transparent,false);
   assert.equal(mesh.material.depthWrite,true);
   assert.equal(mesh.scale.x,fishModelScale(24));
+  assert.notEqual(fish.plateDiagnostics().geometryId,first.geometryId);
+  fish.setSpecies(FISH.find(f=>f.id==='brook-trout'));
+  assert.deepEqual(fish.plateDiagnostics(),{...first,cacheSize:2});
   mesh.geometry.dispose();
+  mesh.material.map.dispose();
   mesh.material.dispose();
 });
 

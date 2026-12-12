@@ -1,148 +1,8 @@
 import * as THREE from 'three';
 import { fishModelScale } from './water-detail.js';
-import { mouthFromMask, swimStyle } from './tackle-motion.js';
+import { swimStyle } from './tackle-motion.js';
 import { FLANK_ROLL, settlePose } from './landing.js';
-
-import { publicAssetUrl } from './asset-url.js';
-
-// Inflate the illustrated silhouette into a closed body. Distance from the
-// outline gives the flank depth. The thin caudal web and fins stay connected.
-export function buildFishGeometry(mask, width, height) {
-  const stride = width + 2;
-  const distance = new Float32Array(stride * (height + 2));
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      distance[(y + 1) * stride + x + 1] = mask[y * width + x] ? width : 0;
-    }
-  }
-  for (let y = 1; y <= height; y++) {
-    for (let x = 1; x <= width; x++) {
-      const i = y * stride + x;
-      distance[i] = Math.min(distance[i], distance[i-1]+1, distance[i-stride]+1,
-        distance[i-stride-1]+Math.SQRT2, distance[i-stride+1]+Math.SQRT2);
-    }
-  }
-  for (let y = height; y > 0; y--) {
-    for (let x = width; x > 0; x--) {
-      const i = y * stride + x;
-      distance[i] = Math.min(distance[i], distance[i+1]+1, distance[i+stride]+1,
-        distance[i+stride+1]+Math.SQRT2, distance[i+stride-1]+Math.SQRT2);
-    }
-  }
-  const positions = [], uv = [], indices = [];
-  const belly=new Float32Array(width+1);
-  const vertical=Math.cos(FLANK_ROLL),lateral=Math.abs(Math.sin(FLANK_ROLL));
-  const corners = new Int32Array((width + 1) * (height + 1)).fill(-1);
-  const splitCorners = new Int32Array(corners.length).fill(-1);
-  function corner(x, y, sourceX, sourceY) {
-    const key = y * (width + 1) + x;
-    const i = (y + 1) * stride + x + 1;
-    const neighbors = [distance[i-stride-1],distance[i-stride],distance[i],distance[i-1]];
-    const occupied=neighbors.map(d=>d>0);
-    const diagonal=occupied[0]===occupied[2] && occupied[1]===occupied[3] && occupied[0]!==occupied[1];
-    // Fork tips can touch just at one image corner. Give each fin its own
-    // edge so the two volumes do not share a nonmanifold seam.
-    const cache=diagonal && sourceX===x ? splitCorners : corners;
-    if(cache[key]!==-1)return cache[key];
-    const index=positions.length/3;
-    const interior = occupied.every(Boolean);
-    const depth = neighbors.reduce((sum,d)=>sum+d,0) / (4 * width);
-    const px=diagonal?x+(sourceX+.5-x)*.32:x;
-    const py=diagonal?y+(sourceY+.5-y)*.32:y;
-    const u = px / width, v = 1 - py / height;
-    const heightRatio = height / width;
-    const maxDepth = Math.min(.106, heightRatio * .235);
-    const tail = 1 - .87 * THREE.MathUtils.smoothstep(u,.56,.90);
-    const fullness = Math.sqrt(Math.max(0, 1 - Math.max(0, 1-depth/(heightRatio*.32))**2));
-    const thickness = interior ? .003 + maxDepth * tail * fullness : .0018;
-    belly[x]=Math.max(belly[x],(.5-v)*heightRatio*vertical+thickness*lateral);
-    // Move edge UVs half a texel inside the painting, away from empty alpha.
-    let sampleX = 0, sampleY = 0, count = 0;
-    for (const [dx,dy] of [[-1,-1],[0,-1],[0,0],[-1,0]]) {
-      if (distance[i+dy*stride+dx] > 0 && (!diagonal || (x+dx===sourceX && y+dy===sourceY))) {
-        sampleX += x+dx+.5; sampleY += y+dy+.5; count++;
-      }
-    }
-    for (const sign of [1,-1]) {
-      positions.push(u-.5, (v-.5)*heightRatio, sign*thickness);
-      uv.push(sampleX/count/width, 1-sampleY/count/height);
-    }
-    cache[key] = index;
-    return index;
-  }
-  function edge(a,b) { indices.push(a,b,b+1,a,b+1,a+1); }
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const cell = (y+1)*stride+x+1;
-      if (!distance[cell]) continue;
-      const a=corner(x,y,x,y), b=corner(x+1,y,x,y), c=corner(x+1,y+1,x,y), d=corner(x,y+1,x,y);
-      indices.push(a,c,b,a,d,c, a+1,b+1,c+1,a+1,c+1,d+1);
-      if (!distance[cell-stride]) edge(a,b);
-      if (!distance[cell+1]) edge(b,c);
-      if (!distance[cell+stride]) edge(c,d);
-      if (!distance[cell-1]) edge(d,a);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  geometry.userData.mouth=mouthFromMask(mask,width,height);
-  // Measure the rolled flank once per illustration. A median through the
-  // trunk ignores long ventral fins and whiskers when setting the waterline.
-  const trunk=belly.slice(Math.round(width*.17),Math.round(width*.61)).sort();
-  geometry.userData.restHeight=.85*(trunk[Math.floor(trunk.length/2)]||.16);
-  return geometry;
-}
-
-// When antialiased outlines are sampled at game resolution, isolated dots
-// would turn into free-floating cubes. Keep the largest edge-connected body.
-export function connectedSilhouette(rgba,width,height,cutoff=110) {
-  const pixels=width*height;
-  const labels=new Uint32Array(pixels),queue=new Uint32Array(pixels);
-  let largest=0,component=0,body=0,end=0;
-  function enqueue(i){
-    if(!labels[i]&&rgba[4*i+3]>=cutoff){
-      labels[i]=component;
-      queue[end++]=i;
-    }
-  }
-  for(let i=0;i<pixels;i++){
-    if(labels[i]||rgba[4*i+3]<cutoff)continue;
-    component++;
-    end=0;
-    enqueue(i);
-    for(let j=0;j<end;j++){
-      const k=queue[j];
-      if(k%width)enqueue(k-1);
-      if(k%width<width-1)enqueue(k+1);
-      if(k>=width)enqueue(k-width);
-      if(k+width<pixels)enqueue(k+width);
-    }
-    if(end>largest){largest=end;body=component;}
-  }
-  return Uint8Array.from(labels,label=>label!==0&&label===body);
-}
-
-function meshFromPlate(image,id) {
-  const canvas = document.createElement('canvas');
-  const whiskers=id==='moonveil-catfish';
-  canvas.width=whiskers?192:112;
-  canvas.height=Math.max(8,Math.round(canvas.width*image.height/image.width));
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  ctx.imageSmoothingQuality='high';
-  ctx.drawImage(image,0,0,canvas.width,canvas.height);
-  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-  const mask=connectedSilhouette(rgba,canvas.width,canvas.height,whiskers?42:110);
-  const geometry=buildFishGeometry(mask,canvas.width,canvas.height);
-  if(whiskers){
-    // The barbels extend farther forward than the jaw on this plate.
-    const head=mask.subarray(0,canvas.width*Math.round(canvas.height*.58));
-    geometry.userData.mouth=mouthFromMask(head,canvas.width,canvas.height);
-  }
-  return geometry;
-}
+import { buildCatchModel } from './fish-model.js';
 
 // The end matches the existing landed display: centered above the water,
 // turned .52 rad toward the viewer, with a slight axial roll.
@@ -190,23 +50,51 @@ export function surfaceTurnPose(style, length, normalizedTime, reducedMotion=fal
   };
 }
 
+// Deform the entire animal identically on both sides of the waterline.
+// Joint weights are signed for the left/right fins and opercula. Keep the
+// upper lip fixed so the lure stays attached as the fish breathes.
+const deformation=`
+  attribute vec3 joint;
+  // Start flexion behind the skull. The relaxed fish curves toward
+  // the observer while the tail can still sweep to either side.
+  float spine(float x){return clamp((x+.36)/.86,0.,1.);}
+  float arch(float beat,float bend){return min(.21,4.*abs(bend))*(.63+.37*cos(beat));}
+  vec3 poseFish(vec3 p,float beat,float bend){
+    float tuck=max(-joint.y,0.)*smoothstep(.094,.226,abs(bend));
+    p.xy+=vec2(.48,-.98)*tuck;
+    float u=spine(p.x);
+    float breath=sin(beat*1.3);
+    p.z+=bend*u*u*u*sin(beat-u*5.2)-arch(beat,bend)*u*(1.-u);
+    p.z+=joint.x*(.025*sin(beat*1.57)+.012)+joint.z*.004*breath;
+    p.y-=(.006+.005*breath)*max(joint.y,0.)+.011*abs(joint.x)*cos(beat*1.57);
+    return p;
+  }`;
+
+// The trunk carries pigment UVs. Eyes, lips, fin rays and scutes carry
+// their own vertex colours and use a reserved coordinate at the origin.
+const pigment=`
+  vec3 pigment(sampler2D skin,vec2 coords){
+    return mix(vec3(1.),texture2D(skin,coords).rgb,step(.001,coords.x));
+  }`;
+
 // A second pass of the same flexing body for the part below the surface.
 // Trace the apparent point back to the water plane for the depth test. This
 // leaves the solid shore, dock, float and dry part of the flank in front.
 function throughWater(actor,phase,amplitude){
   const uniforms={phase,amplitude,plate:{value:null},light:{value:1},opacity:{value:1}};
   const wet=new THREE.ShaderMaterial({
-    uniforms,depthWrite:false,transparent:true,
+    uniforms,vertexColors:true,depthWrite:false,transparent:true,
     vertexShader:`
+      ${deformation}
+      varying vec3 tint;
       uniform float phase,amplitude;
       varying vec2 pattern;
       varying vec3 world;
       varying float slope;
       void main(){
-        float u=clamp(position.x+.5,0.,1.);
-        vec3 p=position;
-        p.z+=amplitude*u*u*u*sin(phase-u*5.2);
+        vec3 p=poseFish(position,phase,amplitude);
         pattern=uv;
+        tint=color;
         world=(modelMatrix*vec4(p,1.)).xyz;
         slope=normalize(mat3(modelMatrix)*normal).y;
         vec3 q=world;
@@ -216,6 +104,8 @@ function throughWater(actor,phase,amplitude){
         gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+hit*ray,1.);
       }`,
     fragmentShader:`
+      ${pigment}
+      varying vec3 tint;
       uniform sampler2D plate;
       uniform float phase,light,opacity;
       varying vec2 pattern;
@@ -226,7 +116,7 @@ function throughWater(actor,phase,amplitude){
         float water=-world.y;
         float look=normalize(cameraPosition-world).y;
         float falloff=exp(-water*(1.41+.33/max(.19,look)));
-        vec3 flank=texture2D(plate,pattern).rgb;
+        vec3 flank=tint*pigment(plate,pattern);
         float caustic=sin(world.x*24.+world.z*17.+phase*.24);
         vec3 scattering=vec3(.003,.093,.094);
         vec3 through=flank*vec3(.48,.84,.76)*(.82+slope*.28+.17*caustic);
@@ -251,61 +141,64 @@ function throughWater(actor,phase,amplitude){
 }
 
 export function createCatchFish(scene) {
-  const loader=new THREE.TextureLoader(), plates=new Map();
+  const models=new Map();
   const phase={value:0}, amplitude={value:0};
-  const material=new THREE.MeshStandardMaterial({roughness:.34});
+  const fill={value:.10},size={value:1};
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.35});
   material.onBeforeCompile=shader=>{
     shader.uniforms.swimPhase=phase;shader.uniforms.sweep=amplitude;
-    shader.vertexShader='varying vec3 fishWorld; uniform float swimPhase,sweep;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
+    shader.uniforms.fishFill=fill;shader.uniforms.fishSize=size;
+    shader.vertexShader=deformation+'\nvarying vec3 fishWorld; uniform float swimPhase,sweep;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
-      float along=clamp(position.x+.5,0.,1.);
+      float along=spine(position.x);
       float wave=swimPhase-along*5.2;
       float weight=along*along*along;
       float slope=sweep*(3.*along*along*sin(wave)-5.2*weight*cos(wave));
-      objectNormal.x-=slope*objectNormal.z;
+      if(along>0.)slope-=arch(swimPhase,sweep)*(1.-2.*along);
+      objectNormal.x-=slope*objectNormal.z/.86;
     `).replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      transformed.z+=sweep*weight*sin(wave);
+      transformed=poseFish(transformed,swimPhase,sweep);
       fishWorld=(modelMatrix*vec4(transformed,1.)).xyz;
     `);
-    shader.fragmentShader='varying vec3 fishWorld; uniform float swimPhase;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=pigment+'\nvarying vec3 fishWorld; uniform float swimPhase,fishFill,fishSize;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`
+        #ifdef USE_MAP
+          diffuseColor.rgb*=pigment(map,vMapUv);
+        #endif`).replace(
       '#include <opaque_fragment>',`
         float rim=1.-abs(dot(normal,normalize(vViewPosition)));
         float wash=sin(fishWorld.x*34.+fishWorld.z*19.+swimPhase*.21);
-        float wetEdge=1.-smoothstep(.0,.044,abs(fishWorld.y));
+        float height=abs(fishWorld.y)/fishSize;
+        float wetEdge=1.-smoothstep(.0,.046,height);
+        outgoingLight+=diffuseColor.rgb*fishFill;
         outgoingLight=mix(outgoingLight,outgoingLight*vec3(.56,.83,.86),wetEdge);
+        // Sky reflected in the strip of water clinging to the scales.
+        float film=1.-smoothstep(.001,.009,height);
+        outgoingLight+=vec3(.26,.41,.43)*film*(.68+.32*wash);
         outgoingLight+=vec3(.17,.27,.29)*rim*rim*rim*(.72+.28*wash);
         #include <opaque_fragment>`);
   };
-  // The fallback keeps landing and release visible if a plate fails to load.
-  const fallback=new THREE.SphereGeometry(.5,12,8);
-  fallback.scale(1,.37,.24);fallback.userData.mouth={x:-.48,y:0,z:0};
-  const actor=new THREE.Mesh(fallback,material);
+  const actor=new THREE.Mesh(new THREE.BufferGeometry(),material);
   actor.name='Hooked fish';actor.visible=false;scene.add(actor);
   const submerged=throughWater(actor,phase,amplitude);
-  let current,plateReady=false, length=1, lengthCm=30, anatomy=swimStyle(null);
-  async function setSpecies(fish) {
-    material.emissive.setScalar(0);
-    if (!fish || (fish.id===current && plateReady)) return;
-    current=fish.id;plateReady=false;
-    actor.geometry=fallback;material.map=material.emissiveMap=null;material.color.set(fish.color);material.needsUpdate=true;
-    anatomy=swimStyle(fish.id);setLength(fish.length[1]);
-    if (!plates.has(current)) {
-      plates.set(current,loader.loadAsync(publicAssetUrl('webp','art','fish',current)).then(texture=>{
-        texture.colorSpace=THREE.SRGBColorSpace;
-        const geometry=meshFromPlate(texture.image,fish.id);
-        // One retained geometry/texture pair per catalog species, not per cast.
-        geometry.name=texture.name='Fish plate / '+fish.id;
-        geometry.userData.fishPlateId=texture.userData.fishPlateId=fish.id;
-        return {texture,geometry};
-      }).catch(()=>null));
-    }
+  let current,length=1,lengthCm=30,anatomy=swimStyle(null);
+  function setDaylight(daylight){
+    submerged.daylight(daylight);
+    fill.value=.10+.30*(1-daylight);
+  }
+  function setSpecies(fish) {
+    if(!fish||fish.id===current)return;
     const id=fish.id;
-    const plate=await plates.get(id);
-    if (!plate) { plates.delete(id); return; }
-    if (current!==id) return;
-    actor.geometry=plate.geometry;material.map=material.emissiveMap=plate.texture;material.color.set(0xffffff);material.needsUpdate=true;
-    plateReady=true;
+    if(!models.has(id))models.set(id,buildCatchModel(id,FLANK_ROLL));
+    const model=models.get(id);
+    actor.geometry=model.geometry;
+    if(!material.map)material.needsUpdate=true;
+    material.map=model.texture;
+    submerged.update(material.map,0);
+    current=id;
+    anatomy=swimStyle(id);
+    setLength(fish.length[1]);
   }
   function applyPose(x,y,z,heading,roll,beat,strength,visible,pitch,opacity) {
     actor.visible=visible && Boolean(current);
@@ -316,10 +209,10 @@ export function createCatchFish(scene) {
       material.transparent=fading;material.depthWrite=!fading;material.needsUpdate=true;
     }
     material.opacity=opacity;
-    submerged.update(plateReady?material.map:null,actor.visible?opacity:0);
+    submerged.update(material.map,actor.visible?opacity:0);
     if (!actor.visible) return;
     actor.position.set(x,y,z);actor.rotation.set(roll,heading,pitch,'YXZ');
-    actor.scale.setScalar(length);phase.value=beat;amplitude.value=strength;
+    actor.scale.setScalar(length);size.value=length;phase.value=beat;amplitude.value=strength;
   }
   function swim(x,y,z,heading,roll,beat,strength,visible,pitch=0) {
     applyPose(x,y,z,heading,roll,beat,strength,visible,pitch,1);
@@ -329,7 +222,7 @@ export function createCatchFish(scene) {
   function surfaceTurn(x,z,heading,normalizedTime,reducedMotion=false,age=null,night=0) {
     const turn=surfaceTurnPose(anatomy,lengthCm,normalizedTime,reducedMotion);
     const pose=age===null?turn:settlePose(turn,age,length,anatomy,reducedMotion,actor.geometry.userData.restHeight);
-    material.emissive.setScalar(plateReady?.14+night*.28:0);
+    fill.value=.10+night*.30;
     const cos=Math.cos(heading),sin=Math.sin(heading);
     applyPose(x-cos*pose.along+sin*pose.across,pose.y,z+sin*pose.along+cos*pose.across,
       heading+pose.heading,pose.roll,pose.beat,pose.strength,true,pose.pitch,pose.opacity);
@@ -341,14 +234,9 @@ export function createCatchFish(scene) {
   }
   function mouthWorld(out){
     if(!actor.visible)return null;
-    const mouth=actor.geometry.userData.mouth??fallback.userData.mouth;
-    // Mirror the shader's small tail deformation at the anchor, including
-    // the fallback and any asymmetrically cropped fish painting.
-    const along=THREE.MathUtils.clamp(mouth.x+.5,0,1);
-    const z=mouth.z+amplitude.value*along**3*Math.sin(phase.value-along*5.2);
-    return actor.localToWorld(out.set(mouth.x,mouth.y,z));
+    return actor.localToWorld(out.copy(actor.geometry.userData.mouth));
   }
-  return {setSpecies,setLength,swim,surfaceTurn,mouthWorld,setDaylight:submerged.daylight,
-    plateDiagnostics:()=>({id:current??null,ready:plateReady,cacheSize:plates.size,
+  return {setSpecies,setLength,swim,surfaceTurn,mouthWorld,setDaylight,
+    plateDiagnostics:()=>({id:current??null,ready:Boolean(current),cacheSize:models.size,
       geometryId:actor.geometry.id,textureId:material.map?.id??null})};
 }

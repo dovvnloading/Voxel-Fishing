@@ -8,15 +8,17 @@ const ease=value=>{
 // Local -X points toward the fish's nose. View the flank from +Z, clear of
 // the pier. The lens moves in, the animal stays at its measured scale.
 export const FLANK_ANGLE=-.42;
-export const FLANK_ROLL=-.47;
+export const FLANK_ROLL=-.30;
 export function landingView(focus,heading,length,width,height) {
   const scale=fishModelScale(length);
-  const framing=scale*2.7/Math.min(1,Math.max(1,width)/Math.max(1,height));
+  const framing=scale*1.97/Math.min(1,Math.max(1,width)/Math.max(1,height));
   // Keep the near clip clear even with maximum wheel zoom on a minnow.
   const distance=Math.max(1.9,framing);
   const fov=2*Math.atan(Math.tan(Math.PI/9)*framing/distance)*180/Math.PI;
-  const pitch=.70,angle=heading+FLANK_ANGLE;
-  const target=[focus.x,.135*scale,focus.z];
+  // Look back along the shoulder to expose the width of the head,
+  // near fin, and the sweep into the tail.
+  const pitch=.59,angle=heading+FLANK_ANGLE-.55;
+  const target=[focus.x,.098*scale,focus.z];
   return {fov,target,position:[
     target[0]+distance*Math.sin(angle)*Math.cos(pitch),
     target[1]+distance*Math.sin(pitch),
@@ -26,7 +28,7 @@ export function landingView(focus,heading,length,width,height) {
 
 // Settle the breach into the surface. Tail beats and the small roll share
 // the encounter clock, so a journal visit freezes the actual pose.
-export function settlePose(pose,age,scale,style,reducedMotion,restHeight=.137) {
+export function settlePose(pose,age,scale,style,reducedMotion,restHeight=.06) {
   const settle=reducedMotion?1:ease(age/1.25);
   const beat=(age-1.25)*style.cadence;
   const breath=reducedMotion?0:Math.sin(beat);
@@ -34,6 +36,7 @@ export function settlePose(pose,age,scale,style,reducedMotion,restHeight=.137) {
     y:pose.y+(restHeight*scale-.12+breath*.012*scale)*settle,
     heading:pose.heading+(FLANK_ANGLE-.52+breath*.036)*settle,
     roll:pose.roll+(FLANK_ROLL-.22+breath*.05)*settle,
+    pitch:pose.pitch-.054*settle,
     beat:!reducedMotion&&age>1.25?pose.beat+beat:pose.beat,
     strength:pose.strength+(reducedMotion?0:.055*style.sweep*ease((age-.95)/.5)),
   };

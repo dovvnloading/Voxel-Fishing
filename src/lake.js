@@ -343,7 +343,7 @@ export function createLake(scene, mobile = false, groundHeight) {
       retrieveGeometry.setDrawRange(0,wakeVerticesUsed);retrieveMesh.visible=wakeVerticesUsed>0;
       peakWakeTriangles=Math.max(peakWakeTriangles,wakeVerticesUsed/3);
       if(retrieveMesh.visible){retrieveGeometry.attributes.position.needsUpdate=true;retrieveGeometry.attributes.color.needsUpdate=true;}
-      // The paintings face left. Local -X is the snout in both the fight and release.
+      // Local -X is the snout in both the fight and release.
       const homeHeading=Math.atan2(castOrigin.z-target.z,target.x-castOrigin.x);
       fightShadow.visible=false;
       contact.z=0;

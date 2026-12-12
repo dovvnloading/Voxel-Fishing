@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { FISH } from '../src/fishing.js';
-import { buildFishGeometry, surfaceTurnPose } from '../src/catch-fish.js';
+import { buildCatchModel } from '../src/fish-model.js';
+import { surfaceTurnPose } from '../src/catch-fish.js';
 import { swimStyle } from '../src/tackle-motion.js';
 import { fishModelScale } from '../src/water-detail.js';
-import { FLANK_ANGLE, landingView, planRelease, releasePose, RELEASE_TIME, settlePose } from '../src/landing.js';
+import { FLANK_ANGLE, FLANK_ROLL, landingView, planRelease, releasePose, RELEASE_TIME, settlePose } from '../src/landing.js';
 
 test('the camera holds the whole flank at both zoom limits, from minnow to sturgeon',()=>{
   const origin={x:-8,z:6};
@@ -31,16 +32,52 @@ test('the camera holds the whole flank at both zoom limits, from minnow to sturg
   }
 });
 
-test('the rolled trunk sets the waterline despite a long ventral fin',()=>{
-  const height=(depth,fin=false)=>{
-    const mask=Uint8Array.from({length:40*24},(_,i)=>{
-      const row=Math.floor(i/40);
-      return Math.abs(row-11.5)<depth||fin&&i%40===15&&row>11;
-    });
-    return buildFishGeometry(mask,40,24).userData.restHeight;
+test('the whiskers, crests and tail lobes fit in the closest landing view',()=>{
+  const point=new THREE.Vector3(),focus={x:0,z:0};
+  for(const id of ['bluegill','moonveil-catfish','crystal-sturgeon','sailfin-grayling','reed-minnow']){
+    const fish=FISH.find(f=>f.id===id);
+    const {geometry,texture}=buildCatchModel(id,FLANK_ROLL);
+    const style=swimStyle(id),vertices=geometry.attributes.position;
+    for(const cm of fish.length){
+      const scale=fishModelScale(cm);
+      const turn=surfaceTurnPose(style,cm,1,true);
+      const pose=settlePose(turn,2,scale,style,true,geometry.userData.restHeight);
+      const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.roll,pose.heading,pose.pitch,'YXZ'));
+      for(const [width,height] of [[390,464],[1012,720]]){
+        const view=landingView(focus,0,cm,width,height);
+        const camera=new THREE.PerspectiveCamera(view.fov,width/height,1,1000);
+        const target=new THREE.Vector3(...view.target);
+        camera.position.fromArray(view.position).lerp(target,.12);
+        camera.lookAt(target);camera.updateMatrixWorld();
+        for(let i=0;i<vertices.count;i++){
+          point.fromBufferAttribute(vertices,i).applyQuaternion(rotation).multiplyScalar(scale);
+          point.y+=pose.y;
+          point.project(camera);
+          assert.ok(Math.max(Math.abs(point.x),Math.abs(point.y),Math.abs(point.z))<1,id);
+        }
+      }
+    }
+    geometry.dispose();texture.dispose();
+  }
+});
+
+test('a rolled body breaks the waterline without a tall fin lifting it out',()=>{
+  const height=id=>{
+    const {geometry,texture}=buildCatchModel(id,FLANK_ROLL);
+    const {position,uv}=geometry.attributes;
+    const h=geometry.userData.restHeight;
+    let min=Infinity,max=-Infinity;
+    for(let i=0;i<position.count;i++){
+      if(!uv.getX(i))continue;
+      const dy=position.getY(i)*Math.cos(FLANK_ROLL)-position.getZ(i)*Math.sin(FLANK_ROLL);
+      min=Math.min(min,h+dy);max=Math.max(max,h+dy);
+    }
+    assert.ok(min<0&&max>0&&max>-min,id);
+    geometry.dispose();texture.dispose();
+    return h;
   };
-  assert.ok(height(3)<height(8));
-  assert.equal(height(3,true),height(3));
+  assert.ok(height('reed-minnow')<height('silver-bream'));
+  assert.ok(height('sailfin-grayling')<height('brook-trout'));
 });
 
 test('reduced motion holds the landed pose still and suppresses swimming',()=>{

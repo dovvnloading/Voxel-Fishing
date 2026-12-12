@@ -24,12 +24,14 @@ Run `npm run build` followed by `npm run preview`. Open the local address printe
 | --- | --- |
 | [Willow Pier at 5:30 PM](../screenshots/living-willow.jpg) | The sun clears the saddle. The angler, lantern and rod tip have separate silhouettes. The bank has warm lit windows and the skiff sits below them. |
 | [Bite at Willow Pier](../screenshots/living-cast.jpg) | The light path softens under the single red and cream float. Its moving eye anchors the line. |
-| [Bluegill at the surface](../screenshots/living-catch.jpg) | A 0.51 kg Bluegill earned 21 tokens on the test save. Look for the lower fin passing through the water and the ripples around the fish. |
+| [Bluegill before the 3D model update](../screenshots/living-catch.jpg) | A 0.51 kg Bluegill earned 21 tokens on the test save. Look for the lower fin passing through the water and the ripples around the fish. |
 | [Pinehaven at noon in autumn](../screenshots/living-pinehaven.jpg) | The outcrop and roots frame the landing. The dark channel opens toward the islet. |
 | [Moonfall Cove at 11 PM in winter](../screenshots/living-moonfall.jpg) | A local lamp illuminates the angler. Snow settles on the terraces, with a clear lane into the moonlit water. |
 | [Willow Pier on a narrow screen](../screenshots/living-phone.jpg) | The full sun and the cabin stay in view at 390 × 844. Switch to the far range and return to middle. |
 
 These JPEGs are unedited captures from the local production build in the visible Codex browser. The phone view used viewport emulation. The review used a separate save for catches and travel. At 1249 × 901 on high detail, five-second samples during the final cast and release ranged from 58.2 to 60 fps, with an individual frame lasting 167 ms. Switching shores and seasons sometimes took longer. These measurements describe this browser session only.
+
+See the [current landing stills](landed-fish.md) for the sculpted fish at all three shores.
 
 ## Rendering and tests
 

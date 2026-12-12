@@ -13,10 +13,10 @@ A quiet voxel fishing game on an alpine lake. Cast from the cedar pier, watch fo
 ## At the lake
 
 - Morning mist drifts among the firs. Loons leave wakes beyond the casting lanes, lilies move on the water, and chimney smoke rises over the cabin.
-- Watch the [float dip](docs/screenshots/living-cast.jpg), see the hooked fish turn beneath the surface, and [bring it alongside the pier](docs/screenshots/living-catch.jpg).
+- Watch the [float dip](docs/screenshots/living-cast.jpg), see the hooked fish turn beneath the surface, and [bring it alongside the pier](docs/production/landed-fish.md).
 - Let time pass or choose dawn, daylight, golden hour or night. Look for stars, northern lights and fireflies after dark.
 - Four seasons with changing foliage, blossoms, falling leaves, and snow.
-- 23 illustrated species with seasonal habitats, five fight styles, size-dependent resistance, stamina, hook timing and cast-distance preferences.
+- Each of the 23 species has a 3D model in the lake and an illustration in the journal. Learn their seasonal habitats, five fight styles, size-dependent resistance, stamina, hook timing and cast-distance preferences.
 - A shore survey at each fishing spot. Follow clues to catch Willow Rudd, Sailfin Grayling and Moonveil Catfish. Each can also take a regular cast in its native waters.
 - Three fishing spots: Willow Pier, Pinehaven (5 catches), and Moonfall Cove (12 catches).
 - Rod, line, and lure upgrades, a fish journal, personal records, and browser-local saves.

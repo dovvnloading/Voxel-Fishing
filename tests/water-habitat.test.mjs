@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BED_TILE_SIZE, BED_WORLD_SIZE, makeBedTexture, waterSeason } from '../src/water-habitat.js';
 import { FISH } from '../src/fishing.js';
-import { swimStyle, mouthFromMask, looseLeader } from '../src/tackle-motion.js';
+import { swimStyle, looseLeader } from '../src/tackle-motion.js';
 
 test('substrate is deterministic, compact, nonempty and separates its four channels',()=>{
   const a=makeBedTexture(),b=makeBedTexture();
@@ -53,16 +53,6 @@ test('all catalog species have bounded anatomy profiles, including fantasy fish'
   assert.ok(swimStyle('reed-minnow').cadence>swimStyle('crystal-sturgeon').cadence);
   assert.ok(swimStyle('rainbow-trout').lift>swimStyle('mirror-carp').lift);
   assert.ok(swimStyle('sunscale-pike').pitch>swimStyle('bluegill').pitch);
-});
-
-test('snout anchors follow asymmetric plate silhouettes, not the image center',()=>{
-  const rows=['000000','001110','011110','000110'];
-  const p=mouthFromMask(rows.join('').split('').map(Number),6,4);
-  assert.ok(Math.abs(p.x-(-1/3))<1e-10);
-  assert.ok(Math.abs(p.y-(-1/36))<1e-10);
-  assert.equal(p.z,0);
-  const empty=mouthFromMask(new Uint8Array(12),4,3);
-  assert.deepEqual(empty,{x:-.48,y:0,z:0});
 });
 
 test('rig leaders have distinct depths and settling speeds and respect reduced motion',()=>{
