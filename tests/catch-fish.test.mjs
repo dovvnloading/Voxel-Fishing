@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Scene, Vector3 } from 'three';
 import { buildFishGeometry, createCatchFish, surfaceTurnPose } from '../src/catch-fish.js';
 import { swimStyle } from '../src/tackle-motion.js';
@@ -134,6 +135,33 @@ test('surface actor uses measured length and clears fade material for ordinary s
   assert.equal(mesh.material.transparent,false);
   assert.equal(mesh.material.depthWrite,true);
   assert.deepEqual(mesh.position.toArray(),[x,.2,z]);
+  // Keeping a catch before its fade finishes may hide the actor rather
+  // than visibly swimming away. The hidden frame must reset it too.
+  fish.surfaceTurn(x,z,heading,.12,true);
+  fish.swim(x,.2,z,heading,.1,2,.1,false,.3);
+  assert.equal(mesh.visible,false);
+  assert.equal(mesh.material.opacity,1);
+  assert.equal(mesh.material.transparent,false);
+  assert.equal(mesh.material.depthWrite,true);
+  await fish.setSpecies({id:'yellow-perch',color:'#bb9933',length:[12,35]});
+  fish.setLength(24);
+  fish.swim(x,.2,z,heading,.1,2,.1,true,.3);
+  assert.equal(mesh.visible,true);
+  assert.equal(mesh.material.opacity,1);
+  assert.equal(mesh.material.transparent,false);
+  assert.equal(mesh.material.depthWrite,true);
+  assert.equal(mesh.scale.x,fishModelScale(24));
   mesh.geometry.dispose();
   mesh.material.dispose();
+});
+
+// The lake allocates browser canvas/WebGL resources, so keep this caller
+// regression check headless; the actor test above exercises the actual pose.
+test('lake routes the caught phase through the surface turn with the existing window',()=>{
+  const source=readFileSync(new URL('../src/lake.js',import.meta.url),'utf8');
+  const caught=source.match(/else\s*if\s*\(state\.phase\s*===\s*'caught'\)\s*\{([^{}]*)\}\s*else\s*\{/);
+  assert.ok(caught,'missing caught presentation branch');
+  assert.match(caught[1],/const\s+arc\s*=\s*Math\.min\(1,\s*state\.phaseTime\s*\/\s*1\.25\)\s*;/);
+  assert.match(caught[1],/hookedFish\.surfaceTurn\(landing\.x,\s*landing\.z,\s*homeHeading,\s*arc,\s*reducedMotion\)\s*;/);
+  assert.doesNotMatch(caught[1],/hookedFish\.swim\(/);
 });
