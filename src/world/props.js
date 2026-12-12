@@ -14,19 +14,19 @@ export function createStructureProps(group,box) {
 
   const lanterns = [];
   const lanternPositions = [];
-  function lantern(x, y, z, light = true) {
+  function lantern(x, y, z, light = true, glazed = true) {
     box('metal', x, y + .18, z, .46, .09, .46);
     box('metal', x, y + .83, z, .5, .12, .5);
     box('metal', x, y + .95, z, .29, .14, .29);
-    box('lantern', x, y + .5, z, .31, .53, .31);
+    box(glazed?'lantern':'metal', x, y + .5, z, .31, .53, .31);
     for (const ox of [-.19, .19]) for (const oz of [-.19, .19]) box('metal', x + ox, y + .52, z + oz, .045, .61, .045);
-    if (light) {
+    if (light && glazed) {
       const lamp = new THREE.PointLight('#ffc27b', 18, 19, 2);
       lamp.position.set(x, y + .55, z);
       group.add(lamp);
       lanterns.push(lamp);
     }
-    lanternPositions.push(new THREE.Vector3(x, y + .5, z));
+    if(glazed)lanternPositions.push(new THREE.Vector3(x, y + .5, z));
   }
   return { rope, lantern, lanterns, lanternPositions };
 }
