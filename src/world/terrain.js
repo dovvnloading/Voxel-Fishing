@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createBankMesh } from '../bank.js';
 import { registerShadowBoxes, tagShadowBoxes } from './shadow-casters.js';
 import { createWillowReeds } from './willow-reeds.js';
+import { buildPinehavenRockSites, buildPinehavenRockParts, emitPinehavenParts } from './pinehaven.js';
 
 export const rand = (x, z = 0, salt = 0) => {
   const n = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453123;
@@ -101,6 +102,8 @@ export function buildTerrain(group,box,surfaces,initialSeason,waterline) {
         .90+rand(x+i,z,426)*.32,rand(x,z+i,425)*2.2);
     }
   }
+  const pinehaven=buildPinehavenRockSites(bankCells,bankStep);
+  emitPinehavenParts(box,buildPinehavenRockParts(pinehaven,groundHeight));
   const bank=createBankMesh(group,bankCells,bankStep,-124,-112,surfaces,initialSeason,waterline);
   const willow=createWillowReeds(group,bankCells,bankStep,-124,-112,groundHeight,initialSeason);
   // The bank is already part of the world's seasonal lifecycle. Compose the
