@@ -312,7 +312,11 @@ const fragmentShader=`
           // local shadow samples keep the interior and snow-covered wood dark.
           float backlight=pow(max(0.,dot(normalize(rayVector),localSun)),2.);
           float tip=leaf*exposed*shade*(1.-snow)*smoothstep(.28,.96,sampleCell.b);
-          vec3 through=vec3(.20,.17,.040)*daylight*backlight*tip;
+          // The local instance tint also cools transmitted light; otherwise
+          // the warm bough tips wash the Pinehaven palette back to olive at
+          // dawn. Unmodified crowns have b/g <= 1.07, so their light is exact.
+          float pineCool=clamp((variation.b/max(variation.g,.0001)-1.08)/1.35,0.,1.);
+          vec3 through=mix(vec3(.20,.17,.040),vec3(.065,.18,.15),pineCool)*daylight*backlight*tip;
           vec3 lit = base*fill + lightColor*(base*(.34+2.15*daylight)*light*shade+through);
           gl_FragColor=vec4(throughLakeAir(lit,clip.w,treeElevation.x+hit.y*treeElevation.y),1.);
           #include <tonemapping_fragment>
@@ -382,8 +386,10 @@ export function createConiferForest(group,surfaces={}){
           pose.scale.set(tree.height*tree.width,tree.height,tree.height*tree.width);pose.updateMatrix();
           mesh.setMatrixAt(i,pose.matrix);
           const cool=pinehavenCanopyWeight(tree.x,tree.z);
-          mesh.setColorAt(i,color.setRGB(tree.value*(1+tree.hue)*(1-.10*cool),
-            tree.value,tree.value*(1-tree.hue)*(1+.16*cool)));
+          // Linear RGB: make autumn's olive needles read as muted teal,
+          // not electric blue. Green (also the wood channel) stays intact.
+          mesh.setColorAt(i,color.setRGB(tree.value*(1+tree.hue)*(1-.32*cool),
+            tree.value,tree.value*(1-tree.hue)*(1+1.55*cool)));
         }
         mesh.name='Voxel canopy / '+CROWN_SPECIES[kind].name;
         mesh.userData.crownVariant=variant;

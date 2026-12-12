@@ -22,7 +22,7 @@ import { selectFoliageLOD } from '../src/landscape.js';
 const dockAdditions=new Map([['Landscape / woodDark',8],['Landscape / metal',2]]);
 const willowSiteCount=14;
 const willowPartsPerSite={spring:10,summer:10,autumn:6,winter:4};
-// WP-3.9: two nine-part root fans and six three-part rock pockets.
+// WP-3.9: two nine-part root fans and five rock pockets (18 pieces).
 // Subtract only their known material counts/triangle costs; retain bounds.
 const pinehavenAdditions=new Map([
   ['Landscape / bark',{count:18,triangles:216}],
@@ -410,7 +410,7 @@ test('Pinehaven root fans attach to planted conifers and fractured rocks hug exp
   const group=new THREE.Group(),entries=[],emit=(...args)=>entries.push(args);
   const {groundHeight,land,bankCells,bankStep}=buildTerrain(group,emit,{},'summer');
   const rockSites=buildPinehavenRockSites(bankCells,bankStep);
-  assert.equal(rockSites.length,6);
+  assert.equal(rockSites.length,5);
   assert.deepEqual(rockSites,buildPinehavenRockSites([...bankCells].reverse(),bankStep));
   const rocks=buildPinehavenRockParts(rockSites,groundHeight);
   assert.deepEqual(rocks,buildPinehavenRockParts(rockSites,groundHeight));
@@ -425,9 +425,23 @@ test('Pinehaven root fans attach to planted conifers and fractured rocks hug exp
     assert.ok(!cells.has(cellKey(s.i+s.dx,s.j+s.dz)));
     assert.ok(s.h>=0&&s.h<=2.3);
     const parts=rocks.filter(p=>p.site===s.id);
-    assert.equal(parts.length,3);
-    assert.equal(parts.filter(p=>p.key==='stoneDark').length,1);
-    assert.ok(parts.some(p=>groundHeight(p.x,p.z)<0&&p.y<.3),'wet fragment');
+    const index=Number(s.id.slice(5));
+    assert.equal(parts.length,index%2===0?4:3);
+    assert.equal(parts.filter(p=>p.key==='stoneDark').length,index===2?2:1);
+    const [footing,slab,fragment]=parts;
+    assert.ok(groundHeight(footing.x,footing.z)<0,'footing reaches the water');
+    assert.ok(groundHeight(fragment.x,fragment.z)<0&&fragment.y<.5,'wet fragment');
+    assert.ok(footing.y-footing.sy*.5*Math.cos(footing.tilt)<0,'partly submerged footing');
+    assert.ok(slab.sy>1.5&&Math.abs(slab.tilt)>=.48,'readable tilted slab');
+    assert.ok(slab.y+slab.sy*.5*Math.cos(slab.tilt)>s.h+.32+.25,'slab rises above the bank lip');
+    assert.ok(slab.tone>footing.tone+.4,'contrast between fracture and wet footing');
+    assert.ok(Math.hypot(fragment.x-s.x,fragment.z-s.z)<3,'fragment stays at bank');
+  }
+
+  assert.ok(Math.max(...rockSites.map(s=>s.scale))/Math.min(...rockSites.map(s=>s.scale))>=1.3);
+  for(let i=0;i<rockSites.length;i++)for(let j=0;j<i;j++){
+    const a=rockSites[i],b=rockSites[j];
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>4,'distinct rock pockets, not a continuous wall');
   }
 
   const before=entries.length;
@@ -476,17 +490,42 @@ test('Pinehaven root fans attach to planted conifers and fractured rocks hug exp
       expandScreenBounds(screenBounds.get(part.site),corner,camera);
     }
   }
-  for(const box of screenBounds.values())assertScreenFootprint(box,18,8);
+  // The first pass passed a tiny silhouette test while disappearing in
+  // review. Require a readable footprint on the left of the default frame
+  // for every individual pocket/fan, not just the full landscape batch.
+  for(const s of rockSites){
+    const box=screenBounds.get(s.id);
+    assertScreenFootprint(box,60,45);
+    assert.ok(box.max.x<-.15,'left of the dock/float framing');
+  }
+  for(const s of rootSites){
+    const box=screenBounds.get(s.id);
+    assertScreenFootprint(box,95,55);
+    assert.ok(box.max.x<-.24,'left bank root flare');
+  }
+  const nearPockets=rockSites.filter(s=>s.z>-22).map(s=>screenBounds.get(s.id).getCenter(new THREE.Vector2()));
+  assert.equal(nearPockets.length,3);
+  for(let i=0;i<nearPockets.length;i++)for(let j=0;j<i;j++)
+    assert.ok(Math.abs(nearPockets[i].x-nearPockets[j].x)*reviewWidth/2>85,'separate near-bank silhouettes');
   for(const s of rootSites){
     const fan=roots.filter(p=>p.site===s.id);
     assert.equal(fan.length,9);
     for(let i=0;i<fan.length;i+=3){
       assert.ok(fan[i].sx>fan[i+1].sx&&fan[i+1].sx>fan[i+2].sx);
-      assert.ok(Math.hypot(fan[i].x-s.x,fan[i].z-s.z)<.8,'root starts at trunk');
-      assert.ok(Math.hypot(fan[i+2].x-s.x,fan[i+2].z-s.z)>2.5,'root fans toward shore');
-      const tip=fan[i+2],h=groundHeight(-124+Math.round((tip.x+124)/bankStep)*bankStep,
-        -112+Math.round((tip.z+112)/bankStep)*bankStep);
-      assert.ok(h>=0&&Math.abs(tip.y-h-.32)<.65,'root follows bank shelf');
+      assert.ok(fan[i].sx>=1.1&&fan[i+1].sx>=.8&&fan[i+2].sx>=.5,'chunky taper');
+      assert.ok(Math.hypot(fan[i].x-s.x,fan[i].z-s.z)<1,'root starts at trunk');
+      assert.ok(Math.hypot(fan[i+2].x-s.x,fan[i+2].z-s.z)>4.2,'root fans toward shore');
+      const floor=p=>groundHeight(-124+Math.round((p.x+124)/bankStep)*bankStep,
+        -112+Math.round((p.z+112)/bankStep)*bankStep)+.32;
+      // Guard against long but almost buried beams: the root's middle
+      // really arches above the rendered shelf, then returns into the bank.
+      assert.ok(fan[i].y-floor(fan[i])>1,'raised trunk flare');
+      assert.ok(fan[i+1].y-floor(fan[i+1])>=.64,'exposed root arch');
+      const tip=fan[i+2];
+      assert.ok(floor(tip)>0&&Math.abs(tip.y-floor(tip))<.8,'root follows bank shelf');
+      const end=new THREE.Vector3(0,tip.sy/2-.135,0).applyEuler(
+        new THREE.Euler(0,tip.yaw,tip.tilt,'YXZ')).add(new THREE.Vector3(tip.x,tip.y,tip.z));
+      assert.ok(Math.abs(end.y-floor(end))<.03,'taper ends in the actual shelf');
     }
   }
 
@@ -505,9 +544,12 @@ test('Pinehaven root fans attach to planted conifers and fractured rocks hug exp
       if(!tree)continue;
       const weight=pinehavenCanopyWeight(tree.x,tree.z);
       const {value,hue}=treeCrownVariation(tree.x,tree.z,CONIFER_VARIANTS);
-      const expected=[value*(1+hue)*(1-.10*weight),value,value*(1-hue)*(1+.16*weight)].map(Math.fround);
+      const expected=[value*(1+hue)*(1-.32*weight),value,value*(1-hue)*(1+1.55*weight)].map(Math.fround);
       assert.deepEqual(color.toArray(),expected);
-      if(weight>.9)cooled++;
+      if(weight>.99){
+        cooled++;
+        assert.ok(color.r/color.g<.75&&color.b/color.g>2.3,'muted blue-green instead of olive');
+      }
       if(weight===0)unchanged++;
     }
     colors.push([mesh,mesh.instanceColor.array.slice()]);
@@ -522,5 +564,13 @@ test('Pinehaven root fans attach to planted conifers and fractured rocks hug exp
     for(const [mesh,original] of colors)assert.deepEqual(mesh.instanceColor.array,original);
     const mesh=colors[0][0];
     assert.equal(mesh.material.uniforms.winter.value,season==='winter'?1:0);
+    if(season==='autumn'){
+      const tip=mesh.material.uniforms.tipColor.value;
+      assert.equal(tip.getHexString(),'8e9856','original seasonal tip palette');
+      // With the linear instance tint, autumn tips retain their muted
+      // green but shift blue toward green rather than yellow/olive.
+      assert.ok(tip.b*2.37/tip.g>.68);
+      assert.ok(tip.r*.73/tip.g<.72);
+    }
   }
 });

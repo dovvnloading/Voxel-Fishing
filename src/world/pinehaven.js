@@ -5,14 +5,15 @@ import { planCastTargets } from '../angling.js';
 // instances already share face snow, and stone also shares waterline shading.
 export const PINEHAVEN_CLEARANCE=1.5;
 const ROOT_ANCHORS=[
-  {id:'north roots',x:-62.5,z:-29,angles:[-1.05,-.25,.55]},
-  {id:'south roots',x:-61.7,z:-15.5,angles:[-.20,.45,1.03]}
+  {id:'north roots',x:-62.5,z:-29,angles:[-.75,-.20,.38],reaches:[6.7,6.5,6.0]},
+  {id:'south roots',x:-61.7,z:-15.5,angles:[-.27,.26,.86],reaches:[6.3,6.1,5.2]}
 ];
-// Authored pockets on either side of the pier, facing the default play
-// camera. Snap to actual rendered bank cells and require an exposed face.
+// Two pockets on the far lip and three on the camera-facing bank to the
+// left of the dock. Spread them along the shore instead of stacking small
+// stones in the same projected silhouette. Each anchor has its own scale.
 const ROCK_ANCHORS=[
-  [-56.8,-32.8,0,-1],[-53.2,-30.4,1,0],[-48.4,-25.6,1,0],
-  [-55.6,-13.6,0,1],[-52,-16,0,1],[-50.8,-18.4,1,0]
+  [-58,-34,0,-1,1.04],[-49.6,-26.8,1,0,.80],
+  [-58,-12.4,0,1,1.08],[-54.4,-14.8,0,1,.82],[-50.8,-17.2,1,0,1.00]
 ];
 
 function segmentDistance(x,z,a,b){
@@ -36,7 +37,7 @@ function clearPart(p,corridors){
 // A feathered, spatial tint, not a spot/camera switch. The green channel
 // (also used by the conifer wood shader) stays unchanged.
 export function pinehavenCanopyWeight(x,z){
-  const t=Math.max(0,Math.min(1,(1.2-Math.hypot((x+64)/18,(z+23)/15))/.5));
+  const t=Math.max(0,Math.min(1,(1.2-Math.hypot((x+64)/22,(z+23)/19))/.5));
   return t*t*(3-2*t);
 }
 
@@ -47,7 +48,7 @@ export function buildPinehavenRootSites(trees){
     const tree=trees.filter(t=>Math.hypot(t.x-anchor.x,t.z-anchor.z)<1.5)
       .sort((a,b)=>Math.hypot(a.x-anchor.x,a.z-anchor.z)-Math.hypot(b.x-anchor.x,b.z-anchor.z)||
         a.x-b.x||a.z-b.z)[0];
-    return tree?[{...tree,id:anchor.id,angles:anchor.angles.slice()}]:[];
+    return tree?[{...tree,id:anchor.id,angles:anchor.angles.slice(),reaches:anchor.reaches.slice()}]:[];
   });
 }
 
@@ -58,23 +59,24 @@ export function buildPinehavenRootParts(sites,groundHeight,step,originX=-124,ori
   return sites.flatMap(site=>{
     const parts=[];
     for(const [arm,angle] of site.angles.entries()){
-      const reach=[3.4,3.15,3.65][arm],points=[];
-      for(const [i,t] of [0,.38,.72,1].entries()){
-        // Bend the last stretch a little, then sink the taper into the
-        // rendered shelf rather than ending in a floating horizontal beam.
-        const a=angle+(arm-1)*.13*t;
+      const reach=site.reaches[arm],points=[];
+      for(const [i,t] of [0,.28,.64,1].entries()){
+        // Start on the lower trunk, arch over the descending shelf, then
+        // bury the tapered end. The raised middle reads at play distance;
+        // the water-facing arms reach beyond the low crown and bank reeds.
+        const a=angle+(arm-1)*.10*t;
         const x=site.x+Math.cos(a)*reach*t,z=site.z+Math.sin(a)*reach*t;
         const h=floor(x,z);
         if(h<0)return [];
-        const y=i===0?site.y+.47:h+.32+[0,.29,.21,.12][i];
+        const y=i===0?site.y+1.65:h+.32+[0,1.25,.8,0][i];
         points.push({x,y,z});
       }
       for(let i=0;i<3;i++){
         const a=points[i],b=points[i+1],dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
-        const horizontal=Math.hypot(dx,dz),width=[.58,.42,.26][i];
+        const horizontal=Math.hypot(dx,dz),width=[1.18,.83,.52][i];
         parts.push({site:site.id,key:'bark',x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2,
-          sx:width,sy:Math.hypot(horizontal,dy)+.13,sz:width*.86,
-          tone:[1.10,1.02,.93][i]+arm*.035,
+          sx:width,sy:Math.hypot(horizontal,dy)+.27,sz:width*.84,
+          tone:[1.30,1.18,1.04][i]+arm*.04,
           yaw:-Math.atan2(dz,dx),tilt:-Math.atan2(horizontal,dy)});
       }
     }
@@ -85,36 +87,45 @@ export function buildPinehavenRootParts(sites,groundHeight,step,originX=-124,ori
 export function buildPinehavenRockSites(cells,step,originX=-124,originZ=-112){
   const key=(i,j)=>i+','+j;
   const grid=new Map(cells.map(c=>[key(Math.round((c.x-originX)/step),Math.round((c.z-originZ)/step)),c]));
-  return ROCK_ANCHORS.flatMap(([x,z,dx,dz],id)=>{
+  return ROCK_ANCHORS.flatMap(([x,z,dx,dz,scale],id)=>{
     const i=Math.round((x-originX)/step),j=Math.round((z-originZ)/step),c=grid.get(key(i,j));
     if(!c||c.h<0||c.h>2.3||grid.has(key(i+dx,j+dz)))return [];
-    return [{id:'rock '+id,i,j,x:originX+i*step,z:originZ+j*step,h:c.h,dx,dz}];
+    return [{id:'rock '+id,i,j,x:originX+i*step,z:originZ+j*step,h:c.h,dx,dz,scale}];
   });
 }
 
 export function buildPinehavenRockParts(sites,groundHeight){
   const corridors=castCorridors(groundHeight);
-  return sites.flatMap((site,i)=>{
-    const {x,z,dx,dz}=site,spin=-Math.atan2(dz,dx)+Math.PI/2,jitter=(i%3-1)*.09;
-    // One dark waterline ledge, a raised split face and a smaller wet
-    // fragment. All three use the world's existing chipped rock shape.
-    const parts=[
-      ['stoneDark',.66,0,.28,1.72,.86,1.17,.96, .12,-.12],
-      ['stone',.73,.43,.68,1.16,.76,.76,1.10,-.39,.16],
-      ['stone',1.17,-.47,.19,.85,.51,.77,.89,.73,-.18]
-    ].map(([key,normal,along,y,sx,sy,sz,tone,yaw,tilt])=>{
-      // The analytic shore can protrude into the first rendered water cell.
-      // Nudge only the low fragment outward until its centre is also wet
-      // in the ground map; never scatter pieces far offshore.
-      if(y<.2){
-        const wet=[normal,normal+.18,normal+.48].find(n=>
+  return sites.flatMap(site=>{
+    const {x,z,dx,dz,scale}=site,spin=-Math.atan2(dz,dx)+Math.PI/2;
+    const index=Number(site.id.slice(5));
+    // A dark, half-submerged footing, a taller pale tilted slab and a
+    // broken-off wet fragment. Larger pockets have an additional flake
+    // (18 stones in all, the same material counts as the first pass).
+    const pieces=[
+      ['stoneDark',.84,0,.66,2.40,1.86,1.70,.78,.12,-.21],
+      ['stone',.67,.64,1.27,2.10,1.92,1.05,1.31,-.34,index%2?.57:-.48],
+      ['stone',1.65,-.70,.42,1.33,1.02,1.08,1.04,.72,-.24]
+    ];
+    if(index===0||index===2||index===4)pieces.push([
+      index===2?'stoneDark':'stone',.96,-1.40,.79,1.12,1.52,.74,index===2?.84:1.19,-.62,.44
+    ]);
+    const parts=pieces.map(([key,normal,along,y,sx,sy,sz,tone,yaw,tilt])=>{
+      // Let the raised slab straddle the lip; put the lower pieces on the
+      // wet side of the analytic shore as well as the rendered bank face.
+      if(y<1){
+        const wet=[normal,normal+.24,normal+.48,normal+.72].find(n=>
           groundHeight(x+dx*n-dz*along,z+dz*n+dx*along)<0);
         if(wet!==undefined)normal=wet;
       }
-      return {site:site.id,key,x:x+dx*normal-dz*along,y:y+jitter*.4,z:z+dz*normal+dx*along,
-        sx:sx*(1+jitter),sy,sz,tone:tone+jitter*.3,yaw:spin+yaw+jitter,tilt};
+      // Raise the slab's crown above the actual lip even at the smaller
+      // pockets; its lower edge still intersects the slope or footing.
+      const height=y>=1?Math.max(y*scale,site.h+.32+.37-sy*scale*.5*Math.cos(tilt)):y*scale;
+      return {site:site.id,key,x:x+dx*normal-dz*along,y:height,z:z+dz*normal+dx*along,
+        sx:sx*scale,sy:sy*scale,sz:sz*scale,tone,yaw:spin+yaw,tilt};
     });
-    return parts.every(p=>clearPart(p,corridors))&&groundHeight(parts[2].x,parts[2].z)<0?parts:[];
+    return parts.every(p=>clearPart(p,corridors))&&
+      [parts[0],parts[2]].every(p=>groundHeight(p.x,p.z)<0)?parts:[];
   });
 }
 
